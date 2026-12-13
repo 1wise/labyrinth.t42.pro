@@ -1,0 +1,41 @@
+# ==============================================================================
+# Excalibur · Caddyfile multi-subdominio para la familia t42.pro
+# - labyrinth.t42.pro -> Esta app (t42-web:3000 / 127.0.10.1:3000)
+# - go.t42.pro        -> Plataforma de Go (tambien en go.1wise.es)
+# - baremetal.t42.pro -> Ira aparte en la VPS de OVH Francia (PXE + SSH 2222)
+# ==============================================================================
+
+{
+	email {$T42_ADMIN_EMAIL:jeeves@t42.pro}
+}
+
+{$T42_DOMAIN:labyrinth.t42.pro} {
+	encode zstd gzip
+
+	reverse_proxy t42-web:3000 {
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Host {host}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+}
+
+# Descomenta este bloque cuando quieras servir go.t42.pro desde el mismo Caddy en Excalibur
+# (ajusta el upstream a la IP/puerto local donde corra la plataforma de Go en Excalibur):
+#
+# go.t42.pro {
+# 	encode zstd gzip
+# 	reverse_proxy 127.0.10.2:3001 {
+# 		header_up X-Forwarded-Proto https
+# 		header_up X-Forwarded-Host {host}
+# 	}
+# }
+#
+# Opcional: redirigir la raiz t42.pro hacia labyrinth.t42.pro hasta montar un portal raiz propio:
+# t42.pro {
+# 	redir https://labyrinth.t42.pro{uri} temporary
+# }

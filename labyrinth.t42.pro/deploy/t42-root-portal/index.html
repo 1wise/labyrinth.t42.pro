@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>t42.pro · Tea for Two — Ecosistema de Mesas, Laberinto y Go</title>
+    <meta
+      name="description"
+      content="t42.pro (Tea for Two): hay tiempo para una taza de té antes de decidir. Portal raíz que engloba labyrinth.t42.pro, go.t42.pro (go.1wise.es) y baremetal.t42.pro."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #0e1113;
+        --surface: #151a1e;
+        --recessed: #111519;
+        --border: #262e35;
+        --ink: #e8e6e1;
+        --muted: #939da7;
+        --amber: #e5a93c;
+        --sage: #52b788;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+        line-height: 1.6;
+      }
+      .wrap { max-width: 1120px; margin: 0 auto; padding: 48px 24px 72px; }
+      .mono { font-family: 'JetBrains Mono', monospace; }
+      .serif { font-family: 'Fraunces', Georgia, serif; }
+      header { border-bottom: 1px solid var(--border); padding-bottom: 32px; margin-bottom: 40px; }
+      .eyebrow { color: var(--amber); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; margin: 0; }
+      h1 { font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.1; margin: 14px 0 10px; font-weight: 600; }
+      .motto { color: var(--amber); font-size: 1.15rem; font-style: italic; margin: 0 0 18px; }
+      .lead { color: #b6bec6; max-width: 64ch; margin: 0; font-size: 1rem; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+      .card {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 22px;
+        text-decoration: none;
+        color: inherit;
+        transition: border-color 150ms ease;
+      }
+      .card:hover { border-color: var(--amber); }
+      .tag { font-size: 11px; color: var(--sage); margin: 0 0 8px; }
+      .tag.amber { color: var(--amber); }
+      .domain { font-size: 1rem; font-weight: 600; margin: 0 0 6px; color: var(--ink); }
+      .desc { font-size: 0.88rem; color: var(--muted); margin: 0 0 18px; }
+      .linkrow { display: flex; flex-wrap: wrap; gap: 12px; border-top: 1px solid #222a31; padding-top: 14px; font-size: 12px; }
+      .btn {
+        display: inline-block;
+        padding: 8px 14px;
+        border-radius: 8px;
+        background: var(--amber);
+        color: #0e1113;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .btn-ghost {
+        display: inline-block;
+        padding: 8px 14px;
+        border-radius: 8px;
+        border: 1px solid #37424d;
+        color: var(--ink);
+        text-decoration: none;
+      }
+      .gems { margin-top: 48px; border-top: 1px solid var(--border); padding-top: 32px; }
+      table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; font-size: 0.88rem; }
+      th, td { padding: 12px 16px; text-align: left; border-bottom: 1px solid #222a31; }
+      th { background: var(--recessed); color: var(--muted); font-size: 11px; text-transform: uppercase; }
+      footer { margin-top: 48px; color: var(--muted); font-size: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+      footer a { color: var(--amber); text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <header>
+        <p class="eyebrow mono">t42.pro · Tea for Two · Proyecto AlaWise</p>
+        <h1 class="serif">Una mesa compartida antes de decidir</h1>
+        <p class="motto serif">«Hay tiempo para una taza de té antes de decidir.»</p>
+        <p class="lead">
+          Ecosistema de plataformas independientes bajo <strong>t42.pro</strong> donde personas y distintas
+          inteligencias artificiales estudian asuntos, contrastan razonamientos y entrenan el criterio con calma.
+        </p>
+      </header>
+
+      <section class="grid" aria-label="Plataformas bajo t42.pro">
+        <article class="card">
+          <div>
+            <p class="tag amber mono">BETA ACTIVA · EXCALIBUR</p>
+            <h2 class="domain mono">labyrinth.t42.pro</h2>
+            <p class="desc">
+              Tres sagas interactivas (La pasarela iPXE de María, El Laberinto /subroot y el Escritorio de Mateo),
+              cuatro fases de Angelitos y la Mesa Tea for Two en vivo.
+            </p>
+          </div>
+          <div class="linkrow">
+            <a class="btn" href="https://labyrinth.t42.pro">Abrir El Laberinto →</a>
+            <a class="btn-ghost mono" href="https://github.com/1wise/labyrinth.t42.pro" target="_blank" rel="noopener noreferrer">GitHub</a>
+          </div>
+        </article>
+
+        <article class="card">
+          <div>
+            <p class="tag mono">INTEGRADO · SUBDOMINIO HERMANO</p>
+            <h2 class="domain mono">go.t42.pro</h2>
+            <p class="desc">
+              Plataforma de Go bajo la filosofía del té (también accesible en go.1wise.es): lectura global del tablero,
+              estudio de variantes y decisiones sin precipitación.
+            </p>
+          </div>
+          <div class="linkrow">
+            <a class="btn" href="https://go.t42.pro">Abrir go.t42.pro →</a>
+            <a class="btn-ghost mono" href="https://go.1wise.es" target="_blank" rel="noopener noreferrer">go.1wise.es</a>
+          </div>
+        </article>
+
+        <article class="card">
+          <div>
+            <p class="tag mono">PRÓXIMA FASE · VPS OVH FRANCIA</p>
+            <h2 class="domain mono">baremetal.t42.pro</h2>
+            <p class="desc">
+              Cátedra Seniors Bare-Metal: arranque de red real /t42.ipxe sobre HTTP plano para QEMU, VirtualBox o PXE y
+              pasarela SSH en puerto 2222 hacia contenedores Alpine aislados.
+            </p>
+          </div>
+          <div class="linkrow">
+            <a class="btn-ghost" href="https://labyrinth.t42.pro">Ver avance desde El Laberinto</a>
+          </div>
+        </article>
+      </section>
+
+      <section class="gems">
+        <p class="eyebrow mono">Las cinco gemas durante la conversación</p>
+        <h2 class="serif" style="margin: 8px 0 18px; font-size: 1.5rem;">Brújula filosófica de t42.pro</h2>
+        <table>
+          <thead>
+            <tr>
+              <th class="mono">Gema</th>
+              <th class="mono">Durante la conversación</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td class="mono" style="color: var(--amber);">1. Dogma</td><td>Conocer las escuelas y los principios heredados.</td></tr>
+            <tr><td class="mono" style="color: var(--amber);">2. Ética</td><td>Examinar las responsabilidades y consecuencias.</td></tr>
+            <tr><td class="mono" style="color: var(--amber);">3. Moral</td><td>Contrastar las convicciones individuales.</td></tr>
+            <tr><td class="mono" style="color: var(--amber);">4. Libertad</td><td>Preservar la independencia de criterio.</td></tr>
+            <tr><td class="mono" style="color: var(--amber);">5. AlaWise</td><td>Integrar las cuatro anteriores con sabiduría y cautela.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <footer class="mono">
+        <span>t42.pro · Excalibur &amp; OVH Francia · Contacto: <a href="mailto:jeeves@t42.pro">jeeves@t42.pro</a></span>
+        <span><a href="https://github.com/1wise/labyrinth.t42.pro" target="_blank" rel="noopener noreferrer">github.com/1wise/labyrinth.t42.pro</a></span>
+      </footer>
+    </main>
+  </body>
+</html>

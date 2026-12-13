@@ -1,0 +1,13 @@
+node_modules
+dist
+build
+.git
+.gitignore
+.env
+.env.*
+.aistudio
+public/assets/aistudio
+*.log
+.DS_Store
+deploy
+README.md

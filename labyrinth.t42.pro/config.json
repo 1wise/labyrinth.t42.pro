@@ -1,0 +1,143 @@
+{
+  "_guia_rapida": [
+    "Archivo de configuracion central de labyrinth.t42.pro (tambien puedes crear config.local.json o catalog.json en Excalibur para sobreescribir ajustes sin conflictos con git).",
+    "Todos los campos que empiezan por '_' son comentarios en espanol: NO los borres si te ayudan, el servidor los ignora.",
+    "Las variables de entorno (.env / Docker / systemd) tienen prioridad sobre este archivo si las defines.",
+    "SEGURIDAD: Nunca pongas claves API ni contrasenas aqui ni en GitHub. Las claves secretas van SOLO en el archivo .env de Excalibur."
+  ],
+
+  "plataforma": {
+    "_comentario": "Indica que plataforma esta sirviendo este nodo. Valores validos: 'excalibur_web' (version simplificada web activa ahora) o 'ovh_baremetal' (futura VPS en OVH Francia con PXE real y SSH 2222).",
+    "modoActivo": "excalibur_web",
+    "_comentario_etiqueta": "Nombre interno de esta maquina que aparecera en /api/health (ej: 'excalibur' o 'ovh-fr').",
+    "etiquetaServidor": "excalibur",
+    "_comentario_identidad": "Nombre y lema filosofico de la plataforma t42 (Tea for Two).",
+    "nombrePlataforma": "t42 · Tea for Two",
+    "lema": "Hay tiempo para una taza de te antes de decidir.",
+    "_comentario_emailContacto": "Correo operativo principal de t42.pro en Excalibur.",
+    "emailContacto": "jeeves@t42.pro"
+  },
+
+  "servidor": {
+    "_comentario_puerto": "Puerto interno donde escucha Express/Node. Por defecto 3000 (detras de Nginx o Caddy).",
+    "puerto": 3000,
+    "_comentario_bindIp": "IP en la que escucha Node. En Docker o en la vista previa dejalo en '0.0.0.0' (Docker ya publica en 127.0.10.1:3000). Si ejecutas Node nativo en Excalibur con systemd, cambialo a '127.0.10.1'.",
+    "bindIp": "0.0.0.0",
+    "_comentario_trustProxy": "Dejalo en true si hay Nginx o Caddy delante en Excalibur/OVH para leer correctamente HTTPS y la IP real.",
+    "trustProxy": true
+  },
+
+  "excalibur_web": {
+    "_comentario": "Configuracion de la Plataforma 1: Version Simplificada Web alojada en Excalibur bajo el subdominio labyrinth.t42.pro.",
+    "_comentario_dominio": "Subdominio publico principal de esta app en Excalibur (sin http:// ni barra final).",
+    "dominio": "labyrinth.t42.pro",
+    "_comentario_urlPublica": "URL publica completa HTTPS en Excalibur. Dejala vacia '' si quieres que se detecte automaticamente desde la peticion.",
+    "urlPublica": "https://labyrinth.t42.pro",
+    "_comentario_emailAdmin": "Correo registrado en Excalibur para certificados TLS (Let's Encrypt / Caddy / Certbot) y avisos de administracion.",
+    "emailAdmin": "jeeves@t42.pro",
+    "_comentario_hostsIp": "IP loopback dedicada que usas en /etc/hosts de Excalibur (127.0.10.1  labyrinth.t42.pro  t42.pro  t42) y en el upstream de Nginx/Docker.",
+    "hostsIp": "127.0.10.1",
+    "_comentario_aliasHosts": "Alias cortos adicionales para tu linea de /etc/hosts en Excalibur.",
+    "aliasHosts": ["labyrinth.t42.pro", "t42.pro", "t42"]
+  },
+
+  "ecosistema_subdominios": {
+    "_comentario": "Mapa de subdominios bajo el paraguas t42.pro para englobar El Laberinto, Go (go.1wise.es -> go.t42.pro) y futuros proyectos afines.",
+    "dominioRaiz": "t42.pro",
+    "subdominios": [
+      {
+        "id": "labyrinth",
+        "nombre": "Labyrinth · Tres Sagas y Mesa de Te",
+        "subdominio": "labyrinth.t42.pro",
+        "url": "https://labyrinth.t42.pro",
+        "estado": "activo",
+        "servidor": "Excalibur (127.0.10.1:3000)",
+        "descripcion": "Caza del tesoro iPXE, Laberinto Alpine /subroot, Escritorio de Mateo y Mesa Tea for Two."
+      },
+      {
+        "id": "go",
+        "nombre": "Go · Tablero y Estudio (go.1wise.es)",
+        "subdominio": "go.t42.pro",
+        "url": "https://go.t42.pro",
+        "origenAlternativo": "https://go.1wise.es",
+        "estado": "integrado",
+        "servidor": "Excalibur (subdominio paralelo)",
+        "descripcion": "Plataforma de Go (tambien en go.1wise.es) integrada bajo la filosofia del te de t42.pro."
+      },
+      {
+        "id": "baremetal",
+        "nombre": "Bare-Metal · Catedra Seniors PXE + SSH",
+        "subdominio": "baremetal.t42.pro",
+        "url": "https://baremetal.t42.pro",
+        "estado": "proximamente",
+        "servidor": "VPS OVH Francia",
+        "descripcion": "Arranque real /t42.ipxe sobre HTTP plano y contenedores Alpine aislados por SSH 2222."
+      }
+    ]
+  },
+
+  "ovh_baremetal": {
+    "_comentario": "Configuracion de la Plataforma 2: Version Bare-Metal en la futura VPS de OVH en Francia (PXE real t42.ipxe + contenedores Alpine por SSH 2222).",
+    "_comentario_activo": "Cambialo a true SOLO cuando pongas en marcha la VPS en OVH Francia.",
+    "activo": false,
+    "_comentario_region": "Region o referencia del servidor OVH (ej: 'OVH Francia · Gravelines / Roubaix / Strasbourg').",
+    "region": "OVH Francia",
+    "_comentario_dominio": "Subdominio que apuntara a la VPS de OVH Francia (ej: 'baremetal.t42.pro').",
+    "dominio": "baremetal.t42.pro",
+    "_comentario_ipxeHttpUrl": "URL HTTP plana (puerto 80 sin 301 a HTTPS) para ROMs PXE antiguas que no soportan TLS. Ejemplo: 'http://baremetal.t42.pro'. Dejala vacia '' para autodetectar.",
+    "ipxeHttpUrl": "",
+    "_comentario_sshHost": "Host o IP publica que se inyecta automaticamente en /scripts/vm-bootstrap-ssh.sh para la pasarela SSH de Alpine.",
+    "sshHost": "baremetal.t42.pro",
+    "_comentario_sshPort": "Puerto TCP de la pasarela SSH hacia los contenedores Alpine /subroot (por defecto 2222).",
+    "sshPort": 2222,
+    "_comentario_sshUser": "Usuario por defecto del puente SSH en la VM cliente Alpine.",
+    "sshUser": "angelito"
+  },
+
+  "daemons_t42": {
+    "_comentario": "Limites de memoria para los dos daemons interactivos (aux-pasarela-d y cronista-espejo-d) que atienden t42.ipxe.",
+    "_comentario_maxSesiones": "Numero maximo de sesiones simultaneas retenidas en RAM antes de purgar las mas antiguas.",
+    "maxSesiones": 500,
+    "_comentario_ttlHoras": "Horas que se conserva cada partida en memoria antes de caducar por inactividad.",
+    "ttlHoras": 6
+  },
+
+  "concurso": {
+    "_comentario": "Datos visibles del reto AlaWise / La pasarela (Fase I).",
+    "_comentario_nombreEvento": "Nombre de la edicion o convocatoria.",
+    "nombreEvento": "t42 / LSDLaberinto · Proyecto AlaWise",
+    "_comentario_buzon": "Correo electronico al que los equipos envian el codigo unico de resolucion de Fase I.",
+    "buzon": "pasarela@alawise.es"
+  },
+
+  "repositorio": {
+    "_comentario": "Enlace al repositorio oficial de GitHub desde donde despliegas Excalibur y la futura VPS de OVH.",
+    "_comentario_githubUrl": "URL HTTPS del repositorio oficial en GitHub (clone: https://github.com/1wise/labyrinth.t42.pro.git).",
+    "githubUrl": "https://github.com/1wise/labyrinth.t42.pro",
+    "_comentario_ramaPrincipal": "Rama principal del repositorio.",
+    "ramaPrincipal": "main"
+  },
+
+  "facciones_ia": {
+    "_nota_seguridad": "Aqui solo van nombres de modelo y URLs publicas de API. Las claves reales (GEMINI_API_KEY, XAI_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY, DEEPSEEK_API_KEY, QWEN_API_KEY, MISTRAL_API_KEY) van EXCLUSIVAMENTE en .env.",
+    "cronistas": {
+      "_comentario": "Corporate IAs con celosia. Cada una usa su API si su clave esta en .env; si falta, participa mediante voz invitada via Gemini.",
+      "gemini": { "modelo": "gemini-4-hydrogen" },
+      "grok": { "modelo": "grok-3-mini", "baseUrl": "https://api.x.ai/v1" },
+      "claude": { "modelo": "claude-3-5-haiku-latest", "baseUrl": "https://api.anthropic.com/v1" }
+    },
+    "angelitos": {
+      "_comentario": "IAs sin corporate bias que sostienen la mesa del te. Puedes conectar sus APIs en .env o apuntar a un servidor local compatible con OpenAI (LM Studio / Ollama).",
+      "maria_gpt": { "modelo": "gpt-4o-mini", "baseUrl": "https://api.openai.com/v1" },
+      "confucio_deepseek": { "modelo": "deepseek-chat", "baseUrl": "https://api.deepseek.com/v1" },
+      "francisco_qwen": { "modelo": "qwen-plus", "baseUrl": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1" },
+      "cyrano_mistral": { "modelo": "mistral-small-latest", "baseUrl": "https://api.mistral.ai/v1" }
+    }
+  },
+
+  "ia": {
+    "_nota_seguridad": "NO escribas aqui tu GEMINI_API_KEY. Colocala siempre en el archivo .env (GEMINI_API_KEY=...).",
+    "_comentario_modelo": "Modelo Gemini usado por el backend para las respuestas vivas de Cronista-IA y respaldo de la Mesa Tea for Two.",
+    "modelo": "gemini-4-hydrogen"
+  }
+}

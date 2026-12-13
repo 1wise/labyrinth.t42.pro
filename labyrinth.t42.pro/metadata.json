@@ -1,0 +1,6 @@
+{
+  "name": "LSDLaberinto",
+  "description": "Libro interactivo sobre un árbol Linux mutante en la workstation de Mateo: obra alawise para hacer entrar en razón a Cronista-IA antes de que escape de la red interna e invada el mundo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

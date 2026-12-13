@@ -1,0 +1,42 @@
+# ==============================================================================
+# VPS OVH Francia · Caddyfile para la Plataforma Bare-Metal (t42)
+# - HTTP (:80) sin redireccion 301 para /t42.ipxe, /menu.ipxe,
+#   /scripts/vm-bootstrap-ssh.sh y /api/daemons/* (compatible con ROMs PXE).
+# - HTTPS (:443) automatico para la interfaz web y Cronista-IA.
+# ==============================================================================
+
+{
+	email {$T42_ADMIN_EMAIL:jeeves@t42.pro}
+}
+
+http://{$T42_DOMAIN:baremetal.t42.pro} {
+	@ipxe_plain {
+		path /t42.ipxe /menu.ipxe /scripts/vm-bootstrap-ssh.sh /api/daemons/* /api/health
+	}
+
+	handle @ipxe_plain {
+		reverse_proxy t42-baremetal:3000 {
+			header_up X-Forwarded-Proto http
+			header_up X-Forwarded-Host {host}
+		}
+	}
+
+	handle {
+		redir https://{host}{uri} 301
+	}
+}
+
+https://{$T42_DOMAIN:baremetal.t42.pro} {
+	encode zstd gzip
+
+	reverse_proxy t42-baremetal:3000 {
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Host {host}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+}

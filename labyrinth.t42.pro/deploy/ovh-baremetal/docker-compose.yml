@@ -1,0 +1,74 @@
+services:
+  t42-baremetal:
+    build:
+      context: ../..
+      dockerfile: deploy/excalibur/Dockerfile
+    container_name: ovh-t42-baremetal
+    restart: unless-stopped
+    env_file:
+      - ../../.env
+    environment:
+      NODE_ENV: production
+      T42_PLATFORM_MODE: ovh_baremetal
+      T42_HOST_LABEL: ovh-fr
+      HOST: "0.0.0.0"
+      PORT: "3000"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ../../config.json:/app/config.json:ro
+    networks:
+      - t42_ovh_net
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: ovh-t42-caddy
+    profiles: ["caddy"]
+    restart: unless-stopped
+    depends_on:
+      - t42-baremetal
+    environment:
+      T42_DOMAIN: ${T42_DOMAIN:-baremetal.t42.pro}
+      T42_ADMIN_EMAIL: ${T42_ADMIN_EMAIL:-jeeves@t42.pro}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ovh_caddy_data:/data
+      - ovh_caddy_config:/config
+    networks:
+      - t42_ovh_net
+
+  # Pasarela SSH aislada hacia /subroot (puerto 2222) para equipos Seniors
+  # Arrancar con: docker compose -f deploy/ovh-baremetal/docker-compose.yml --profile caddy --profile ssh up -d --build
+  subroot-ssh:
+    build:
+      context: .
+      dockerfile: Dockerfile.subroot-ssh
+    container_name: ovh-t42-subroot-ssh
+    profiles: ["ssh"]
+    restart: unless-stopped
+    read_only: false
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+      - SYS_CHROOT
+    ports:
+      - "${T42_SSH_PORT:-2222}:2222"
+    volumes:
+      - ./ssh-keys/authorized_keys:/home/angelito/.ssh/authorized_keys:ro
+    networks:
+      - t42_ovh_net
+
+networks:
+  t42_ovh_net:
+    driver: bridge
+
+volumes:
+  ovh_caddy_data:
+  ovh_caddy_config:
