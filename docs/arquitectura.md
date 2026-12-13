@@ -2,7 +2,7 @@
 
 ## Dos entradas a la misma historia
 
-`t42.pro` reúne proyectos de estudio y juego. `go.t42.pro` mantiene su despliegue independiente. Esta integración reserva `pxe.t42.pro` para los equipos y `labyrinth.t42.pro` para el juego y las recetas. El kit `baremetal.t42.pro` queda como propuesta independiente de Ei para un laboratorio futuro.
+`t42.pro` reúne proyectos de estudio y juego. `go.t42.pro` y `go.1wise.es` comparten el servicio independiente de Go en `127.0.9.1`. Esta integración reserva `pxe.t42.pro` para los equipos y `labyrinth.t42.pro` para el juego y las recetas. El kit `baremetal.t42.pro` queda como propuesta independiente de Ei para un laboratorio futuro.
 
 ```mermaid
 flowchart TD

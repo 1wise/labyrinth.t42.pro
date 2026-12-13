@@ -7,7 +7,7 @@ Objetivo de laboratorio con dos procesos locales y dos nombres HTTPS. La instala
 | `t42-lsdlaberinto` | `127.0.10.1:3000` | `labyrinth.t42.pro` | Sesiones en memoria |
 | `t42d` | `127.0.10.1:8042` | `pxe.t42.pro` | `/var/lib/t42d/t42.sqlite3` |
 
-En Excalibur la dirección de loopback de t42 es `127.0.10.1`. Los puertos distinguen los servicios. nginx elige el destino por el nombre solicitado. La dirección es interna y no debe publicarse en DNS público. El portal y Go conservan su gestión independiente. Docker publica la web sobre la misma IP del anfitrión y mantiene su propia red interior.
+En Excalibur la dirección de loopback de Labyrinth y del vestíbulo iPXE es `127.0.10.1`. Los puertos distinguen los servicios. nginx elige el destino por el nombre solicitado. La dirección es interna y no debe publicarse en DNS público. El portal conserva su gestión independiente. Go usa `127.0.9.1` para `go.t42.pro` y `go.1wise.es`. Este kit conserva la configuración existente de Go. Docker publica la web sobre la misma IP del anfitrión y mantiene su propia red interior.
 
 ## 1. Revisar el equipo y el clon
 

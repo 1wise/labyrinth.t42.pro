@@ -95,6 +95,8 @@ class Integracion(unittest.TestCase):
         self.assertTrue(json.loads(pedir(self.web + "/api/ai/providers"))["providers"])
         config = json.loads(pedir(self.web + "/api/platform-config"))
         nodos = {s["subdominio"]: s for s in config["ecosistema"]["subdominios"]}
+        self.assertEqual(nodos["go.t42.pro"]["servidor"], "Excalibur (127.0.9.1)")
+        self.assertEqual(nodos["go.t42.pro"]["origenAlternativo"], "https://go.1wise.es")
         self.assertIn("127.0.10.1:8042", nodos["pxe.t42.pro"]["servidor"])
         self.assertIn("127.0.10.1:3000", nodos["labyrinth.t42.pro"]["servidor"])
 

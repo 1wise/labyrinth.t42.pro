@@ -27,7 +27,7 @@ El dominio raíz **`t42.pro`** engloba varios proyectos hermanos que comparten l
 | --- | --- | --- |
 | **`labyrinth.t42.pro`** | **El Laberinto** · Tres sagas (caza iPXE, `/subroot`, Escritorio de Mateo) + Mesa Tea for Two (Cronistas vs. Angelitos) | **Excalibur** (`excalibur_web` · `127.0.10.1:3000`, 8+ años) |
 | **`pxe.t42.pro`** | Vestíbulo de equipos de AUX | Excalibur · servicio Python independiente, disponible en el repositorio completo |
-| **`go.t42.pro`** | **Plataforma de Go** (también en `go.1wise.es`) integrada bajo la filosofía del té | **Excalibur** (subdominio hermano) |
+| **`go.t42.pro`** | **Plataforma de Go** (también en `go.1wise.es`) integrada bajo la filosofía del té | **Excalibur** (`127.0.9.1`, servicio independiente) |
 | **`baremetal.t42.pro`** | **Cátedra Seniors Bare-Metal** · Arranque PXE real `/t42.ipxe` por HTTP plano + SSH `2222` | **VPS OVH Francia** (`ovh_baremetal`, 12+ años, próxima fase) |
 | **`*.t42.pro`** | Nuevos gabinetes de consulta, mesas de estudio y laboratorios técnicos afines | Escalable por subdominios |
 

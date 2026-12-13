@@ -42,7 +42,7 @@
   },
 
   "ecosistema_subdominios": {
-    "_comentario": "Mapa de subdominios bajo el paraguas t42.pro para englobar El Laberinto, Go (go.1wise.es -> go.t42.pro) y futuros proyectos afines.",
+    "_comentario": "Mapa de subdominios bajo el paraguas t42.pro para englobar El Laberinto, Go (go.t42.pro y go.1wise.es) y futuros proyectos afines.",
     "dominioRaiz": "t42.pro",
     "subdominios": [
       {
@@ -61,7 +61,7 @@
         "url": "https://go.t42.pro",
         "origenAlternativo": "https://go.1wise.es",
         "estado": "integrado",
-        "servidor": "Excalibur (subdominio paralelo)",
+        "servidor": "Excalibur (127.0.9.1)",
         "descripcion": "Plataforma de Go (tambien en go.1wise.es) integrada bajo la filosofia del te de t42.pro."
       },
       {

@@ -2,10 +2,10 @@
 
 ## Primera publicación de esta integración
 
-Ejecutar desde la carpeta que contiene `labyrinth-t42-excalibur.bundle`. El clon nuevo deja intactas las copias que ya estén en uso.
+Ejecutar desde la carpeta que contiene `labyrinth-t42-excalibur-r2.bundle`. El clon nuevo deja intactas las copias que ya estén en uso.
 
 ```bash
-git clone --branch integration/labyrinth-t42d ./labyrinth-t42-excalibur.bundle labyrinth-integrado
+git clone --branch integration/labyrinth-t42d ./labyrinth-t42-excalibur-r2.bundle labyrinth-integrado
 cd labyrinth-integrado
 git remote set-url origin https://github.com/1wise/labyrinth.t42.pro.git
 git fetch origin

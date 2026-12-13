@@ -73,7 +73,7 @@ export const T42_SUBDOMAIN_ECOSYSTEM: T42SubdomainNode[] = [
     altLabel: 'go.1wise.es',
     title: 'Go · Tablero, lectura y calma',
     statusLabel: 'Integrado bajo t42.pro',
-    hostNote: 'También accesible en go.1wise.es',
+    hostNote: 'Excalibur · 127.0.9.1 · go.1wise.es',
     summary:
       'La plataforma de Go bajo la misma filosofía del té: observar el tablero completo, estudiar variantes con IAs y evitar jugadas precipitadas.',
   },

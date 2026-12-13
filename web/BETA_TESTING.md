@@ -13,7 +13,7 @@ Este documento acompaña al módulo web de **Beta Test** de **`labyrinth.t42.pro
 | --- | --- | --- | --- |
 | **`labyrinth.t42.pro`** | Beta web | Excalibur (`127.0.10.1:3000`) | 3 Sagas + 4 Fases de Angelitos (María, Confucio, Francisco, Cyrano) + Mesa Tea for Two + Guía Logopédica 8+/12+ |
 | **`pxe.t42.pro`** | Vestíbulo de equipos | Excalibur | Servicio t42d del repositorio completo. Enlace opcional a T-02 tras resolver B17. |
-| **`go.t42.pro`** (`go.1wise.es`) | Integrado por subdominio | Excalibur | Plataforma de Go bajo la filosofía del té, enlazada desde `t42.pro` y `labyrinth.t42.pro` |
+| **`go.t42.pro`** (`go.1wise.es`) | Integrado por subdominio | Excalibur (`127.0.9.1`) | Plataforma de Go bajo la filosofía del té, enlazada desde `t42.pro` y `labyrinth.t42.pro` |
 | **`t42.pro`** (Portal raíz) | Plantilla lista | Excalibur (`deploy/t42-root-portal/`) | Página índice ligera para unificar `labyrinth.t42.pro`, `go.t42.pro`, `baremetal.t42.pro` y futuros espacios |
 | **`baremetal.t42.pro`** | Laboratorio pendiente de validación | VPS OVH Francia (`deploy/ovh-baremetal/`) | Arranque HTTP plano `/t42.ipxe`, script `/scripts/vm-bootstrap-ssh.sh` y contenedor sandbox Alpine SSH en puerto `2222` |
 

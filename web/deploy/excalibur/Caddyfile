@@ -24,17 +24,9 @@
 	}
 }
 
-# Descomenta este bloque cuando quieras servir go.t42.pro desde el mismo Caddy en Excalibur
-# (ajusta el upstream a la IP/puerto local donde corra la plataforma de Go en Excalibur):
-#
-# go.t42.pro {
-# 	encode zstd gzip
-# 	reverse_proxy 127.0.10.1:3001 {
-# 		header_up X-Forwarded-Proto https
-# 		header_up X-Forwarded-Host {host}
-# 	}
-# }
-#
+# go.t42.pro and go.1wise.es share 127.0.9.1 on Excalibur.
+# Their routing is managed separately from this container.
+
 # Opcional: redirigir la raiz t42.pro hacia labyrinth.t42.pro hasta montar un portal raiz propio:
 # t42.pro {
 # 	redir https://labyrinth.t42.pro{uri} temporary
