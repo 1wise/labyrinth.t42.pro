@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Timestamp: 2026-12-13 | Version: 0.1.0 | Author & Credits: https://www.alawise.es/1-s
+# Timestamp: 2026-12-13 | Version: 0.1.1 | Author & Credits: https://www.alawise.es/1-s
 """t42 iPXE lobby and first narrative checkpoint."""
 import argparse
 from contextlib import closing
@@ -47,7 +47,7 @@ def inicializar(ruta):
 
 def pantalla(sid, titulo, filas):
     # Only server-defined strings go into executable iPXE source.
-    lineas = ["#!ipxe", "# Timestamp: 2026-12-13 | Version: 0.1.0 | Author & Credits: https://www.alawise.es/1-s",
+    lineas = ["#!ipxe", "# Timestamp: 2026-12-13 | Version: 0.1.1 | Author & Credits: https://www.alawise.es/1-s",
               f"set t42_sid {sid}", "menu t42 / " + titulo]
     for clave, texto in filas + [("volver", "Volver a AUX/PXE")]:
         lineas.append(f"item {clave or '--gap'} {texto}")
@@ -204,7 +204,7 @@ def procesar(db, sid, op, codigo=""):
 
 class Pasarela(BaseHTTPRequestHandler):
     def responder(self, sid="", op="inicio", codigo=""):
-        if self.path != "/t42.ipxe":
+        if self.path not in ("/t42.ipxe", "/labyrinth.ipxe"):
             return self.send_error(404)
         with closing(sqlite3.connect(self.server.ruta)) as db:
             db.row_factory = sqlite3.Row

@@ -1,4 +1,4 @@
-# t42d 0.1.0 · La pasarela
+# t42d 0.1.1 · La pasarela
 
 Prototipo local para integrar en el repositorio de LSDLaberinto. Un solo proceso lleva el vestíbulo y el primer acertijo. El daemon corre en el servidor. Cada acción del cliente solicita un menú nuevo. El equipo se actualiza al pulsar Actualizar, sin temporizador.
 
@@ -16,11 +16,11 @@ Desde otra terminal, consultar el primer menú con `curl http://127.0.0.1:8042/t
 
 ## Integración AUX
 
-Publicar en el laboratorio mediante un proxy HTTPS accesible desde la VM. Conservar la ruta /t42.ipxe, GET y POST, sin caché ni registro de cuerpos. El servidor solo escucha en loopback. Sustituir t42.example por el host de pruebas. Añadir al menú padre la opción `item t42 t42 - La pasarela` y asociarla a esta etiqueta, adaptando la etiqueta de retorno al menú existente.
+Publicar en el laboratorio mediante un proxy HTTPS accesible desde la VM. Conservar las rutas /t42.ipxe y /labyrinth.ipxe, GET y POST, sin caché ni registro de cuerpos. El servidor solo escucha en loopback. Añadir al menú padre la opción `item t42 t42 - La pasarela` y asociarla a esta etiqueta, adaptando la etiqueta de retorno al menú existente.
 
 ```ipxe
 :t42
-chain --autofree https://t42.example/t42.ipxe || goto menu
+chain --autofree https://pxe.t42.pro/t42.ipxe || goto menu
 goto menu
 ```
 

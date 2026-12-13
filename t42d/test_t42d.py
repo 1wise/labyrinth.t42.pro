@@ -1,4 +1,4 @@
-# Timestamp: 2026-12-13 | Version: 0.1.0 | Author & Credits: https://www.alawise.es/1-s
+# Timestamp: 2026-12-13 | Version: 0.1.1 | Author & Credits: https://www.alawise.es/1-s
 import re
 import tempfile
 import threading
@@ -40,6 +40,14 @@ class Pruebas(unittest.TestCase):
 
     def crear(self, sid, tipo="duo"):
         return re.search(r"Equipo ([A-F0-9]{8})", self.pedir(sid, tipo))[1]
+
+    def test_labyrinth(self):
+        entrada = self.url
+        self.url = entrada.replace("/t42.ipxe", "/labyrinth.ipxe")
+        sid = self.alta()
+        cod = self.crear(sid)
+        self.url = entrada
+        self.assertIn(cod, self.pedir(sid))
 
     def test_duo(self):
         a, b, c = [self.alta() for _ in range(3)]
