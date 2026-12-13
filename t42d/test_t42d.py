@@ -121,4 +121,5 @@ class Pruebas(unittest.TestCase):
         self.assertIn("item rol1 ", self.pedir(b))
         with self.assertRaises(HTTPError) as err:
             self.pedir(b, extra="omit")
+        err.exception.close()
         self.assertEqual(err.exception.code, 400)

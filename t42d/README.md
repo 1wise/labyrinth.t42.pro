@@ -1,22 +1,21 @@
-# t42d 0.1.1 · La pasarela
+# t42d 0.2.0 · Vestíbulo de AUX
 
-Prototipo local para integrar en el repositorio de LSDLaberinto. Un solo proceso lleva el vestíbulo y el primer acertijo. El daemon corre en el servidor. Cada acción del cliente solicita un menú nuevo. El equipo se actualiza al pulsar Actualizar, sin temporizador.
+El servicio Python genera menús iPXE desde SQLite. Cada selección vuelve a consultar el estado. Así el equipo puede deliberar sin mantener una conexión abierta.
 
-## Prueba local
+## Ejecución independiente
 
-Desde la raíz del repositorio con Python 3.10 o posterior y SQLite incluido
+Desde la raíz del repositorio.
 
-```sh
-cd t42d
-python3 -m unittest -v
-python3 t42d.py --port 8042 --db t42.sqlite3
+```bash
+python3 -m unittest discover -s t42d -v
+python3 t42d/t42d.py --port 8042 --db ./t42.sqlite3
 ```
 
-Desde otra terminal, consultar el primer menú con `curl http://127.0.0.1:8042/t42.ipxe`. La base de datos queda fuera de Git.
+El servidor escucha en `127.0.0.1`. Consultar `curl -fsS http://127.0.0.1:8042/t42.ipxe`. En modo independiente el ensayo termina al reconocer B17. Para continuar hacia Ei, añadir `--web-origin https://labyrinth.t42.pro` al arranque. Para pruebas locales se admite `--web-origin http://127.0.0.1:3000`. Usar solo el origen, sin ruta ni barra final.
 
-## Integración AUX
+## Desde AUX
 
-Publicar en el laboratorio mediante un proxy HTTPS accesible desde la VM. Conservar las rutas /t42.ipxe y /labyrinth.ipxe, GET y POST, sin caché ni registro de cuerpos. El servidor solo escucha en loopback. Añadir al menú padre la opción `item t42 t42 - La pasarela` y asociarla a esta etiqueta, adaptando la etiqueta de retorno al menú existente.
+Una vez validados DNS, certificados y soporte de HTTPS, menús, `read` y `PARAM_CMD`, añadir al menú padre `item t42 t42 - La Pasarela`. Adaptar la etiqueta de retorno `menu` al nombre que use AUX. El primer `chain` conserva al llamador.
 
 ```ipxe
 :t42
@@ -24,20 +23,26 @@ chain --autofree https://pxe.t42.pro/t42.ipxe || goto menu
 goto menu
 ```
 
-Comprobar en la compilación de iPXE soporte de HTTPS, certificado de confianza, menú, read y PARAM_CMD. Documentación de [params](https://ipxe.org/cmd/params) y [chain](https://ipxe.org/cmd/chain).
+Los guiones siguientes reemplazan la pantalla en curso. Las acciones se transmiten en el cuerpo de un POST de hasta 512 bytes. Consultar las referencias de [params](https://ipxe.org/cmd/params) y [chain](https://ipxe.org/cmd/chain).
 
-## Contrato con Ei
+## Reparto de tareas
 
-GET /t42.ipxe entrega un guion iPXE. POST /t42.ipxe recibe application/x-www-form-urlencoded con sid, op y opcionalmente codigo. La respuesta es siempre un guion para solicitudes válidas. No existe aún API JSON para la interfaz web. Mantener una sola autoridad sobre las plazas y la fase al conectar ambas interfaces.
+| Sector | Dúo | Cuarteto |
+|---|---|---|
+| I | `rol0` · Datos y Sistemas | `rol0` · Datos, `rol1` · Sistemas |
+| II | `rol1` · Monitorización y Penetración | `rol2` · Monitorización, `rol3` · Penetración |
 
-- duo o cuatro crea el grupo. unir recibe el código de ocho dígitos hexadecimales. El código invita al equipo, nunca acredita el premio.
-- rol0 y rol1 agrupan Datos y Sistemas frente a Monitorización y Penetración en dúo. En cuarteto, rol0 a rol3 siguen ese mismo orden individual.
-- listo confirma la plaza. iniciar requiere liderazgo y confirmación de todos los presentes. Se puede empezar en solitario. Las incorporaciones tardías eligen plaza, confirman y abren caso.
-- cronista selecciona la preferencia común desde el puesto del líder. angel es individual. No hay llamadas a modelos. Las claves quedan fuera del protocolo.
-- ver actualiza el equipo. salir libera la plaza y transfiere el liderazgo si procede. Volver a AUX conserva la sesión en t42_sid durante el mismo arranque. Tras reiniciar la VM se pierde esa variable. Una plaza abandonada sin salir puede quedar ocupada hasta que caduque el equipo tras seis horas de inactividad conjunta.
+Los perfiles son responsabilidades de juego. Cada participante ocupa una plaza. La transacción SQLite y la restricción única por equipo y plaza resuelven solicitudes simultáneas.
 
-## Aceptación pendiente en VirtualBox
+| Operación | Efecto |
+|---|---|
+| `duo`, `cuatro`, `unir` | Crear un grupo o usar la invitación de ocho caracteres hexadecimales |
+| `rol0` a `rol3`, `listo` | Reservar una plaza y confirmar. Cambiar de plaza requiere confirmar de nuevo |
+| `cronista`, `angel` | Preferencia común del líder e individual de cada jugador. Sin llamadas a IA |
+| `iniciar` | El líder empieza con los presentes si todos han confirmado |
+| `ver`, `caso` | Actualizar el equipo o abrir su expediente. Una incorporación tardía debe elegir plaza y confirmar |
+| `mirar`, `p22`, `b17` | Reconstruir la secuencia de horas, pedir una pista o resolver el caso |
+| `ficha` | Pasar a las recetas de Ei cuando el equipo ha recuperado B17 y existe un origen configurado |
+| `salir` | Liberar la plaza. Si sale el líder, pasa al miembro más antiguo restante |
 
-Arrancar dos VM con iPXE. Crear dúo en A, confirmar e iniciar. Volver a mirar y unir B con el código. Confirmar en B y escoger P22 para obtener la pista. Escoger B17 y actualizar A. Ambas deben ver la página recuperada. Volver a AUX y entrar de nuevo durante el mismo arranque para comprobar la recuperación del puesto.
-
-La pista es un ejemplo de desarrollo con respuesta visible en el código. Falta definir la receta AUX, validar el arranque, emitir el premio y conectar la pasarela SSH. Antes de abrir el concurso hacen falta límites de tráfico, recuperación de plazas y un servicio HTTP preparado para producción.
+Volver a AUX mantiene la plaza. Para abandonar la partida elegir **Dejar equipo** antes de reiniciar la VM. Si el invitado desaparece sin salir, la plaza puede quedar ocupada mientras el resto del equipo mantenga actividad. Para revisar los plazos y los datos intercambiados consultar [arquitectura](../docs/arquitectura.md).
