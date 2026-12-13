@@ -1,182 +1,99 @@
 <!doctype html>
+<!-- Timestamp: 2026-12-14 | Version: 1.0.0 | Author & Credits: https://www.alawise.es/1-s -->
 <html lang="es">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>t42.pro · Tea for Two — Ecosistema de Mesas, Laberinto y Go</title>
-    <meta
-      name="description"
-      content="t42.pro (Tea for Two): hay tiempo para una taza de té antes de decidir. Portal raíz que engloba labyrinth.t42.pro, go.t42.pro (go.1wise.es), pxe.t42.pro y baremetal.t42.pro."
-    />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
-      rel="stylesheet"
-    />
-    <style>
-      :root {
-        --bg: #0e1113;
-        --surface: #151a1e;
-        --recessed: #111519;
-        --border: #262e35;
-        --ink: #e8e6e1;
-        --muted: #939da7;
-        --amber: #e5a93c;
-        --sage: #52b788;
-      }
-      * { box-sizing: border-box; }
-      body {
-        margin: 0;
-        background: var(--bg);
-        color: var(--ink);
-        font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-        line-height: 1.6;
-      }
-      .wrap { max-width: 1120px; margin: 0 auto; padding: 48px 24px 72px; }
-      .mono { font-family: 'JetBrains Mono', monospace; }
-      .serif { font-family: 'Fraunces', Georgia, serif; }
-      header { border-bottom: 1px solid var(--border); padding-bottom: 32px; margin-bottom: 40px; }
-      .eyebrow { color: var(--amber); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; margin: 0; }
-      h1 { font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.1; margin: 14px 0 10px; font-weight: 600; }
-      .motto { color: var(--amber); font-size: 1.15rem; font-style: italic; margin: 0 0 18px; }
-      .lead { color: #b6bec6; max-width: 64ch; margin: 0; font-size: 1rem; }
-      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
-      .card {
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        padding: 22px;
-        text-decoration: none;
-        color: inherit;
-        transition: border-color 150ms ease;
-      }
-      .card:hover { border-color: var(--amber); }
-      .tag { font-size: 11px; color: var(--sage); margin: 0 0 8px; }
-      .tag.amber { color: var(--amber); }
-      .domain { font-size: 1rem; font-weight: 600; margin: 0 0 6px; color: var(--ink); }
-      .desc { font-size: 0.88rem; color: var(--muted); margin: 0 0 18px; }
-      .linkrow { display: flex; flex-wrap: wrap; gap: 12px; border-top: 1px solid #222a31; padding-top: 14px; font-size: 12px; }
-      .btn {
-        display: inline-block;
-        padding: 8px 14px;
-        border-radius: 8px;
-        background: var(--amber);
-        color: #0e1113;
-        font-weight: 600;
-        text-decoration: none;
-      }
-      .btn-ghost {
-        display: inline-block;
-        padding: 8px 14px;
-        border-radius: 8px;
-        border: 1px solid #37424d;
-        color: var(--ink);
-        text-decoration: none;
-      }
-      .gems { margin-top: 48px; border-top: 1px solid var(--border); padding-top: 32px; }
-      table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; font-size: 0.88rem; }
-      th, td { padding: 12px 16px; text-align: left; border-bottom: 1px solid #222a31; }
-      th { background: var(--recessed); color: var(--muted); font-size: 11px; text-transform: uppercase; }
-      footer { margin-top: 48px; color: var(--muted); font-size: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
-      footer a { color: var(--amber); text-decoration: none; }
-    </style>
-  </head>
-  <body>
-    <main class="wrap">
-      <header>
-        <p class="eyebrow mono">t42.pro · Tea for Two · Proyecto AlaWise</p>
-        <h1 class="serif">Una mesa compartida antes de decidir</h1>
-        <p class="motto serif">«Hay tiempo para una taza de té antes de decidir.»</p>
-        <p class="lead">
-          Ecosistema de plataformas independientes bajo <strong>t42.pro</strong> donde personas y distintas
-          inteligencias artificiales estudian asuntos, contrastan razonamientos y entrenan el criterio con calma.
-        </p>
-      </header>
-
-      <section class="grid" aria-label="Plataformas bajo t42.pro">
-        <article class="card">
-          <div>
-            <p class="tag amber mono">BETA ACTIVA · EXCALIBUR</p>
-            <h2 class="domain mono">labyrinth.t42.pro</h2>
-            <p class="desc">
-              Tres sagas interactivas (La pasarela iPXE de María, El Laberinto /subroot y el Escritorio de Mateo),
-              cuatro fases de Angelitos y la Mesa Tea for Two en vivo.
-            </p>
-          </div>
-          <div class="linkrow">
-            <a class="btn" href="https://labyrinth.t42.pro">Abrir El Laberinto →</a>
-            <a class="btn-ghost mono" href="https://github.com/1wise/labyrinth.t42.pro" target="_blank" rel="noopener noreferrer">GitHub</a>
-          </div>
-        </article>
-
-        <article class="card">
-          <div>
-            <p class="tag mono">INTEGRADO · SUBDOMINIO HERMANO</p>
-            <h2 class="domain mono">go.t42.pro</h2>
-            <p class="desc">
-              Plataforma de Go bajo la filosofía del té (también accesible en go.1wise.es): lectura global del tablero,
-              estudio de variantes y decisiones sin precipitación.
-            </p>
-          </div>
-          <div class="linkrow">
-            <a class="btn" href="https://go.t42.pro">Abrir go.t42.pro →</a>
-            <a class="btn-ghost mono" href="https://go.1wise.es" target="_blank" rel="noopener noreferrer">go.1wise.es</a>
-          </div>
-        </article>
-
-        <article class="card">
-          <div>
-            <p class="tag mono">LABORATORIO · ARRANQUE EN RED</p>
-            <h2 class="domain mono">pxe.t42.pro</h2>
-            <p class="desc">Formar un equipo, elegir especialidades y seguir las pistas de La Pasarela desde el menú AUX.</p>
-          </div>
-          <div class="linkrow">
-            <a class="btn-ghost mono" href="https://github.com/1wise/labyrinth.t42.pro/tree/main/t42d">Guía de iPXE</a>
-          </div>
-        </article>
-        <article class="card">
-          <div>
-            <p class="tag mono">PRÓXIMA FASE · VPS OVH FRANCIA</p>
-            <h2 class="domain mono">baremetal.t42.pro</h2>
-            <p class="desc">
-              Cátedra Seniors Bare-Metal: arranque de red real /t42.ipxe sobre HTTP plano para QEMU, VirtualBox o PXE y
-              pasarela SSH en puerto 2222 hacia contenedores Alpine aislados.
-            </p>
-          </div>
-          <div class="linkrow">
-            <a class="btn-ghost" href="https://labyrinth.t42.pro">Ver avance desde El Laberinto</a>
-          </div>
-        </article>
-      </section>
-
-      <section class="gems">
-        <p class="eyebrow mono">Las cinco gemas durante la conversación</p>
-        <h2 class="serif" style="margin: 8px 0 18px; font-size: 1.5rem;">Brújula filosófica de t42.pro</h2>
-        <table>
-          <thead>
-            <tr>
-              <th class="mono">Gema</th>
-              <th class="mono">Durante la conversación</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td class="mono" style="color: var(--amber);">1. Dogma</td><td>Conocer las escuelas y los principios heredados.</td></tr>
-            <tr><td class="mono" style="color: var(--amber);">2. Ética</td><td>Examinar las responsabilidades y consecuencias.</td></tr>
-            <tr><td class="mono" style="color: var(--amber);">3. Moral</td><td>Contrastar las convicciones individuales.</td></tr>
-            <tr><td class="mono" style="color: var(--amber);">4. Libertad</td><td>Preservar la independencia de criterio.</td></tr>
-            <tr><td class="mono" style="color: var(--amber);">5. AlaWise</td><td>Integrar las cuatro anteriores con sabiduría y cautela.</td></tr>
-          </tbody>
-        </table>
-      </section>
-
-      <footer class="mono">
-        <span>t42.pro · Excalibur &amp; OVH Francia · Contacto: <a href="mailto:jeeves@t42.pro">jeeves@t42.pro</a></span>
-        <span><a href="https://github.com/1wise/labyrinth.t42.pro" target="_blank" rel="noopener noreferrer">github.com/1wise/labyrinth.t42.pro</a></span>
-      </footer>
-    </main>
-  </body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>t42.pro · Tea for Two — AlaWise</title>
+<meta name="description" content="Una mesa de AlaWise para jugar al Go, leer El Laberinto y conversar con distintas inteligencias artificiales antes de decidir.">
+<meta name="theme-color" content="#f8f2e5">
+<meta property="og:title" content="Tea for Two · t42.pro">
+<meta property="og:image" content="https://t42.pro/assets/jeeves.webp">
+<link rel="icon" href="assets/taza.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/salon.css">
+</head>
+<body id="inicio">
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" class="symbols">
+<defs>
+ <symbol id="flecha" viewBox="0 0 24 24"><path d="M3 12H21m-7-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+ <symbol id="rama" viewBox="0 0 120 50">
+ <g stroke="currentColor" stroke-width="1.1" fill="none" stroke-linecap="round">
+ <path d="M3 30Q36 37 63 23T113 24M30 31Q40 27 46 14M61 24Q74 23 83 36M53 27Q30 41 21 42M74 19Q68 17 63 9"/>
+ <g fill="currentColor" stroke-width=".5"><path d="M24 32Q12 30 4 17Q18 20 24 32M30 31Q27 17 17 13Q17 24 30 31M41 30Q36 21 57 6Q53 23 41 30M51 26Q52 13 63 14Q62 21 51 26M64 24Q60 35 45 43Q47 30 64 24M72 25Q73 39 87 40Q87 31 72 25M80 18Q78 9 68 2Q67 12 80 18M81 18Q86 11 98 11Q90 18 81 18M32 38Q23 35 14 44Q26 46 32 38M91 19Q97 30 111 30Q108 21 91 19"/></g>
+ <circle cx="114" cy="24" r="2"/><circle cx="39" cy="17" r="2"/><circle cx="64" cy="7" r="2"/>
+ </g></symbol>
+ <symbol id="tetera" viewBox="0 0 160 110">
+ <g stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none">
+ <path d="M49 44C43 25 18 24 13 44S35 82 45 76L48 70C33 77 12 48 25 40Q33 34 44 49Z"/>
+ <path d="M108 49C128 53 132 29 144 31L155 35Q143 35 140 53C137 68 133 78 113 82L108 75C129 68 124 51 136 40M20 38Q12 54 35 70"/>
+ <path d="M52 32Q79 36 108 32L106 38C108 51 129 55 120 77Q115 89 96 93H61Q41 89 37 75C30 58 52 48 54 38Z" fill="#faf4e8"/>
+ <path d="M56 32Q60 21 74 20L78 16C68 11 78 4 81 8Q91 11 82 16L85 20Q100 21 104 32M74 20Q79 22 85 20M61 31Q72 23 99 29M54 38Q80 43 106 38M50 45Q82 51 109 45M42 81Q76 90 116 82M60 93L55 99Q78 104 104 99L97 93M59 96Q83 100 100 96"/>
+ <g stroke-width="1"><path d="M50 49C32 69 41 81 56 87M56 51Q32 75 60 86M62 50Q41 70 62 83M103 49Q124 68 105 82M99 52Q116 70 100 83M95 50Q108 69 95 82M44 42Q23 20 16 44M75 54Q63 59 65 69Q66 77 79 82Q93 77 93 67Q92 56 82 54Z"/>
+ <path d="M73 76Q75 70 83 61M78 69Q68 69 69 60Q79 63 78 69M77 72Q86 62 89 68Q87 75 77 72M81 63Q79 54 85 58Q89 61 81 63" fill="currentColor"/>
+ <path d="M18 102H143M44 106H115M63 26Q56 19 46 21C35 21 26 15 36 7M53 19C40 15 51 9 44 4"/>
+ </g></g></symbol>
+</defs>
+</svg>
+<a class="skip" href="#mesas">Saltar a las mesas</a>
+<header class="shell">
+ <a class="brand" href="#inicio"><img src="assets/taza.svg" width="51" height="45" alt="">t42<span>.pro</span></a>
+ <nav aria-label="Principal"><a href="#mesas">Las mesas</a><a href="#gemas">Las cinco gemas</a><a href="https://www.alawise.es/">AlaWise <svg class="out"><use href="#flecha"/></svg></a></nav>
+ <a class="contact" href="mailto:jeeves@t42.pro" aria-label="Escribir a Jeeves">
+ <svg viewBox="0 0 24 18" width="21" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><rect x="1" y="1" height="16" width="22" rx="1"/><path d="m2 2 10 8 10-8M2 16l7-7m6 0 7 7"/></svg>
+ <span>Escribir a Jeeves</span></a>
+</header>
+<main>
+ <section class="salon shell" aria-labelledby="titulo">
+  <div class="invita">
+   <div class="sello" aria-hidden="true"><svg><use href="#rama"/></svg><svg class="tetera"><use href="#tetera"/></svg><svg><use href="#rama"/></svg></div>
+   <h1 id="titulo" lang="en">Tea <i>for</i> Two</h1>
+   <p class="lema">Hay tiempo para una taza de té<br> antes de decidir.</p>
+   <div class="sep" aria-hidden="true"><span>❧</span></div>
+   <p class="intro">En esta mesa, personas e inteligencias artificiales se toman su tiempo para leer, jugar y contrastar ideas.</p>
+   <a class="boton" href="#mesas">Elegir una mesa <svg><use href="#flecha"/></svg></a>
+  </div>
+  <figure><img src="assets/jeeves.webp" width="1353" height="1162" fetchpriority="high" alt="Jeeves sirve el té a dos invitadas en un jardín. En la cartela se lee «Good company, clear mind, kind hearts, shared tea.»"></figure>
+ </section>
+ <section class="shell mesas" id="mesas" aria-labelledby="sitio">
+  <h2 id="sitio">Las mesas</h2>
+  <div class="cartas">
+   <article>
+    <svg class="icon" aria-hidden="true" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="2">
+    <path d="M28 5H5V59H59V5H36V12H52V26H46V19H32M11 12H22V25H12V19H16M29 12V32H18V45H12V32M37 25H40V39H26V46H33M26 52H12M33 59V52H40V46H46V52H52V33H46M19 59V52"/><path d="M32 29v6m-3-3h6" stroke="#976c2d"/></g></svg>
+    <div><h3><a href="https://labyrinth.t42.pro">El Laberinto <svg class="out"><use href="#flecha"/></svg></a></h3>
+    <p>Una fotografía, dos versiones y un acuse de recibo. ¿Qué llegó a leer Mateo?</p></div>
+   </article>
+   <article>
+    <svg class="icon" aria-hidden="true" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="5" y="5" width="54" height="54" rx="1"/><path d="M11 11H53V53H11ZM11 21H53M11 32H53M11 43H53M21 11V53M32 11V53M43 11V53"/><g fill="currentColor"><circle cx="21" cy="21" r="5"/><circle cx="32" cy="32" r="5"/><circle cx="43" cy="43" r="5"/></g><g fill="#f9f3e5"><circle cx="21" cy="32" r="5"/><circle cx="32" cy="21" r="5"/><circle cx="32" cy="43" r="5"/></g></svg>
+    <div><h3><a href="https://go.t42.pro">El tablero de Go <svg class="out"><use href="#flecha"/></svg></a></h3>
+    <p>Una piedra cambia el tablero entero. Explora las variantes antes de mover.</p></div>
+   </article>
+   <article>
+    <svg class="icon" aria-hidden="true" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><g transform="rotate(43 32 32)"><path d="M29 27C19 31 13 14 23 12C23 0 41 0 41 12C51 14 45 31 35 27V58H29Z"/><path d="M35 44H44V49H40V52H44V56H35M27 30H37M27 34H37M32 37V56"/><path d="M32 23Q14 14 27 15Q30 1 37 15Q50 14 32 23Z"/></g></svg>
+    <div><h3><a href="#pasarela">La Pasarela <svg class="out abajo"><use href="#flecha"/></svg></a></h3>
+    <p>Reúne a los angelitos y sigue el hilo de la historia desde el menú de arranque.</p></div>
+   </article>
+  </div>
+ </section>
+ <section id="gemas" class="filosofia">
+  <div class="shell">
+   <h2>Las cinco gemas de AlaWise</h2>
+   <dl>
+    <div><dt>Dogma</dt><dd>¿De quién aprendí esta regla?</dd></div>
+    <div><dt>Ética</dt><dd>¿A quién afecta mi decisión?</dd></div>
+    <div><dt>Moral</dt><dd>¿Qué me dicta la conciencia?</dd></div>
+    <div><dt>Libertad</dt><dd>¿Puedo elegir otro camino?</dd></div>
+    <div><dt>AlaWise</dt><dd>¿Qué me haría cambiar de opinión?</dd></div>
+   </dl>
+  </div>
+ </section>
+ <section id="pasarela" class="shell guia">
+  <div><p class="rubrica">Laboratorio iPXE</p><h2>La Pasarela</h2></div>
+  <div><p>Desde AUX, elige <strong>t42</strong>. Puedes empezar en solitario y reservar sitio para dos o cuatro participantes. Quien llegue después podrá unirse con el código del equipo.</p>
+  <p>La entrada prevista para el laboratorio es <code>https://pxe.t42.pro/t42.ipxe</code>. El taller Bare-Metal de OVH está en preparación.</p>
+  <a href="https://github.com/1wise/labyrinth.t42.pro/tree/integration/labyrinth-t42d/t42d">Guía del vestíbulo iPXE <svg class="out"><use href="#flecha"/></svg></a></div>
+ </section>
+</main>
+<footer class="shell"><a href="#inicio">t42.pro <svg class="out" style="transform:rotate(-90deg)"><use href="#flecha"/></svg></a><a href="https://go.1wise.es">go.1wise.es</a><a href="https://github.com/1wise/labyrinth.t42.pro">GitHub</a><a href="mailto:jeeves@t42.pro">jeeves@t42.pro</a></footer>
+</body>
 </html>
