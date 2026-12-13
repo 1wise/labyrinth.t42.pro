@@ -6,7 +6,7 @@ import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlencode
-from urllib.request import urlopen
+from urllib.request import build_opener, ProxyHandler
 from urllib.error import HTTPError
 from t42d import origen_web, inicializar, Pasarela, ThreadingHTTPServer
 
@@ -22,17 +22,17 @@ class Pruebas(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        srv = ThreadingHTTPServer(("127.0.0.1", 0), Silenciosa)
+        srv = ThreadingHTTPServer(("127.0.10.1", 0), Silenciosa)
         srv.ruta = tmp.name + "/test.sqlite3"
         inicializar(srv.ruta)
-        self.url = f"http://127.0.0.1:{srv.server_port}/t42.ipxe"
+        self.url = f"http://127.0.10.1:{srv.server_port}/t42.ipxe"
         threading.Thread(target=srv.serve_forever, args=(0.02,), daemon=True).start()
         self.addCleanup(srv.server_close)
         self.addCleanup(srv.shutdown)
 
     def pedir(self, sid="", op="ver", **datos):
         body = urlencode(dict(sid=sid, op=op, **datos)).encode() if sid else None
-        with urlopen(self.url, body, timeout=4) as resp:
+        with build_opener(ProxyHandler({})).open(self.url, body, timeout=4) as resp:
             self.assertEqual(resp.headers["Cache-Control"], "no-store")
             menu = resp.read().decode("ascii")
             self.assertTrue(menu.startswith("#!ipxe\n"))

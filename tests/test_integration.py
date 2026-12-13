@@ -23,12 +23,12 @@ HTTP = build_opener(ProxyHandler({}))
 
 def libre():
     with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
+        sock.bind(("127.0.10.1", 0))
         return sock.getsockname()[1]
 
 
 def pedir(url, datos=None):
-    if not url.startswith("http://127.0.0.1:"):
+    if not url.startswith("http://127.0.10.1:"):
         raise ValueError("Loopback only")
     with HTTP.open(url, datos, timeout=5) as resp:
         return resp.read()
@@ -75,14 +75,14 @@ class Integracion(unittest.TestCase):
         (src / "private.key").write_text("local")
         (src / "enlace").symlink_to(src / ".env")
         puerto = libre()
-        cls.web = f"http://127.0.0.1:{puerto}"
-        env = dict(PATH=os.environ["PATH"], NODE_ENV="production", HOST="127.0.0.1",
+        cls.web = f"http://127.0.10.1:{puerto}"
+        env = dict(PATH=os.environ["PATH"], NODE_ENV="production", HOST="127.0.10.1",
                    PORT=str(puerto), APP_URL=cls.web)
         node = subprocess.Popen(["node", "server.ts"], cwd=src, env=env)
         cls.addClassCleanup(cerrar, node)
         esperar(node, cls.web + "/api/health")
         puerto = libre()
-        cls.pxe = f"http://127.0.0.1:{puerto}/t42.ipxe"
+        cls.pxe = f"http://127.0.10.1:{puerto}/t42.ipxe"
         proc = subprocess.Popen([sys.executable, "-B", str(RAIZ / "t42d/t42d.py"),
                                  "--port", str(puerto), "--db", str(base / "test.sqlite3"),
                                  "--web-origin", cls.web], cwd=base)
@@ -94,7 +94,9 @@ class Integracion(unittest.TestCase):
         self.assertEqual(json.loads(pedir(self.web + "/api/health"))["platformMode"], "excalibur_web")
         self.assertTrue(json.loads(pedir(self.web + "/api/ai/providers"))["providers"])
         config = json.loads(pedir(self.web + "/api/platform-config"))
-        self.assertIn("pxe.t42.pro", [s["subdominio"] for s in config["ecosistema"]["subdominios"]])
+        nodos = {s["subdominio"]: s for s in config["ecosistema"]["subdominios"]}
+        self.assertIn("127.0.10.1:8042", nodos["pxe.t42.pro"]["servidor"])
+        self.assertIn("127.0.10.1:3000", nodos["labyrinth.t42.pro"]["servidor"])
 
     def test_zip(self):
         with ZipFile(io.BytesIO(pedir(self.web + "/api/download/project-zip"))) as archivo:

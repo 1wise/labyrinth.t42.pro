@@ -83,8 +83,8 @@ def pantalla(sid, titulo, filas):
 
 def origen_web(valor):
     # iPXE interprets URLs as script text. Accept only a configured origin.
-    if not re.fullmatch(r"(?:https://[A-Za-z0-9.-]+|http://127[.]0[.]0[.]1)(?::[0-9]{1,5})?", valor):
-        raise argparse.ArgumentTypeError("Use an HTTPS origin without a path or local http://127.0.0.1:port")
+    if not re.fullmatch(r"(?:https://[A-Za-z0-9.-]+|http://127[.]0[.](?:10|0)[.]1)(?::[0-9]{1,5})?", valor):
+        raise argparse.ArgumentTypeError("Use an HTTPS origin without a path or local http://127.0.10.1:port")
     return valor
 
 
@@ -285,12 +285,13 @@ set t42_sid """, 1)
 if __name__ == "__main__":
     os.umask(0o077)
     parser = argparse.ArgumentParser()
+    parser.add_argument("--host", choices=("127.0.10.1", "127.0.0.1"), default="127.0.10.1")
     parser.add_argument("--port", type=int, default=8042)
     parser.add_argument("--db", default="t42.sqlite3")
     parser.add_argument("--web-origin", type=origen_web, help="Enable the optional Ei handoff")
     args = parser.parse_args()
     Pasarela.origen = args.web_origin or ""
     inicializar(args.db)
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Pasarela) as servidor:
+    with ThreadingHTTPServer((args.host, args.port), Pasarela) as servidor:
         servidor.ruta = args.db
         servidor.serve_forever()

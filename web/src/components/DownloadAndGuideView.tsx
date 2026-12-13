@@ -93,7 +93,7 @@ export function DownloadAndGuideView({
     'unzip labyrinth.t42.pro-deploy.zip -d muestra-t42',
     'cd muestra-t42/labyrinth.t42.pro',
     'npm ci',
-    'HOST=127.0.0.1 npm run dev',
+    'HOST=127.0.10.1 APP_URL=http://127.0.10.1:3000 npm run dev',
   ].join('\n');
 
   const handleCopy = async (id: string, text: string) => {

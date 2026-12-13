@@ -127,7 +127,7 @@ function loadConfigFile(): T42ConfigFile {
 const fileConfig = loadConfigFile();
 
 const PORT = Number(process.env.PORT) || Number(fileConfig.servidor?.puerto) || 3000;
-const HOST = (process.env.HOST || fileConfig.servidor?.bindIp || '0.0.0.0').trim();
+const HOST = (process.env.HOST || fileConfig.servidor?.bindIp || '127.0.10.1').trim();
 const TRUST_PROXY = fileConfig.servidor?.trustProxy !== false;
 const MODEL_NAME = (fileConfig.ia?.modelo || 'gemini-4-hydrogen').trim();
 const T42_HOST_LABEL = (process.env.T42_HOST_LABEL || fileConfig.plataforma?.etiquetaServidor || 'excalibur').trim();

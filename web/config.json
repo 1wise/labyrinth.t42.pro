@@ -21,8 +21,8 @@
   "servidor": {
     "_comentario_puerto": "Puerto interno donde escucha Express/Node. Por defecto 3000 (detras de Nginx o Caddy).",
     "puerto": 3000,
-    "_comentario_bindIp": "IP en la que escucha Node. En Docker o en la vista previa dejalo en '0.0.0.0' (Docker ya publica en 127.0.10.1:3000). Si ejecutas Node nativo en Excalibur con systemd, cambialo a '127.0.10.1'.",
-    "bindIp": "0.0.0.0",
+    "_comentario_bindIp": "IP en la que escucha Node. En Excalibur se usa 127.0.10.1. Docker configura HOST=0.0.0.0 dentro del contenedor y publica en 127.0.10.1:3000. Para vista previa externa, configurar HOST segun la plataforma.",
+    "bindIp": "127.0.10.1",
     "_comentario_trustProxy": "Dejalo en true si hay Nginx o Caddy delante en Excalibur/OVH para leer correctamente HTTPS y la IP real.",
     "trustProxy": true
   },
@@ -35,10 +35,10 @@
     "urlPublica": "https://labyrinth.t42.pro",
     "_comentario_emailAdmin": "Correo registrado en Excalibur para certificados TLS (Let's Encrypt / Caddy / Certbot) y avisos de administracion.",
     "emailAdmin": "jeeves@t42.pro",
-    "_comentario_hostsIp": "IP loopback dedicada que usas en /etc/hosts de Excalibur (127.0.10.1  labyrinth.t42.pro  t42.pro  t42) y en el upstream de Nginx/Docker.",
+    "_comentario_hostsIp": "IP loopback dedicada que usas en /etc/hosts de Excalibur (127.0.10.1  labyrinth.t42.pro  pxe.t42.pro  t42.pro  t42) y en el upstream de Nginx/Docker.",
     "hostsIp": "127.0.10.1",
     "_comentario_aliasHosts": "Alias cortos adicionales para tu linea de /etc/hosts en Excalibur.",
-    "aliasHosts": ["labyrinth.t42.pro", "t42.pro", "t42"]
+    "aliasHosts": ["labyrinth.t42.pro", "pxe.t42.pro", "t42.pro", "t42"]
   },
 
   "ecosistema_subdominios": {
@@ -70,7 +70,7 @@
         "subdominio": "pxe.t42.pro",
         "url": "https://pxe.t42.pro/t42.ipxe",
         "estado": "laboratorio",
-        "servidor": "Excalibur (127.0.0.1:8042)",
+        "servidor": "Excalibur (127.0.10.1:8042)",
         "descripcion": "Equipos, plazas y paso al expediente de Labyrinth."
       },
       {

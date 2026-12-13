@@ -14,7 +14,7 @@ Usar un solo proceso para el puerto local 3000. Con nginx ya en el host, omitir 
 bash deploy/excalibur/setup-excalibur.sh labyrinth.t42.pro --docker
 docker compose -f deploy/excalibur/docker-compose.yml config --quiet
 docker compose -f deploy/excalibur/docker-compose.yml up -d --build t42-web
-curl -fsS http://127.0.10.1:3000/api/health
+curl --noproxy 127.0.10.1 -fsS http://127.0.10.1:3000/api/health
 ```
 
 La plantilla con Caddy requiere 80 y 443 libres. Los ajustes `T42_BIND_IP` y `T42_DOMAIN` se pueden pasar al comando Compose. Para detener esta alternativa usar `docker compose -f deploy/excalibur/docker-compose.yml down`. Las sesiones de Express residen en memoria.

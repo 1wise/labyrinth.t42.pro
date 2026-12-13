@@ -5,7 +5,9 @@ Objetivo de laboratorio con dos procesos locales y dos nombres HTTPS. La instala
 | Servicio systemd | Destino local | Nombre previsto | Estado |
 |---|---|---|---|
 | `t42-lsdlaberinto` | `127.0.10.1:3000` | `labyrinth.t42.pro` | Sesiones en memoria |
-| `t42d` | `127.0.0.1:8042` | `pxe.t42.pro` | `/var/lib/t42d/t42.sqlite3` |
+| `t42d` | `127.0.10.1:8042` | `pxe.t42.pro` | `/var/lib/t42d/t42.sqlite3` |
+
+En Excalibur la dirección de loopback de t42 es `127.0.10.1`. Los puertos distinguen los servicios. nginx elige el destino por el nombre solicitado. La dirección es interna y no debe publicarse en DNS público. El portal y Go conservan su gestión independiente. Docker publica la web sobre la misma IP del anfitrión y mantiene su propia red interior.
 
 ## 1. Revisar el equipo y el clon
 
@@ -75,9 +77,9 @@ sudo install -m 0644 web/deploy/excalibur/t42-lsdlaberinto.service /etc/systemd/
 sudo systemctl daemon-reload
 sudo systemctl enable --now t42-lsdlaberinto.service t42d.service
 sudo systemctl status t42-lsdlaberinto t42d --no-pager
-curl -fsS http://127.0.10.1:3000/api/health
-curl -fsS http://127.0.10.1:3000/t42.ipxe | head -n 5
-curl -fsS http://127.0.0.1:8042/t42.ipxe | head -n 5
+curl --noproxy 127.0.10.1 -fsS http://127.0.10.1:3000/api/health
+curl --noproxy 127.0.10.1 -fsS http://127.0.10.1:3000/t42.ipxe | head -n 5
+curl --noproxy 127.0.10.1 -fsS http://127.0.10.1:8042/t42.ipxe | head -n 5
 ```
 
 El diagnóstico web debe responder con `ok=true` y `platformMode=excalibur_web`. Los dos guiones comienzan por `#!ipxe`. La unidad de Python ofrece el paso a `https://labyrinth.t42.pro`, por lo que una VM necesita resolver ese nombre y confiar en el certificado. El servicio Python puede operar sin enlace omitiendo `--web-origin` en una ejecución independiente.

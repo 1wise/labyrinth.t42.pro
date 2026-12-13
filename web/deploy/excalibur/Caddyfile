@@ -29,7 +29,7 @@
 #
 # go.t42.pro {
 # 	encode zstd gzip
-# 	reverse_proxy 127.0.10.2:3001 {
+# 	reverse_proxy 127.0.10.1:3001 {
 # 		header_up X-Forwarded-Proto https
 # 		header_up X-Forwarded-Host {host}
 # 	}

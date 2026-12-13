@@ -32,16 +32,16 @@ En una primera terminal, desde la raíz, iniciar la web ya compilada.
 
 ```bash
 cd web
-HOST=127.0.0.1 PORT=3000 APP_URL=http://127.0.0.1:3000 NODE_ENV=production npm start
+HOST=127.0.10.1 PORT=3000 APP_URL=http://127.0.10.1:3000 NODE_ENV=production npm start
 ```
 
 En otra terminal, desde la raíz, iniciar el vestíbulo.
 
 ```bash
-python3 t42d/t42d.py --db ./t42.sqlite3 --web-origin http://127.0.0.1:3000
+python3 t42d/t42d.py --db ./t42.sqlite3 --web-origin http://127.0.10.1:3000
 ```
 
-Abrir [la web](http://127.0.0.1:3000). Para ver los guiones de arranque usar `curl -fsS http://127.0.0.1:8042/t42.ipxe` y `curl -fsS http://127.0.0.1:3000/t42.ipxe`. Son dos respuestas distintas. El primer servidor forma equipos y el segundo gestiona las recetas. Una VM necesita direcciones alcanzables desde el invitado. Los ejemplos en loopback sirven para comprobar el anfitrión.
+Abrir [la web](http://127.0.10.1:3000). Para ver los guiones de arranque usar `curl --noproxy 127.0.10.1 -fsS http://127.0.10.1:8042/t42.ipxe` y `curl --noproxy 127.0.10.1 -fsS http://127.0.10.1:3000/t42.ipxe`. Son dos respuestas distintas. El primer servidor forma equipos y el segundo gestiona las recetas. Una VM necesita direcciones alcanzables desde el invitado. Los ejemplos en loopback sirven para comprobar el anfitrión.
 
 ## Qué contiene el repositorio
 

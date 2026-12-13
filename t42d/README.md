@@ -11,7 +11,7 @@ python3 -m unittest discover -s t42d -v
 python3 t42d/t42d.py --port 8042 --db ./t42.sqlite3
 ```
 
-El servidor escucha en `127.0.0.1`. Consultar `curl -fsS http://127.0.0.1:8042/t42.ipxe`. En modo independiente el ensayo termina al reconocer B17. Para continuar hacia Ei, añadir `--web-origin https://labyrinth.t42.pro` al arranque. Para pruebas locales se admite `--web-origin http://127.0.0.1:3000`. Usar solo el origen, sin ruta ni barra final.
+El servidor escucha en `127.0.10.1`. Consultar `curl --noproxy 127.0.10.1 -fsS http://127.0.10.1:8042/t42.ipxe`. En modo independiente el ensayo termina al reconocer B17. Para continuar hacia Ei, añadir `--web-origin https://labyrinth.t42.pro` al arranque. Para pruebas locales se admite `--web-origin http://127.0.10.1:3000`. Usar solo el origen, sin ruta ni barra final.
 
 ## Desde AUX
 

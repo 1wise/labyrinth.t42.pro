@@ -50,10 +50,10 @@ Desde el directorio con `package.json` (`web/` en Git, `labyrinth.t42.pro/` en e
 npm ci
 npm run lint
 npm run build
-HOST=127.0.0.1 APP_URL=http://127.0.0.1:3000 NODE_ENV=production npm start
+HOST=127.0.10.1 APP_URL=http://127.0.10.1:3000 NODE_ENV=production npm start
 ```
 
-Abrir [la web local](http://127.0.0.1:3000) y consultar [el diagnóstico](http://127.0.0.1:3000/api/health). Para editar con Vite, detener el proceso anterior y usar `HOST=127.0.0.1 APP_URL=http://127.0.0.1:3000 npm run dev`. Express atiende las API. La vista previa estática de Vite por sí sola carece de esos servicios.
+Abrir [la web local](http://127.0.10.1:3000) y consultar [el diagnóstico](http://127.0.10.1:3000/api/health). Para editar con Vite, detener el proceso anterior y usar `HOST=127.0.10.1 APP_URL=http://127.0.10.1:3000 npm run dev`. Express atiende las API. La vista previa estática de Vite por sí sola carece de esos servicios.
 
 ## Dónde se edita cada parte
 
