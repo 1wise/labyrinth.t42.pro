@@ -1,3 +1,4 @@
+// Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
@@ -88,12 +89,11 @@ export function DownloadAndGuideView({
   }, []);
 
   const cloneCommand = `git clone ${platformInfo.githubUrl}.git`;
-  const gitInitPushSnippet = [
-    'unzip labyrinth.t42.pro-deploy.zip && cd labyrinth.t42.pro',
-    'git init && git branch -M main',
-    'git add . && git commit -m "feat: lanzamiento inicial labyrinth.t42.pro"',
-    'git remote add origin git@github.com:1wise/labyrinth.t42.pro.git',
-    'git push -u origin main',
+  const webPreview = [
+    'unzip labyrinth.t42.pro-deploy.zip -d muestra-t42',
+    'cd muestra-t42/labyrinth.t42.pro',
+    'npm ci',
+    'HOST=127.0.0.1 npm run dev',
   ].join('\n');
 
   const handleCopy = async (id: string, text: string) => {
@@ -192,7 +192,7 @@ export function DownloadAndGuideView({
             className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#E5A93C] px-4 py-2 text-xs font-semibold text-[#0E1113] transition-colors hover:bg-[#EEB955] disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <Archive className="h-4 w-4" aria-hidden="true" />
-            {isDownloadingZip ? 'Preparando archivo .zip...' : 'Descargar proyecto completo (.zip)'}
+            {isDownloadingZip ? 'Preparando archivo .zip...' : 'Descargar la web (.zip)'}
           </button>
           <a
             href={platformInfo.githubUrl}
@@ -233,23 +233,23 @@ export function DownloadAndGuideView({
             <div className="rounded-lg border border-[#262E35] bg-[#0B0E11] p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-terminal text-[11px] text-[#939DA7]">
-                  Subir el ZIP descomprimido a GitHub (1wise/labyrinth.t42.pro.git)
+                  Probar la web en una carpeta nueva con Node 24
                 </span>
                 <button
                   type="button"
-                  onClick={() => handleCopy('git_init_push', gitInitPushSnippet)}
+                  onClick={() => handleCopy('web_preview', webPreview)}
                   className="inline-flex items-center gap-1 font-terminal text-xs text-[#E5A93C] hover:underline whitespace-nowrap shrink-0"
                 >
-                  {copiedId === 'git_init_push' ? (
+                  {copiedId === 'web_preview' ? (
                     <Check className="h-3.5 w-3.5 text-[#52B788]" aria-hidden="true" />
                   ) : (
                     <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
-                  {copiedId === 'git_init_push' ? 'Copiado' : 'Copiar'}
+                  {copiedId === 'web_preview' ? 'Copiado' : 'Copiar'}
                 </button>
               </div>
               <pre className="mt-1.5 overflow-x-auto font-terminal text-[11px] leading-relaxed text-[#E8E6E1]">
-                {gitInitPushSnippet}
+                {webPreview}
               </pre>
             </div>
 
@@ -275,7 +275,7 @@ export function DownloadAndGuideView({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded-lg border border-[#E5A93C]/35 bg-[#111519] p-4 space-y-1.5">
-              <p className="font-terminal text-[11px] text-[#E5A93C]">Plataforma 1 · Activa ahora</p>
+              <p className="font-terminal text-[11px] text-[#E5A93C]">Plataforma 1 · Web</p>
               <p className="text-sm font-semibold text-[#E8E6E1]">Excalibur · Web Simplificada</p>
               <p className="text-xs leading-relaxed text-[#939DA7]">
                 Dominio <code className="text-[#E8E6E1]">{platformInfo.excaliburDomain}</code> en{' '}
@@ -333,10 +333,10 @@ export function DownloadAndGuideView({
                   <p className="text-xs font-semibold text-[#E8E6E1]">
                     {isDownloadingZip
                       ? 'Empaquetando labyrinth.t42.pro-deploy.zip...'
-                      : 'Proyecto completo listo para Git y Excalibur'}
+                      : 'Código de la web y kits de despliegue'}
                   </p>
                   <p className="mt-0.5 text-[11px] leading-relaxed text-[#C8CFD6]">
-                    Incluye código fuente limpio, <code className="text-[#E8E6E1]">dist/</code> precompilado,{' '}
+                    Para obtener el vestíbulo iPXE y el historial usa GitHub. El ZIP incluye la aplicación web,{' '}
                     <code className="text-[#E8E6E1]">config.json</code> y kits Excalibur/OVH. Excluye automáticamente{' '}
                     <code className="text-[#E8E6E1]">.env</code> y <code className="text-[#E8E6E1]">node_modules</code>.
                   </p>

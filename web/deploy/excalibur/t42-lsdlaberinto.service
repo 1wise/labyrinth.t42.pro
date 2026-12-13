@@ -1,27 +1,24 @@
+# Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
 [Unit]
-Description=t42 / LSDLaberinto Platform (aux-pasarela-d + cronista-espejo-d) on Excalibur
-After=network-online.target
-Wants=network-online.target
+Description=t42 - Labyrinth web and story API
+After=network.target
 
 [Service]
 Type=simple
-User=t42
-Group=t42
-WorkingDirectory=/opt/t42-lsdlaberinto
-Environment=NODE_ENV=production
-Environment=T42_PLATFORM_MODE=excalibur_web
-Environment=HOST=127.0.10.1
-EnvironmentFile=/opt/t42-lsdlaberinto/.env
-ExecStart=/usr/bin/env npx tsx server.ts
+DynamicUser=yes
+User=t42web
+WorkingDirectory=/opt/labyrinth.t42.pro/web
+EnvironmentFile=-/etc/t42/web.env
+# Pin the network binding after loading optional provider settings.
+ExecStart=/usr/bin/env NODE_ENV=production HOST=127.0.10.1 PORT=3000 APP_URL=https://labyrinth.t42.pro T42_PLATFORM_MODE=excalibur_web node server.ts
 Restart=on-failure
-RestartSec=3
-
-# Endurecimiento basico del servicio en Excalibur
-NoNewPrivileges=true
-PrivateTmp=true
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
 ProtectSystem=strict
-ProtectHome=true
-ReadWritePaths=/opt/t42-lsdlaberinto
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 
 [Install]
 WantedBy=multi-user.target

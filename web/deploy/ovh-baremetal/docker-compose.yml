@@ -59,7 +59,7 @@ services:
       - SETUID
       - SYS_CHROOT
     ports:
-      - "${T42_SSH_PORT:-2222}:2222"
+      - "127.0.0.1:${T42_SSH_PORT:-2222}:2222"
     volumes:
       - ./ssh-keys/authorized_keys:/home/angelito/.ssh/authorized_keys:ro
     networks:

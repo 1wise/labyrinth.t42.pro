@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
 # ==============================================================================
 # Plataforma 2 · VPS OVH Francia — Asistente de aprovisionamiento Bare-Metal
 # Despliega baremetal.t42.pro (HTTP plano /t42.ipxe + HTTPS web + SSH 2222 Alpine)
@@ -7,6 +8,7 @@
 #   ./deploy/ovh-baremetal/provision-ovh.sh baremetal.t42.pro jeeves@t42.pro
 # ==============================================================================
 set -euo pipefail
+umask 077
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DOMAIN="${1:-${T42_DOMAIN:-baremetal.t42.pro}}"

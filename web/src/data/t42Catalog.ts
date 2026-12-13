@@ -1,3 +1,4 @@
+// Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
 import type { GemId, MirrorClockState } from '../types/game';
 
 export interface GemDefinition {
@@ -32,7 +33,7 @@ export const TEA_FOR_TWO_MANIFESTO = {
 };
 
 export interface T42SubdomainNode {
-  id: 'labyrinth' | 'go' | 'baremetal' | 'futuros';
+  id: 'labyrinth' | 'pxe' | 'go' | 'baremetal' | 'futuros';
   subdomain: string;
   url?: string;
   altUrl?: string;
@@ -55,6 +56,14 @@ export const T42_SUBDOMAIN_ECOSYSTEM: T42SubdomainNode[] = [
     hostNote: 'Excalibur · 127.0.10.1:3000',
     summary:
       'Caza del tesoro iPXE, aterrizaje en /subroot, Escritorio Fedora de Mateo y Mesa Tea for Two interactiva.',
+  },
+  {
+    id: 'pxe',
+    subdomain: 'pxe.t42.pro',
+    title: 'La Pasarela · Vestíbulo de equipos',
+    statusLabel: 'Laboratorio iPXE',
+    hostNote: 'Excalibur · AUX',
+    summary: 'Desde AUX se puede empezar en solitario y reservar plazas para dos o cuatro participantes.',
   },
   {
     id: 'go',

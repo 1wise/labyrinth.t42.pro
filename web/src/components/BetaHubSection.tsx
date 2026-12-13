@@ -1,3 +1,4 @@
+// Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
 import { useRef, useState } from 'react';
 import {
   Activity,
@@ -313,11 +314,11 @@ export function BetaHubSection({ state, onJumpToView, onImportSession }: BetaHub
       {/* Further Development & Included Kits Summary */}
       <div className="rounded-xl border border-[#262E35] bg-[#111519] p-5 flex flex-wrap items-center justify-between gap-4 text-xs">
         <div className="space-y-1 max-w-2xl">
-          <p className="font-terminal text-[11px] text-[#52B788]">LISTO PARA FURTHER DEVELOPMENT EN EL ZIP Y GITHUB</p>
+          <p className="font-terminal text-[11px] text-[#52B788]">MATERIAL DE DESARROLLO</p>
           <p className="text-[#C8CFD6] leading-relaxed">
             El paquete incluye además <code className="text-[#E8E6E1]">BETA_TESTING.md</code>, la plantilla raíz para{' '}
             <code className="text-[#E8E6E1]">t42.pro</code> (<code className="text-[#E8E6E1]">deploy/t42-root-portal/</code>) y
-            el kit completo de OVH Francia con contenedor sandbox Alpine SSH en puerto 2222 (
+            el prototipo de OVH Francia para pruebas aisladas (
             <code className="text-[#E8E6E1]">deploy/ovh-baremetal/provision-ovh.sh</code>).
           </p>
         </div>

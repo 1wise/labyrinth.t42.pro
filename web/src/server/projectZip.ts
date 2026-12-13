@@ -1,3 +1,4 @@
+// Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -76,6 +77,8 @@ interface CollectedFile {
 function collectWorkspaceFiles(rootDir: string, archivePrefix: string): CollectedFile[] {
   const canonicalRoot = fs.realpathSync(rootDir);
   const files: CollectedFile[] = [];
+  // Only ship reviewed source files and Vite output, never arbitrary local files.
+  const permitidos = new Set<string>(JSON.parse(fs.readFileSync(path.join(canonicalRoot, 'export.json'), 'utf8')));
 
   const walk = (currentDir: string, relDir: string) => {
     const entries = fs.readdirSync(currentDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
@@ -112,6 +115,8 @@ function collectWorkspaceFiles(rootDir: string, archivePrefix: string): Collecte
 
       if (stat.isFile()) {
         if (isExcludedFile(entry.name)) continue;
+        const compilado = /^dist\/(?:index[.]html|assets\/[^/]+[.](?:css|js)|src\/assets\/images\/[^/]+[.]jpg)$/.test(relPath);
+        if (!permitidos.has(relPath) && !compilado) continue;
         const isShellScript = entry.name.endsWith('.sh');
         files.push({
           zipPath: `${archivePrefix}/${relPath}`,

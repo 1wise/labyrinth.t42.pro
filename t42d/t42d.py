@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Timestamp: 2026-12-13 | Version: 0.1.1 | Author & Credits: https://www.alawise.es/1-s
+# Timestamp: 2026-12-13 | Version: 0.2.0 | Author & Credits: https://www.alawise.es/1-s
 """t42 iPXE lobby and first narrative checkpoint."""
 import argparse
 from contextlib import closing
@@ -42,12 +42,17 @@ def inicializar(ruta):
             angel INTEGER DEFAULT 0, actividad INTEGER,
             UNIQUE(equipo, plaza)
         );
+        -- Keep the old schema valid for existing 0.1.1 teams.
+        CREATE TABLE IF NOT EXISTS expedientes(
+            equipo TEXT PRIMARY KEY REFERENCES equipos(codigo) ON DELETE CASCADE,
+            partida TEXT UNIQUE NOT NULL
+        );
         """)
 
 
 def pantalla(sid, titulo, filas):
     # Only server-defined strings go into executable iPXE source.
-    lineas = ["#!ipxe", "# Timestamp: 2026-12-13 | Version: 0.1.1 | Author & Credits: https://www.alawise.es/1-s",
+    lineas = ["#!ipxe", "# Timestamp: 2026-12-13 | Version: 0.2.0 | Author & Credits: https://www.alawise.es/1-s",
               f"set t42_sid {sid}", "menu t42 / " + titulo]
     for clave, texto in filas + [("volver", "Volver a AUX/PXE")]:
         lineas.append(f"item {clave or '--gap'} {texto}")
@@ -76,7 +81,30 @@ def pantalla(sid, titulo, filas):
     return "\n".join(lineas) + "\n"
 
 
-def procesar(db, sid, op, codigo=""):
+def origen_web(valor):
+    # iPXE interprets URLs as script text. Accept only a configured origin.
+    if not re.fullmatch(r"(?:https://[A-Za-z0-9.-]+|http://127[.]0[.]0[.]1)(?::[0-9]{1,5})?", valor):
+        raise argparse.ArgumentTypeError("Use an HTTPS origin without a path or local http://127.0.0.1:port")
+    return valor
+
+
+def ficha(db, equipo, origen):
+    # A public story identifier must never double as a lobby credential.
+    db.execute("INSERT INTO expedientes(equipo,partida) VALUES(?,?) ON CONFLICT(equipo) DO NOTHING",
+               (equipo, secrets.token_hex(16)))
+    partida = db.execute("SELECT partida FROM expedientes WHERE equipo=?", (equipo,)).fetchone()[0]
+    return f"""#!ipxe
+# Timestamp: 2026-12-13 | Version: 0.2.0 | Author & Credits: https://www.alawise.es/1-s
+chain --autofree --replace {origen}/t42.ipxe?step=acuse_r17&session={partida} || goto fallo
+exit 0
+:fallo
+echo No se pudo cargar la ficha T-02. Vuelve al equipo desde AUX.
+prompt Pulsa una tecla ||
+exit 1
+"""
+
+
+def procesar(db, sid, op, codigo="", origen=""):
     ahora = int(time.time())
     # Serialize membership, last-seat races and shared story transitions.
     db.execute("BEGIN IMMEDIATE")
@@ -116,6 +144,8 @@ def procesar(db, sid, op, codigo=""):
     lider = grupo["lider"] == sid
     roles = ROLES[grupo["cupo"]]
     fase = grupo["fase"]
+    if op == "ficha" and origen and fase == 3 and usr["listo"]:
+        return ficha(db, equipo, origen)
     if op == "salir":
         db.execute("DELETE FROM usuarios WHERE sid=?", (sid,))
         nuevo = db.execute("SELECT sid FROM usuarios WHERE equipo=? ORDER BY rowid LIMIT 1",
@@ -174,8 +204,11 @@ def procesar(db, sid, op, codigo=""):
                      ("p22", "La fotografia publicada P22"), ("b17", "El pie del borrador B17")]
         else:
             filas = [("", "Pagina recuperada: la de arriba."),
-                     ("", "Maria: recibir no significa leer."),
-                     ("", "Fin del ensayo. La receta AUX queda pendiente.")]
+                     ("", "Maria: recibir no significa leer.")]
+            if origen:
+                filas.append(("ficha", "Pedir acuse R17 y continuar con las recetas AUX de Ei"))
+            else:
+                filas.append(("", "Fin del ensayo local. Enlace a Ei desactivado."))
         if aviso:
             filas.insert(0, ("", AVISOS[aviso]))
         return pantalla(sid, "La pasarela", filas + [("caso", "Actualizar"), ("ver", "Equipo")])
@@ -203,6 +236,9 @@ def procesar(db, sid, op, codigo=""):
 
 
 class Pasarela(BaseHTTPRequestHandler):
+    # Only the local launcher may configure the second service.
+    origen = ""
+
     def responder(self, sid="", op="inicio", codigo=""):
         if self.path not in ("/t42.ipxe", "/labyrinth.ipxe"):
             return self.send_error(404)
@@ -210,7 +246,7 @@ class Pasarela(BaseHTTPRequestHandler):
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             with db:
-                guion = procesar(db, sid, op, codigo)
+                guion = procesar(db, sid, op, codigo, self.origen)
                 if self.command == "GET":
                     # Restore the seat on return from the parent AUX menu.
                     guion = guion.replace("set t42_sid ", """isset ${t42_sid} || goto nuevo
@@ -251,7 +287,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8042)
     parser.add_argument("--db", default="t42.sqlite3")
+    parser.add_argument("--web-origin", type=origen_web, help="Enable the optional Ei handoff")
     args = parser.parse_args()
+    Pasarela.origen = args.web_origin or ""
     inicializar(args.db)
     with ThreadingHTTPServer(("127.0.0.1", args.port), Pasarela) as servidor:
         servidor.ruta = args.db

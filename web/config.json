@@ -65,13 +65,22 @@
         "descripcion": "Plataforma de Go (tambien en go.1wise.es) integrada bajo la filosofia del te de t42.pro."
       },
       {
+        "id": "pxe",
+        "nombre": "Vestíbulo de equipos iPXE",
+        "subdominio": "pxe.t42.pro",
+        "url": "https://pxe.t42.pro/t42.ipxe",
+        "estado": "laboratorio",
+        "servidor": "Excalibur (127.0.0.1:8042)",
+        "descripcion": "Equipos, plazas y paso al expediente de Labyrinth."
+      },
+      {
         "id": "baremetal",
         "nombre": "Bare-Metal · Catedra Seniors PXE + SSH",
         "subdominio": "baremetal.t42.pro",
         "url": "https://baremetal.t42.pro",
         "estado": "proximamente",
         "servidor": "VPS OVH Francia",
-        "descripcion": "Arranque real /t42.ipxe sobre HTTP plano y contenedores Alpine aislados por SSH 2222."
+        "descripcion": "Arranque real /t42.ipxe sobre HTTP plano y un prototipo de contenedor Alpine con SSH 2222."
       }
     ]
   },

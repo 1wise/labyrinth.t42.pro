@@ -6,3 +6,14 @@ dist/
 build/
 *.pem
 *.key
+__pycache__/
+*.py[cod]
+*.sqlite3*
+*.log
+*.bundle
+*.zip
+*.tar.gz
+config.local.json
+catalog.json
+catalog.local.json
+ssh-keys/

@@ -1,0 +1,24 @@
+# Timestamp: 2026-12-13 | Version: 0.2.0 | Author & Credits: https://www.alawise.es/1-s
+[Unit]
+Description=t42d - cooperative iPXE lobby
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+User=t42d
+StateDirectory=t42d
+StateDirectoryMode=0750
+WorkingDirectory=/opt/labyrinth.t42.pro/t42d
+ExecStart=/usr/bin/python3 -B t42d.py --db /var/lib/t42d/t42.sqlite3 --port 8042 --web-origin https://labyrinth.t42.pro
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

@@ -4,7 +4,7 @@ Esta carpeta reserva toda la configuración específica de la **Cátedra de Seni
 
 - Arranque de red real **`t42.ipxe`** sobre HTTP plano (`:80`, sin redirección 301 a HTTPS para ROMs BIOS/UEFI antiguas y `ipxe.iso`).
 - Dos daemons en vivo (`aux-pasarela-d` y `cronista-espejo-d`) coordinando el handshake B17/R17 → AUX-R2 (Alpine Virt 512 MB).
-- Puerta **SSH `2222/tcp`** hacia contenedores Alpine aislados por equipo (`/subroot` real).
+- Puerta **SSH `2222/tcp`** hacia un contenedor de ensayo.
 - Aplicación web sobre HTTPS (`:443`) con `T42_PLATFORM_MODE="ovh_baremetal"`.
 
 ---
@@ -13,12 +13,12 @@ Esta carpeta reserva toda la configuración específica de la **Cátedra de Seni
 
 - `80/tcp` — Reto ACME + arranque Bare-Metal `http://<dominio-baremetal>/t42.ipxe` y `/scripts/vm-bootstrap-ssh.sh`.
 - `443/tcp` (`443/udp`) — Interfaz web HTTPS.
-- `2222/tcp` — Pasarela SSH hacia los contenedores Alpine `/subroot`.
+- `127.0.0.1:2222/tcp` — Perfil opcional SSH local.
 
 ## Variables clave para OVH Francia (`.env`)
 
 ```env
-GEMINI_API_KEY="tu_clave_real_de_gemini"
+GEMINI_API_KEY=
 APP_URL="https://baremetal.t42.pro"
 T42_PLATFORM_MODE="ovh_baremetal"
 T42_HOST_LABEL="ovh-fr"
@@ -29,23 +29,8 @@ T42_SSH_HOST="baremetal.t42.pro"
 T42_SSH_PORT="2222"
 ```
 
-## Preparación y arranque (HTTP iPXE + HTTPS + Sandbox SSH 2222)
+## Alcance del laboratorio
 
-```bash
-chmod +x deploy/ovh-baremetal/provision-ovh.sh
-./deploy/ovh-baremetal/provision-ovh.sh baremetal.t42.pro jeeves@t42.pro
+El Compose actual define un único servicio SSH opcional que escucha en el loopback del anfitrión. No crea instancias por equipo ni aplica los sellos de juego al control de acceso. `provision-ovh.sh` prepara archivos y muestra instrucciones.
 
-# Añade claves públicas SSH en deploy/ovh-baremetal/ssh-keys/authorized_keys y arranca:
-T42_DOMAIN=baremetal.t42.pro T42_ADMIN_EMAIL=jeeves@t42.pro \
-  docker compose -f deploy/ovh-baremetal/docker-compose.yml --profile caddy --profile ssh up -d --build
-```
-
-## Prueba real desde QEMU / PXE y SSH 2222
-
-```ipxe
-dhcp && chain http://baremetal.t42.pro/t42.ipxe
-```
-
-```bash
-ssh -p 2222 angelito@baremetal.t42.pro
-```
+Mantener este prototipo separado de Excalibur y de las redes públicas. HTTP plano carece de protección de integridad. Para validar en un entorno aislado, revisar primero la procedencia de imágenes y guiones, los permisos y la separación de equipos. El recorrido habitual utiliza `pxe.t42.pro` y `labyrinth.t42.pro` por HTTPS.

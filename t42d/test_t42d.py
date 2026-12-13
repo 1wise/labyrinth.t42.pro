@@ -1,4 +1,5 @@
-# Timestamp: 2026-12-13 | Version: 0.1.1 | Author & Credits: https://www.alawise.es/1-s
+# Timestamp: 2026-12-13 | Version: 0.2.0 | Author & Credits: https://www.alawise.es/1-s
+import argparse
 import re
 import tempfile
 import threading
@@ -7,10 +8,12 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlencode
 from urllib.request import urlopen
 from urllib.error import HTTPError
-from t42d import inicializar, Pasarela, ThreadingHTTPServer
+from t42d import origen_web, inicializar, Pasarela, ThreadingHTTPServer
 
 
 class Silenciosa(Pasarela):
+    origen = "https://labyrinth.t42.pro"
+
     def log_message(self, *args):
         pass
 
@@ -62,10 +65,30 @@ class Pruebas(unittest.TestCase):
         self.pedir(b, "rol1")
         self.pedir(b, "listo")
         self.assertIn("Maria pregunta", self.pedir(b, "p22"))
-        self.pedir(b, "b17")
+        self.assertNotIn("session=", self.pedir(b, "ficha"))
+        self.assertIn("item ficha ", self.pedir(b, "b17"))
+        enlace = self.pedir(b, "ficha")
+        self.assertEqual(enlace, self.pedir(a, "ficha"))
+        self.assertRegex(enlace, r"https://labyrinth[.]t42[.]pro/t42[.]ipxe[?]step=acuse_r17&session=[0-9a-f]{32} ")
+        for privado in (a, b, cod):
+            self.assertNotIn(privado, enlace)
         self.assertIn("Pagina recuperada", self.pedir(a, "caso"))
         self.pedir(a, "salir")
         self.assertIn("item cronista ", self.pedir(b))
+
+    def test_origen(self):
+        for valor in ("https://labyrinth.t42.pro/extra", "http://example.com", "https://example.com\nexit"):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                origen_web(valor)
+
+    def test_expedientes(self):
+        def expediente():
+            sid = self.alta()
+            self.crear(sid)
+            for op in ("rol0", "listo", "iniciar", "mirar", "b17"):
+                self.pedir(sid, op)
+            return self.pedir(sid, "ficha")
+        self.assertNotEqual(expediente(), expediente())
 
     def test_reserva(self):
         a, b = self.alta(), self.alta()

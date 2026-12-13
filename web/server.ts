@@ -1,4 +1,6 @@
+// Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
 import 'dotenv/config';
+import { randomUUID } from 'node:crypto';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -300,9 +302,12 @@ async function startServer() {
     }
   });
 
+  let zipWeb: ReturnType<typeof buildCleanProjectZip> | undefined;
   app.get('/api/download/project-zip', (_req, res) => {
     try {
-      const { buffer, fileCount, includesDist } = buildCleanProjectZip(__dirname, 'labyrinth.t42.pro');
+      const paquete = zipWeb ?? buildCleanProjectZip(__dirname, 'labyrinth.t42.pro');
+      if (process.env.NODE_ENV === 'production') zipWeb = paquete;
+      const { buffer, fileCount, includesDist } = paquete;
       res.setHeader('Content-Type', 'application/zip');
       res.setHeader('Content-Disposition', 'attachment; filename="labyrinth.t42.pro-deploy.zip"');
       res.setHeader('Content-Length', String(buffer.length));
@@ -311,7 +316,7 @@ async function startServer() {
       res.setHeader('X-T42-Zip-Dist', includesDist ? 'included' : 'source-only');
       res.send(buffer);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'No se pudo empaquetar el archivo ZIP del proyecto.';
+      const msg = 'No se pudo empaquetar el archivo ZIP del proyecto.';
       res.status(500).json({ error: msg });
     }
   });
@@ -341,6 +346,11 @@ async function startServer() {
     const explicitIpxe = (process.env.T42_IPXE_URL || T42_CONFIG_IPXE_URL).trim();
     if (explicitIpxe) {
       return explicitIpxe.replace(/\/+$/, '');
+    }
+    if (T42_PLATFORM_MODE === 'excalibur_web' && T42_CONFIG_PUBLIC_URL) {
+      // Keep chained menus on the configured origin even behind another proxy.
+      return process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL'
+        ? process.env.APP_URL : T42_CONFIG_PUBLIC_URL;
     }
     const incomingProto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol || 'http';
     const incomingHost =
@@ -394,15 +404,19 @@ async function startServer() {
   };
 
   const sanitizeSessionId = (raw: unknown): string => {
-    if (typeof raw !== 'string') return 'baremetal-default';
+    if (typeof raw !== 'string') return randomUUID();
     const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
-    return cleaned || 'baremetal-default';
+    return cleaned || randomUUID();
   };
 
   const nowShort = () => new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
   const getOrCreateDaemonSession = (sessionId: string): DaemonSessionState => {
     const existing = daemonSessions.get(sessionId);
+    if (existing && Date.now() - existing.lastTouchedAt > DAEMON_SESSION_TTL_MS) {
+      daemonSessions.delete(sessionId);
+      return getOrCreateDaemonSession(sessionId);
+    }
     if (existing) {
       existing.lastTouchedAt = Date.now();
       return existing;
@@ -650,7 +664,8 @@ async function startServer() {
     const baseUrl = resolveIpxeBaseUrl(req);
     const sessionId = sanitizeSessionId(req.query.session);
     const step = typeof req.query.step === 'string' ? req.query.step : 'inicio';
-    const receta = typeof req.query.receta === 'string' ? req.query.receta : undefined;
+    const receta = typeof req.query.receta === 'string' && /^AUX-R[123]$/.test(req.query.receta)
+      ? req.query.receta : undefined;
 
     const outcome = processT42DaemonStep(sessionId, step, receta);
     const script = generateInteractiveT42Ipxe(baseUrl, {
