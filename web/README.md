@@ -1,6 +1,6 @@
 # t42.pro · Tea for Two (Proyecto AlaWise)
 
-> **t42 · Tea for Two**  
+> **t42 · Tea for Two**
 > *«Hay tiempo para una taza de té antes de decidir.»*
 
 **t42** es una mesa compartida donde personas y diferentes inteligencias artificiales pueden conversar, estudiar un asunto, contrastar sus razonamientos —incluso aprovechando el valor pedagógico del desacuerdo entre IAs— y concederse tiempo antes de tomar una decisión. En t42 pueden convivir mesas de estudio, gabinetes de consulta, laboratorios técnicos, debates filosóficos, cazas del tesoro y laberintos.
@@ -37,7 +37,7 @@ El dominio raíz **`t42.pro`** engloba varios proyectos hermanos que comparten l
 
 1. **Plataforma 1 · Excalibur (`excalibur_web` · `labyrinth.t42.pro`) — Versión Web Simplificada (Beta · 8+ años en Modo Novicio)**
    Despliegue inicial sobre **Excalibur** (`127.0.10.1:3000`, subdominio `labyrinth.t42.pro`). Todo el recorrido funciona en navegador sin instalar nada: caza del tesoro interactiva `t42.ipxe` con sus dos daemons en vivo (`aux-pasarela-d` y `cronista-espejo-d`), emulador de VM Alpine Virt (512 MB), terminal `ash` con aliases secuestrados en `/subroot`, Cuaderno de pruebas, Fase III en Fedora, Mesa Tea for Two (Cronistas vs. Angelitos) y Guía Logopédica y Técnico-Científica.
-2. **Plataforma 2 · VPS OVH Francia (`ovh_baremetal` · `baremetal.t42.pro`) — Cátedra Bare-Metal (Próxima fase · 12+ años en Modo Senior)**  
+2. **Plataforma 2 · VPS OVH Francia (`ovh_baremetal` · `baremetal.t42.pro`) — Cátedra Bare-Metal (Próxima fase · 12+ años en Modo Senior)**
    Despliegue reservado para la futura VPS en **OVH Francia**: arranque de red real `t42.ipxe` por HTTP plano (`:80`, compatible con ROMs PXE BIOS/UEFI y QEMU/VirtualBox) y pasarela **SSH en puerto 2222** hacia un contenedor de laboratorio. El aislamiento por equipo está pendiente.
 
 ---
