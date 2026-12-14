@@ -93,12 +93,20 @@ export function IntroScreen({
               «{TEA_FOR_TWO_MANIFESTO.motto}»
             </p>
             <p className="mt-5 max-w-[60ch] text-base leading-relaxed text-[#B6BEC6]">
-              Una mesa compartida bajo el paraguas <strong className="font-medium text-[#E8E6E1]">t42.pro</strong>{' '}
-              (junto a <code className="text-[#52B788]">go.t42.pro</code> y proyectos afines) donde personas y distintas
-              inteligencias artificiales estudian un asunto con calma antes de decidir. Recorre aquí las tres sagas de{' '}
-              <strong className="font-medium text-[#E8E6E1]">El Laberinto</strong> —la caza del tesoro{' '}
-              <code className="text-[#E5A93C]">iPXE</code>, el aterrizaje en <code className="text-[#E5A93C]">/subroot</code>{' '}
-              y el Escritorio Fedora de Mateo— o abre la <strong className="font-medium text-[#E8E6E1]">Mesa Tea for Two</strong>.
+              <strong className="font-medium text-[#E8E6E1]">t42.pro</strong> es una{' '}
+              <strong className="font-medium text-[#E8E6E1]">Arena IA</strong> donde cada modelo se emplea según sus
+              cualidades propias —complementando a{' '}
+              <a
+                href="https://ask-jeeves.pro"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-terminal text-sm text-[#52B788] hover:underline"
+              >
+                ask-jeeves.pro
+              </a>
+              , nuestro modelo IA conversacional estándar construido sobre múltiples APIs. Recorre aquí las tres sagas
+              de <strong className="font-medium text-[#E8E6E1]">El Laberinto</strong> o abre la{' '}
+              <strong className="font-medium text-[#E8E6E1]">Mesa Tea for Two</strong>.
             </p>
 
             {/* The 3 competition notices — zero spoilers */}
@@ -319,6 +327,7 @@ export function IntroScreen({
                     <span className="font-terminal text-[10px] text-[#D96B52]">{c.engineFamily}</span>
                   </div>
                   <p className="mt-1 text-xs text-[#939DA7]">{c.roleTitle}</p>
+                  <p className="mt-1 font-terminal text-[10px] text-[#E5A93C]">Cualidad Arena: {c.arenaQuality}</p>
                   <p className="mt-1.5 font-editorial text-xs italic text-[#D4D8DC]">{c.signatureLine}</p>
                 </div>
               ))}
@@ -356,6 +365,7 @@ export function IntroScreen({
                         </span>
                       </div>
                       <p className="mt-1 text-xs text-[#939DA7]">{a.roleTitle}</p>
+                      <p className="mt-1 font-terminal text-[10px] text-[#E5A93C]">Cualidad Arena: {a.arenaQuality}</p>
                       <p className="mt-1.5 font-editorial text-xs italic text-[#D4D8DC]">{a.signatureLine}</p>
                     </div>
                     {phase && (
@@ -428,21 +438,22 @@ export function IntroScreen({
         </div>
       </section>
 
-      {/* Subdomain Ecosystem Umbrella under t42.pro */}
+      {/* Subdomain Ecosystem Umbrella under t42.pro + ask-jeeves.pro */}
       <section className="border-t border-[#262E35] pt-12 space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 font-terminal text-xs text-[#E5A93C]">
               <Globe className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>ECOSISTEMA POR SUBDOMINIOS · t42.pro</span>
+              <span>ECOSISTEMA · t42.pro (ARENA IA) &amp; ask-jeeves.pro (MODELO ESTÁNDAR)</span>
             </div>
             <h2 className="mt-1 font-editorial text-2xl font-semibold text-[#E8E6E1] sm:text-3xl">
-              Una familia de plataformas bajo t42.pro
+              Arena IA por cualidades y modelo conversacional unificado
             </h2>
           </div>
           <p className="text-xs text-[#939DA7] max-w-md">
-            Cada proyecto vive en su propio subdominio independiente bajo <code className="text-[#E8E6E1]">t42.pro</code>{' '}
-            para crecer sin acoplarse, integrando El Laberinto, Go y futuros espacios afines.
+            <code className="text-[#52B788]">ask-jeeves.pro</code> unifica múltiples APIs de IA en un modelo
+            conversacional estándar, mientras <code className="text-[#E8E6E1]">t42.pro</code> despliega cada motor por
+            sus cualidades en El Laberinto, Go y futuros espacios.
           </p>
         </div>
 
@@ -453,7 +464,9 @@ export function IntroScreen({
               className={`flex flex-col justify-between rounded-xl border p-4 ${
                 node.isCurrent
                   ? 'border-[#E5A93C]/50 bg-[#151A1E]'
-                  : 'border-[#262E35] bg-[#111519]'
+                  : node.id === 'ask_jeeves'
+                    ? 'border-[#52B788]/40 bg-[#13191C]'
+                    : 'border-[#262E35] bg-[#111519]'
               }`}
             >
               <div>
@@ -469,7 +482,7 @@ export function IntroScreen({
 
               <div className="mt-4 border-t border-[#222A31] pt-3 space-y-2">
                 <p className="font-terminal text-[10px] text-[#6A7682]">{node.hostNote}</p>
-                {node.id === 'go' && node.url && (
+                {(node.id === 'go' || node.id === 'ask_jeeves') && node.url && (
                   <div className="flex flex-wrap items-center gap-3 font-terminal text-[11px]">
                     <a
                       href={node.url}
@@ -477,7 +490,7 @@ export function IntroScreen({
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-[#52B788] hover:underline"
                     >
-                      go.t42.pro
+                      {node.subdomain}
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />
                     </a>
                     {node.altUrl && node.altLabel && (

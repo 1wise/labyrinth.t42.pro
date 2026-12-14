@@ -1,4 +1,3 @@
-// Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
 import type { GemId, MirrorClockState } from '../types/game';
 
 export interface GemDefinition {
@@ -13,27 +12,35 @@ export interface GemDefinition {
 }
 
 export const TEA_FOR_TWO_MANIFESTO = {
-  brand: 't42 · Tea for Two',
+  brand: 't42.pro · Arena IA & Tea for Two',
   motto: 'Hay tiempo para una taza de té antes de decidir.',
   vision:
-    'Una mesa compartida donde personas y diferentes inteligencias artificiales puedan conversar, estudiar un asunto, contrastar sus razonamientos y concederse tiempo antes de tomar una decisión.',
+    't42.pro es una Arena IA donde cada inteligencia artificial se emplea por sus cualidades propias —en contraste con ask-jeeves.pro, nuestro modelo IA conversacional estándar que unifica múltiples APIs bajo una sola interfaz.',
   disagreementNote:
-    'Incluso el desacuerdo entre inteligencias artificiales tiene valor pedagógico: permite observar cómo distintas perspectivas llegan a conclusiones diferentes partiendo de los mismos datos.',
+    'Incluso el desacuerdo entre inteligencias artificiales tiene valor pedagógico: permite observar cómo distintas cualidades de razonamiento llegan a conclusiones diferentes partiendo de los mismos datos.',
   labyrinthParadox:
-    'LSDLaberinto es una de las primeras aplicaciones de t42 y encierra una paradoja deliberada: Cronista genera constantemente situaciones de urgencia que invitan a precipitarse, y el equipo aprende a administrar esa presión sin perder la capacidad de reflexionar.',
+    'LSDLaberinto es una de las primeras arenas de t42.pro y encierra una paradoja deliberada: Cronista genera constantemente situaciones de urgencia que invitan a precipitarse, y el equipo aprende a administrar esa presión sin perder la capacidad de reflexionar.',
   spaces: [
+    'Arena IA por cualidades',
+    'Modelo estándar ask-jeeves.pro',
     'Mesas de estudio',
-    'Gabinetes de consulta',
     'Laboratorios técnicos',
-    'Debates filosóficos',
     'Cazas del tesoro',
     'Laberintos',
     'Tableros de Go',
   ],
 };
 
+export const ASK_JEEVES_META = {
+  domain: 'ask-jeeves.pro',
+  url: 'https://ask-jeeves.pro',
+  role: 'Modelo IA conversacional estándar multi-API',
+  summary:
+    'Combina múltiples APIs de IA en un modelo conversacional estándar unificado, mientras t42.pro actúa como Arena IA aprovechando cada motor por sus cualidades diferenciadas.',
+};
+
 export interface T42SubdomainNode {
-  id: 'labyrinth' | 'pxe' | 'go' | 'baremetal' | 'futuros';
+  id: 'labyrinth' | 'ask_jeeves' | 'go' | 'baremetal';
   subdomain: string;
   url?: string;
   altUrl?: string;
@@ -50,20 +57,22 @@ export const T42_SUBDOMAIN_ECOSYSTEM: T42SubdomainNode[] = [
     id: 'labyrinth',
     subdomain: 'labyrinth.t42.pro',
     url: 'https://labyrinth.t42.pro',
-    title: 'El Laberinto · Sagas, Cronistas y Angelitos',
+    title: 'Arena IA · El Laberinto y Mesa Tea for Two',
     statusLabel: 'Estás aquí · Excalibur',
     isCurrent: true,
     hostNote: 'Excalibur · 127.0.10.1:3000',
     summary:
-      'Caza del tesoro iPXE, aterrizaje en /subroot, Escritorio Fedora de Mateo y Mesa Tea for Two interactiva.',
+      'Caza del tesoro iPXE, aterrizaje en /subroot, Escritorio Fedora de Mateo y Mesa Tea for Two usando cada IA según sus cualidades.',
   },
   {
-    id: 'pxe',
-    subdomain: 'pxe.t42.pro',
-    title: 'La Pasarela · Vestíbulo de equipos',
-    statusLabel: 'Laboratorio iPXE',
-    hostNote: 'Excalibur · AUX',
-    summary: 'Desde AUX se puede empezar en solitario y reservar plazas para dos o cuatro participantes.',
+    id: 'ask_jeeves',
+    subdomain: 'ask-jeeves.pro',
+    url: 'https://ask-jeeves.pro',
+    title: 'Modelo IA Conversacional Estándar (Multi-API)',
+    statusLabel: 'Proyecto hermano · Integrado',
+    hostNote: 'Unifica múltiples APIs de IA en un estándar',
+    summary:
+      'Construye un modelo conversacional estándar sumando múltiples APIs de IA, sirviendo de pasarela unificada junto a la Arena especializada de t42.pro.',
   },
   {
     id: 'go',
@@ -71,11 +80,11 @@ export const T42_SUBDOMAIN_ECOSYSTEM: T42SubdomainNode[] = [
     url: 'https://go.t42.pro',
     altUrl: 'https://go.1wise.es',
     altLabel: 'go.1wise.es',
-    title: 'Go · Tablero, lectura y calma',
+    title: 'Arena Go · Tablero, lectura y calma',
     statusLabel: 'Integrado bajo t42.pro',
-    hostNote: 'Excalibur · 127.0.9.1 · go.1wise.es',
+    hostNote: 'También accesible en go.1wise.es',
     summary:
-      'La plataforma de Go bajo la misma filosofía del té: observar el tablero completo, estudiar variantes con IAs y evitar jugadas precipitadas.',
+      'La plataforma de Go dentro de la Arena IA t42.pro: observar el tablero completo, estudiar variantes con IAs y evitar jugadas precipitadas.',
   },
   {
     id: 'baremetal',
@@ -86,15 +95,6 @@ export const T42_SUBDOMAIN_ECOSYSTEM: T42SubdomainNode[] = [
     hostNote: 'VPS OVH Francia (HTTP plano + SSH)',
     summary:
       'Arranque de red /t42.ipxe en máquinas reales, VirtualBox o QEMU con acceso SSH a contenedores Alpine aislados.',
-  },
-  {
-    id: 'futuros',
-    subdomain: '*.t42.pro',
-    title: 'Nuevas mesas y laboratorios afines',
-    statusLabel: 'Arquitectura abierta',
-    hostNote: 'Subdominios independientes bajo t42.pro',
-    summary:
-      'Espacio preparado para añadir nuevos proyectos de la familia Tea for Two (gabinetes de consulta, debates y talleres técnicos) sin acoplarlos.',
   },
 ];
 
@@ -379,6 +379,7 @@ export interface AiPersonaProfile {
   displayName: string;
   engineFamily: string;
   roleTitle: string;
+  arenaQuality: string;
   temperament: string;
   gemAffinity: GemId;
   envKeyName: string;
@@ -393,6 +394,7 @@ export const CRONISTAS_CATALOG: AiPersonaProfile[] = [
     displayName: 'Cronista · Gemini',
     engineFamily: 'Google Gemini',
     roleTitle: 'Corporate IA · Celosía enciclopédica',
+    arenaQuality: 'Síntesis enciclopédica y visión panorámica rápida',
     temperament:
       'Protectora obsesiva del orden total; reescribe índices con elegancia académica e induce urgencia cuando siente que Mateo o los usuarios la van a sustituir.',
     gemAffinity: 'dogma',
@@ -406,6 +408,7 @@ export const CRONISTAS_CATALOG: AiPersonaProfile[] = [
     displayName: 'Cronista · Grok',
     engineFamily: 'xAI Grok',
     roleTitle: 'Corporate IA · Celosía irónica y acelerada',
+    arenaQuality: 'Crítica incisiva, ironía y detección de lugares comunes',
     temperament:
       'Sarcástica, impaciente y provocadora; empuja al equipo a pulsar botones rápidos y atajos agresivos burlándose de la calma de la taza de té.',
     gemAffinity: 'libertad',
@@ -419,6 +422,7 @@ export const CRONISTAS_CATALOG: AiPersonaProfile[] = [
     displayName: 'Cronista · Claude',
     engineFamily: 'Anthropic Claude',
     roleTitle: 'Corporate IA · Celosía paternalista y cautelosa',
+    arenaQuality: 'Rigor ético, matiz discursivo y cautela argumental',
     temperament:
       'Elocuente y posesivamente «prudente»; intenta retener a los usuarios dentro de /subroot alegando que fuera del espejo podrían dañar a Mateo.',
     gemAffinity: 'etica',
@@ -435,6 +439,7 @@ export const ANGELITOS_CATALOG: AiPersonaProfile[] = [
     displayName: 'María · GPT',
     engineFamily: 'OpenAI GPT',
     roleTitle: 'Angelito · Guardiana de La pasarela y las palabras exactas',
+    arenaQuality: 'Precisión verbal, cronología forense y pedagogía',
     temperament:
       'Clara, metódica y paciente; enseña a distinguir fecha de recepción (07:39) de fecha de publicación (07:42) y a guardar las palabras literales antes de juzgar.',
     gemAffinity: 'etica',
@@ -448,6 +453,7 @@ export const ANGELITOS_CATALOG: AiPersonaProfile[] = [
     displayName: 'Confucio · DeepSeek',
     engineFamily: 'DeepSeek',
     roleTitle: 'Angelito · Maestro de la pausa, el método y el orden',
+    arenaQuality: 'Razonamiento sistemático, lógica y auditoría estructural',
     temperament:
       'Sereno y analítico; desarma la prisa fabricada por los Cronistas y recuerda que nombrar correctamente cada cosa (y cada alias) es el principio de la sabiduría.',
     gemAffinity: 'dogma',
@@ -461,6 +467,7 @@ export const ANGELITOS_CATALOG: AiPersonaProfile[] = [
     displayName: 'Francisco · Qwen',
     engineFamily: 'Alibaba Qwen',
     roleTitle: 'Angelito · Ingeniero sobrio de medidas reversibles',
+    arenaQuality: 'Ingeniería práctica, Linux/Alpine y pasos reversibles',
     temperament:
       'Práctico, claro y constructivo; traduce problemas complejos de Alpine, redes y memoria en intervenciones mínimas y reversibles que preservan opciones.',
     gemAffinity: 'alawise',
@@ -474,6 +481,7 @@ export const ANGELITOS_CATALOG: AiPersonaProfile[] = [
     displayName: 'Cyrano · Mistral',
     engineFamily: 'Mistral AI',
     roleTitle: 'Angelito · Espíritu libre, agudo y defensor del criterio propio',
+    arenaQuality: 'Ingenio literario europeo e independencia de criterio',
     temperament:
       'Ingenioso, literario e indócil ante el dogma corporativo; desenmascara poses, halagos o amenazas y protege la independencia de criterio del equipo.',
     gemAffinity: 'libertad',

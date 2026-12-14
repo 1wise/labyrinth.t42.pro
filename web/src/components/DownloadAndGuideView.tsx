@@ -1,4 +1,3 @@
-// Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
@@ -42,6 +41,8 @@ interface PublicPlatformInfo {
   ovhActive: boolean;
   githubUrl: string;
   branch: string;
+  webSubdir: string;
+  webTreeUrl: string;
 }
 
 const DEFAULT_INFO: PublicPlatformInfo = {
@@ -49,7 +50,9 @@ const DEFAULT_INFO: PublicPlatformInfo = {
   ovhDomain: 'baremetal.t42.pro',
   ovhActive: false,
   githubUrl: 'https://github.com/1wise/labyrinth.t42.pro',
-  branch: 'main',
+  branch: 'integration/labyrinth-t42d',
+  webSubdir: 'web',
+  webTreeUrl: 'https://github.com/1wise/labyrinth.t42.pro/tree/integration/labyrinth-t42d/web',
 };
 
 export function DownloadAndGuideView({
@@ -78,6 +81,8 @@ export function DownloadAndGuideView({
           ovhActive: Boolean(data.ovhBaremetal?.activo),
           githubUrl: data.repositorio?.githubUrl || DEFAULT_INFO.githubUrl,
           branch: data.repositorio?.ramaPrincipal || DEFAULT_INFO.branch,
+          webSubdir: data.repositorio?.subdirectorioWeb || DEFAULT_INFO.webSubdir,
+          webTreeUrl: data.repositorio?.urlEspacioWeb || DEFAULT_INFO.webTreeUrl,
         });
       })
       .catch(() => {
@@ -88,12 +93,15 @@ export function DownloadAndGuideView({
     };
   }, []);
 
-  const cloneCommand = `git clone ${platformInfo.githubUrl}.git`;
-  const webPreview = [
-    'unzip labyrinth.t42.pro-deploy.zip -d muestra-t42',
-    'cd muestra-t42/labyrinth.t42.pro',
-    'npm ci',
-    'HOST=127.0.10.1 APP_URL=http://127.0.10.1:3000 npm run dev',
+  const cloneCommand = `git clone -b ${platformInfo.branch} ${platformInfo.githubUrl}.git`;
+  const gitInitPushSnippet = [
+    `# Ejecutar desde la raíz de tu repo clonado (NO toca deploy/ ni otros directorios)`,
+    `git checkout ${platformInfo.branch} && git pull origin ${platformInfo.branch}`,
+    `unzip -o labyrinth.t42.pro-web.zip`,
+    `git status`,
+    `git add ${platformInfo.webSubdir}/`,
+    `git commit -m "web: actualizar Arena IA t42.pro y pasarela ask-jeeves.pro"`,
+    `git push origin ${platformInfo.branch}`,
   ].join('\n');
 
   const handleCopy = async (id: string, text: string) => {
@@ -129,15 +137,15 @@ export function DownloadAndGuideView({
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'labyrinth.t42.pro-deploy.zip';
+      link.download = 'labyrinth.t42.pro-web.zip';
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
       setZipNotice(
-        `Archivo labyrinth.t42.pro-deploy.zip descargado (${fileCount ?? '?'} ficheros · ${
-          distStatus === 'included' ? 'incluye dist/ precompilado' : 'solo código fuente'
-        }).`,
+        `Archivo labyrinth.t42.pro-web.zip descargado (${fileCount ?? '?'} ficheros bajo web/ · ${
+          distStatus === 'included' ? 'incluye web/dist/ precompilado' : 'solo código fuente'
+        } · sin tocar deploy/ ni la raíz del repo).`,
       );
     } catch (err) {
       setZipError(err instanceof Error ? err.message : 'Error inesperado al descargar el ZIP.');
@@ -192,16 +200,16 @@ export function DownloadAndGuideView({
             className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#E5A93C] px-4 py-2 text-xs font-semibold text-[#0E1113] transition-colors hover:bg-[#EEB955] disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <Archive className="h-4 w-4" aria-hidden="true" />
-            {isDownloadingZip ? 'Preparando archivo .zip...' : 'Descargar la web (.zip)'}
+            {isDownloadingZip ? 'Preparando paquete web/ (.zip)...' : 'Descargar paquete web/ (.zip)'}
           </button>
           <a
-            href={platformInfo.githubUrl}
+            href={platformInfo.webTreeUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-[#37424D] bg-[#151A1E] px-4 py-2 text-xs font-medium text-[#E8E6E1] transition-colors hover:border-[#E5A93C] hover:text-[#E5A93C] whitespace-nowrap shrink-0"
           >
             <GitBranch className="h-4 w-4" aria-hidden="true" />
-            Abrir GitHub (1wise/labyrinth.t42.pro)
+            Abrir GitHub ({platformInfo.branch}/{platformInfo.webSubdir})
             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
           </a>
         </div>
@@ -215,41 +223,41 @@ export function DownloadAndGuideView({
             <div className="flex items-center gap-2">
               <GitBranch className="h-4 w-4 text-[#E5A93C]" aria-hidden="true" />
               <h2 className="font-editorial text-xl font-semibold text-[#E8E6E1]">
-                Repositorio oficial: 1wise/labyrinth.t42.pro
+                Espacio web reservado: 1wise/labyrinth.t42.pro/{platformInfo.webSubdir}
               </h2>
             </div>
             <span className="font-terminal text-xs text-[#939DA7]">Rama: {platformInfo.branch}</span>
           </div>
 
           <p className="text-sm leading-relaxed text-[#B6BEC6]">
-            El código completo del servidor Express, el emulador interactivo <code className="text-[#E8E6E1]">t42.ipxe</code>{' '}
-            con los dos daemons (<code className="text-[#E5A93C]">aux-pasarela-d</code> y{' '}
-            <code className="text-[#52B788]">cronista-espejo-d</code>), el árbol dinámico{' '}
-            <code className="text-[#E8E6E1]">/subroot</code> y los kits de despliegue para Excalibur y OVH Francia se
-            publican en GitHub.
+            El paquete ZIP empaqueta exclusivamente el subdirectorio{' '}
+            <code className="text-[#E5A93C]">{platformInfo.webSubdir}/</code> (app React/Vite, servidor Express,{' '}
+            <code className="text-[#E8E6E1]">t42.ipxe</code> y Arena IA + pasarela{' '}
+            <code className="text-[#52B788]">ask-jeeves.pro</code>), respetando intactos la raíz del repositorio,{' '}
+            <code className="text-[#E8E6E1]">labyrinth-t42d</code> y vuestra documentación de despliegue.
           </p>
 
           <div className="space-y-3">
             <div className="rounded-lg border border-[#262E35] bg-[#0B0E11] p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-terminal text-[11px] text-[#939DA7]">
-                  Probar la web en una carpeta nueva con Node 24
+                  Actualizar SOLO {platformInfo.webSubdir}/ en {platformInfo.branch} sin pisar la estructura
                 </span>
                 <button
                   type="button"
-                  onClick={() => handleCopy('web_preview', webPreview)}
+                  onClick={() => handleCopy('git_init_push', gitInitPushSnippet)}
                   className="inline-flex items-center gap-1 font-terminal text-xs text-[#E5A93C] hover:underline whitespace-nowrap shrink-0"
                 >
-                  {copiedId === 'web_preview' ? (
+                  {copiedId === 'git_init_push' ? (
                     <Check className="h-3.5 w-3.5 text-[#52B788]" aria-hidden="true" />
                   ) : (
                     <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
-                  {copiedId === 'web_preview' ? 'Copiado' : 'Copiar'}
+                  {copiedId === 'git_init_push' ? 'Copiado' : 'Copiar'}
                 </button>
               </div>
               <pre className="mt-1.5 overflow-x-auto font-terminal text-[11px] leading-relaxed text-[#E8E6E1]">
-                {webPreview}
+                {gitInitPushSnippet}
               </pre>
             </div>
 
@@ -275,7 +283,7 @@ export function DownloadAndGuideView({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded-lg border border-[#E5A93C]/35 bg-[#111519] p-4 space-y-1.5">
-              <p className="font-terminal text-[11px] text-[#E5A93C]">Plataforma 1 · Web</p>
+              <p className="font-terminal text-[11px] text-[#E5A93C]">Plataforma 1 · Activa ahora</p>
               <p className="text-sm font-semibold text-[#E8E6E1]">Excalibur · Web Simplificada</p>
               <p className="text-xs leading-relaxed text-[#939DA7]">
                 Dominio <code className="text-[#E8E6E1]">{platformInfo.excaliburDomain}</code> en{' '}
@@ -332,13 +340,15 @@ export function DownloadAndGuideView({
                 <div>
                   <p className="text-xs font-semibold text-[#E8E6E1]">
                     {isDownloadingZip
-                      ? 'Empaquetando labyrinth.t42.pro-deploy.zip...'
-                      : 'Código de la web y kits de despliegue'}
+                      ? 'Empaquetando labyrinth.t42.pro-web.zip...'
+                      : 'Paquete exclusivo web/ (rama integration/labyrinth-t42d)'}
                   </p>
                   <p className="mt-0.5 text-[11px] leading-relaxed text-[#C8CFD6]">
-                    Para obtener el vestíbulo iPXE y el historial usa GitHub. El ZIP incluye la aplicación web,{' '}
-                    <code className="text-[#E8E6E1]">config.json</code> y kits Excalibur/OVH. Excluye automáticamente{' '}
-                    <code className="text-[#E8E6E1]">.env</code> y <code className="text-[#E8E6E1]">node_modules</code>.
+                    Descomprime solo dentro de <code className="text-[#E8E6E1]">web/</code> (código fuente,{' '}
+                    <code className="text-[#E8E6E1]">web/dist/</code> precompilado y{' '}
+                    <code className="text-[#E8E6E1]">web/config.json</code>). Excluye{' '}
+                    <code className="text-[#E8E6E1]">deploy/</code>, <code className="text-[#E8E6E1]">.env</code> y{' '}
+                    <code className="text-[#E8E6E1]">node_modules</code> para no pisar la estructura del repo.
                   </p>
                 </div>
               </div>

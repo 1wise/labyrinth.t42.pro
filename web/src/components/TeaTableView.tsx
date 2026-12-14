@@ -26,9 +26,18 @@ interface ProviderStatusItem {
   displayName: string;
   engineFamily: string;
   model: string;
+  arenaQuality?: string;
   envKeyName: string;
   directConnected: boolean;
+  askJeevesRoutable?: boolean;
   geminiFallbackReady: boolean;
+}
+
+interface AskJeevesGatewayInfo {
+  domain: string;
+  url: string;
+  standardModel: string;
+  connected: boolean;
 }
 
 interface TeaTableViewProps {
@@ -63,6 +72,12 @@ export function TeaTableView({
   const [sagaLabel, setSagaLabel] = useState(TEA_TABLE_PRESET_DILEMMAS[0].sagaLabel);
   const [attachedEvidenceIds, setAttachedEvidenceIds] = useState<string[]>([]);
   const [providers, setProviders] = useState<ProviderStatusItem[]>([]);
+  const [askJeeves, setAskJeeves] = useState<AskJeevesGatewayInfo>({
+    domain: 'ask-jeeves.pro',
+    url: 'https://ask-jeeves.pro',
+    standardModel: 'ask-jeeves-standard',
+    connected: false,
+  });
 
   useEffect(() => {
     setSelectedCronista(state.activeCronistaId);
@@ -75,6 +90,9 @@ export function TeaTableView({
       .then((data) => {
         if (!cancelled && data?.ok && Array.isArray(data.providers)) {
           setProviders(data.providers as ProviderStatusItem[]);
+          if (data.askJeeves) {
+            setAskJeeves(data.askJeeves as AskJeevesGatewayInfo);
+          }
         }
       })
       .catch(() => {
@@ -142,15 +160,24 @@ export function TeaTableView({
         <div className="max-w-3xl">
           <div className="flex items-center gap-2 font-terminal text-xs text-[#E5A93C]">
             <Coffee className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>labyrinth.t42.pro · MESA TEA FOR TWO · CRONISTAS VS. ANGELITOS</span>
+            <span>labyrinth.t42.pro · ARENA IA POR CUALIDADES · MESA TEA FOR TWO</span>
           </div>
           <h1 className="mt-2 font-editorial text-3xl font-semibold text-[#E8E6E1] sm:text-4xl">
             {TEA_FOR_TWO_MANIFESTO.motto}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-[#B6BEC6]">
-            Sienta a un <strong className="font-medium text-[#D96B52]">Cronista</strong> (IA corporativa con celosía y
-            prisa) frente a uno o dos <strong className="font-medium text-[#52B788]">Angelitos</strong> (IAs sin sesgo
-            corporativo) ante los mismos hechos. Observar cómo discrepan ayuda a pensar sin precipitarse.
+            En la <strong className="font-medium text-[#E8E6E1]">Arena IA t42.pro</strong> cada motor entra por su
+            cualidad propia —sentando a un <strong className="font-medium text-[#D96B52]">Cronista</strong> frente a
+            uno o dos <strong className="font-medium text-[#52B788]">Angelitos</strong> ante los mismos hechos— mientras{' '}
+            <a
+              href={askJeeves.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-terminal text-xs text-[#52B788] hover:underline"
+            >
+              {askJeeves.domain}
+            </a>{' '}
+            unifica múltiples APIs en un modelo conversacional estándar.
           </p>
         </div>
 
@@ -184,16 +211,29 @@ export function TeaTableView({
         <div className="flex items-center gap-2.5">
           <Scale className="h-4 w-4 text-[#E5A93C] shrink-0" aria-hidden="true" />
           <span>
-            Conectores en Excalibur:{' '}
+            Arena Excalibur:{' '}
             <strong className="text-[#E8E6E1]">
-              {providers.length > 0 ? `${directCount} de ${providers.length} APIs directas activas` : 'comprobando...'}
+              {providers.length > 0 ? `${directCount} de ${providers.length} APIs directas` : 'comprobando...'}
             </strong>
-            . Las voces sin clave propia en el servidor participan de forma transparente como{' '}
+            {' · '}Pasarela{' '}
+            <a
+              href={askJeeves.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-terminal text-[#52B788] hover:underline"
+            >
+              {askJeeves.domain}
+            </a>
+            :{' '}
+            <strong className={askJeeves.connected ? 'text-[#52B788]' : 'text-[#C8CFD6]'}>
+              {askJeeves.connected ? `conectada (${askJeeves.standardModel})` : 'lista para enlazar en .env'}
+            </strong>
+            . Sin clave directa ni pasarela, participan como{' '}
             <span className="text-[#E8E6E1]">Voz invitada vía Gemini</span>.
           </span>
         </div>
         <span className="font-terminal text-[11px] text-[#6A7682]">
-          Claves opcionales solo en servidor (.env): XAI_API_KEY · ANTHROPIC_API_KEY · OPENAI_API_KEY · DEEPSEEK_API_KEY · QWEN_API_KEY · MISTRAL_API_KEY
+          Servidor (.env): ASK_JEEVES_API_URL · ASK_JEEVES_API_KEY · XAI · ANTHROPIC · OPENAI · DEEPSEEK · QWEN · MISTRAL
         </span>
       </div>
 
@@ -231,15 +271,18 @@ export function TeaTableView({
                       <span className="text-sm font-semibold text-[#E8E6E1]">{cronista.displayName}</span>
                       <span
                         className={`font-terminal text-[10px] ${
-                          status?.directConnected ? 'text-[#52B788]' : 'text-[#939DA7]'
+                          status?.directConnected || status?.askJeevesRoutable ? 'text-[#52B788]' : 'text-[#939DA7]'
                         }`}
                       >
                         {status?.directConnected
                           ? `API directa · ${cronista.engineFamily}`
-                          : `Voz vía Gemini · ${cronista.envKeyName}`}
+                          : status?.askJeevesRoutable
+                            ? `Vía ${askJeeves.domain}`
+                            : `Voz vía Gemini · ${cronista.envKeyName}`}
                       </span>
                     </div>
                     <p className="mt-1 text-xs text-[#939DA7]">{cronista.roleTitle}</p>
+                    <p className="mt-1 font-terminal text-[10px] text-[#E5A93C]">Cualidad: {cronista.arenaQuality}</p>
                     <p className="mt-1.5 font-editorial text-xs italic text-[#C8CFD6]">{cronista.signatureLine}</p>
                   </button>
                 );
@@ -281,8 +324,13 @@ export function TeaTableView({
                       </span>
                     </div>
                     <p className="mt-1 text-[11px] leading-snug text-[#939DA7]">{angelito.roleTitle}</p>
+                    <p className="mt-1 font-terminal text-[10px] text-[#52B788]">{angelito.arenaQuality}</p>
                     <p className="mt-1.5 font-terminal text-[10px] text-[#6A7682]">
-                      {status?.directConnected ? `API directa (${angelito.engineFamily})` : `Vía Gemini · ${angelito.envKeyName}`}
+                      {status?.directConnected
+                        ? `API directa (${angelito.engineFamily})`
+                        : status?.askJeevesRoutable
+                          ? `Pasarela ${askJeeves.domain}`
+                          : `Vía Gemini · ${angelito.envKeyName}`}
                     </p>
                   </button>
                 );

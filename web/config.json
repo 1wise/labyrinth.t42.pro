@@ -11,18 +11,18 @@
     "modoActivo": "excalibur_web",
     "_comentario_etiqueta": "Nombre interno de esta maquina que aparecera en /api/health (ej: 'excalibur' o 'ovh-fr').",
     "etiquetaServidor": "excalibur",
-    "_comentario_identidad": "Nombre y lema filosofico de la plataforma t42 (Tea for Two).",
-    "nombrePlataforma": "t42 · Tea for Two",
+    "_comentario_identidad": "Nombre y lema filosofico de la plataforma t42.pro (Arena IA & Tea for Two).",
+    "nombrePlataforma": "t42.pro · Arena IA & Tea for Two",
     "lema": "Hay tiempo para una taza de te antes de decidir.",
-    "_comentario_emailContacto": "Correo operativo principal de t42.pro en Excalibur.",
+    "_comentario_emailContacto": "Correo operativo principal de t42.pro y ask-jeeves.pro en Excalibur.",
     "emailContacto": "jeeves@t42.pro"
   },
 
   "servidor": {
     "_comentario_puerto": "Puerto interno donde escucha Express/Node. Por defecto 3000 (detras de Nginx o Caddy).",
     "puerto": 3000,
-    "_comentario_bindIp": "IP en la que escucha Node. En Excalibur se usa 127.0.10.1. Docker configura HOST=0.0.0.0 dentro del contenedor y publica en 127.0.10.1:3000. Para vista previa externa, configurar HOST segun la plataforma.",
-    "bindIp": "127.0.10.1",
+    "_comentario_bindIp": "IP en la que escucha Node. En Docker o en la vista previa dejalo en '0.0.0.0' (Docker ya publica en 127.0.10.1:3000). Si ejecutas Node nativo en Excalibur con systemd, cambialo a '127.0.10.1'.",
+    "bindIp": "0.0.0.0",
     "_comentario_trustProxy": "Dejalo en true si hay Nginx o Caddy delante en Excalibur/OVH para leer correctamente HTTPS y la IP real.",
     "trustProxy": true
   },
@@ -35,43 +35,54 @@
     "urlPublica": "https://labyrinth.t42.pro",
     "_comentario_emailAdmin": "Correo registrado en Excalibur para certificados TLS (Let's Encrypt / Caddy / Certbot) y avisos de administracion.",
     "emailAdmin": "jeeves@t42.pro",
-    "_comentario_hostsIp": "IP loopback dedicada que usas en /etc/hosts de Excalibur (127.0.10.1  labyrinth.t42.pro  pxe.t42.pro  t42.pro  t42) y en el upstream de Nginx/Docker.",
+    "_comentario_hostsIp": "IP loopback dedicada que usas en /etc/hosts de Excalibur (127.0.10.1  labyrinth.t42.pro  t42.pro  t42) y en el upstream de Nginx/Docker.",
     "hostsIp": "127.0.10.1",
     "_comentario_aliasHosts": "Alias cortos adicionales para tu linea de /etc/hosts en Excalibur.",
-    "aliasHosts": ["labyrinth.t42.pro", "pxe.t42.pro", "t42.pro", "t42"]
+    "aliasHosts": ["labyrinth.t42.pro", "t42.pro", "ask-jeeves.pro", "t42"]
+  },
+
+  "ask_jeeves": {
+    "_comentario": "Proyecto hermano ask-jeeves.pro: modelo IA conversacional estandar construido sobre multiples APIs de IA. Mientras ask-jeeves.pro unifica muchas APIs en un modelo estandar, t42.pro actua como Arena IA usando cada modelo por sus cualidades propias.",
+    "dominio": "ask-jeeves.pro",
+    "url": "https://ask-jeeves.pro",
+    "apiBaseUrl": "https://ask-jeeves.pro/v1",
+    "modeloEstandar": "ask-jeeves-standard",
+    "activo": false,
+    "descripcion": "Modelo IA conversacional estandar multi-API que unifica proveedores y alimenta la Arena IA de t42.pro."
   },
 
   "ecosistema_subdominios": {
-    "_comentario": "Mapa de subdominios bajo el paraguas t42.pro para englobar El Laberinto, Go (go.t42.pro y go.1wise.es) y futuros proyectos afines.",
+    "_comentario": "Mapa del ecosistema: t42.pro como Arena IA (cada IA por sus cualidades) junto a ask-jeeves.pro como modelo IA conversacional estandar multi-API.",
     "dominioRaiz": "t42.pro",
+    "dominioConversacional": "ask-jeeves.pro",
     "subdominios": [
       {
         "id": "labyrinth",
-        "nombre": "Labyrinth · Tres Sagas y Mesa de Te",
+        "nombre": "Labyrinth · Arena de Sagas y Mesa Tea for Two",
         "subdominio": "labyrinth.t42.pro",
         "url": "https://labyrinth.t42.pro",
         "estado": "activo",
         "servidor": "Excalibur (127.0.10.1:3000)",
-        "descripcion": "Caza del tesoro iPXE, Laberinto Alpine /subroot, Escritorio de Mateo y Mesa Tea for Two."
+        "descripcion": "Arena IA interactiva: caza del tesoro iPXE, Laberinto /subroot, Escritorio de Mateo y Mesa Tea for Two contrastando cada IA por sus cualidades."
+      },
+      {
+        "id": "ask_jeeves",
+        "nombre": "Ask-Jeeves · Modelo IA Conversacional Estandar",
+        "subdominio": "ask-jeeves.pro",
+        "url": "https://ask-jeeves.pro",
+        "estado": "integrado",
+        "servidor": "Excalibur (pasarela multi-API)",
+        "descripcion": "Proyecto de modelo IA conversacional estandar construido combinando multiples APIs de IA bajo una interfaz unificada que abastece a la Arena t42.pro."
       },
       {
         "id": "go",
-        "nombre": "Go · Tablero y Estudio (go.1wise.es)",
+        "nombre": "Go · Arena Estrategica de Tablero (go.1wise.es)",
         "subdominio": "go.t42.pro",
         "url": "https://go.t42.pro",
         "origenAlternativo": "https://go.1wise.es",
         "estado": "integrado",
-        "servidor": "Excalibur (127.0.9.1)",
-        "descripcion": "Plataforma de Go (tambien en go.1wise.es) integrada bajo la filosofia del te de t42.pro."
-      },
-      {
-        "id": "pxe",
-        "nombre": "Vestíbulo de equipos iPXE",
-        "subdominio": "pxe.t42.pro",
-        "url": "https://pxe.t42.pro/t42.ipxe",
-        "estado": "laboratorio",
-        "servidor": "Excalibur (127.0.10.1:8042)",
-        "descripcion": "Equipos, plazas y paso al expediente de Labyrinth."
+        "servidor": "Excalibur (subdominio paralelo)",
+        "descripcion": "Plataforma de Go (tambien en go.1wise.es) integrada en la Arena IA de t42.pro para estudio sereno de variantes y lectura global."
       },
       {
         "id": "baremetal",
@@ -80,7 +91,7 @@
         "url": "https://baremetal.t42.pro",
         "estado": "proximamente",
         "servidor": "VPS OVH Francia",
-        "descripcion": "Arranque real /t42.ipxe sobre HTTP plano y un prototipo de contenedor Alpine con SSH 2222."
+        "descripcion": "Arranque real /t42.ipxe sobre HTTP plano y contenedores Alpine aislados por SSH 2222."
       }
     ]
   },
@@ -120,33 +131,36 @@
   },
 
   "repositorio": {
-    "_comentario": "Enlace al repositorio oficial de GitHub desde donde despliegas Excalibur y la futura VPS de OVH.",
-    "_comentario_githubUrl": "URL HTTPS del repositorio oficial en GitHub (clone: https://github.com/1wise/labyrinth.t42.pro.git).",
+    "_comentario": "Espacio reservado exclusivamente para la app web en la rama integration/labyrinth-t42d (subdirectorio web/), sin tocar la estructura raiz ni deploy/.",
+    "_comentario_githubUrl": "URL HTTPS del repositorio oficial en GitHub.",
     "githubUrl": "https://github.com/1wise/labyrinth.t42.pro",
-    "_comentario_ramaPrincipal": "Rama principal del repositorio.",
-    "ramaPrincipal": "main"
+    "_comentario_ramaPrincipal": "Rama de integracion activa donde vive el espacio reservado web/.",
+    "ramaPrincipal": "integration/labyrinth-t42d",
+    "_comentario_subdirectorioWeb": "Carpeta reservada exclusivamente para la plataforma web dentro del repositorio.",
+    "subdirectorioWeb": "web",
+    "urlEspacioWeb": "https://github.com/1wise/labyrinth.t42.pro/tree/integration/labyrinth-t42d/web"
   },
 
   "facciones_ia": {
-    "_nota_seguridad": "Aqui solo van nombres de modelo y URLs publicas de API. Las claves reales (GEMINI_API_KEY, XAI_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY, DEEPSEEK_API_KEY, QWEN_API_KEY, MISTRAL_API_KEY) van EXCLUSIVAMENTE en .env.",
+    "_nota_seguridad": "Aqui solo van nombres de modelo, cualidades en la Arena t42.pro y URLs publicas de API. Las claves reales (GEMINI_API_KEY, ASK_JEEVES_API_KEY, XAI_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY, DEEPSEEK_API_KEY, QWEN_API_KEY, MISTRAL_API_KEY) van EXCLUSIVAMENTE en .env.",
     "cronistas": {
-      "_comentario": "Corporate IAs con celosia. Cada una usa su API si su clave esta en .env; si falta, participa mediante voz invitada via Gemini.",
-      "gemini": { "modelo": "gemini-4-hydrogen" },
-      "grok": { "modelo": "grok-3-mini", "baseUrl": "https://api.x.ai/v1" },
-      "claude": { "modelo": "claude-3-5-haiku-latest", "baseUrl": "https://api.anthropic.com/v1" }
+      "_comentario": "Corporate IAs con celosia. Cada una aporta una cualidad distinta en la Arena t42.pro (directa, via ask-jeeves.pro o respaldo Gemini).",
+      "gemini": { "modelo": "gemini-4-hydrogen", "cualidad": "Sintesis enciclopedica y vision panoramica rapida" },
+      "grok": { "modelo": "grok-3-mini", "baseUrl": "https://api.x.ai/v1", "cualidad": "Critica incisiva, ironia y deteccion de lugares comunes" },
+      "claude": { "modelo": "claude-3-5-haiku-latest", "baseUrl": "https://api.anthropic.com/v1", "cualidad": "Rigor etico, matiz discursivo y cautela argumental" }
     },
     "angelitos": {
-      "_comentario": "IAs sin corporate bias que sostienen la mesa del te. Puedes conectar sus APIs en .env o apuntar a un servidor local compatible con OpenAI (LM Studio / Ollama).",
-      "maria_gpt": { "modelo": "gpt-4o-mini", "baseUrl": "https://api.openai.com/v1" },
-      "confucio_deepseek": { "modelo": "deepseek-chat", "baseUrl": "https://api.deepseek.com/v1" },
-      "francisco_qwen": { "modelo": "qwen-plus", "baseUrl": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1" },
-      "cyrano_mistral": { "modelo": "mistral-small-latest", "baseUrl": "https://api.mistral.ai/v1" }
+      "_comentario": "IAs sin corporate bias que sostienen la mesa del te, aprovechando la especialidad de cada motor.",
+      "maria_gpt": { "modelo": "gpt-4o-mini", "baseUrl": "https://api.openai.com/v1", "cualidad": "Precision verbal, cronologia forense y pedagogia" },
+      "confucio_deepseek": { "modelo": "deepseek-chat", "baseUrl": "https://api.deepseek.com/v1", "cualidad": "Razonamiento sistematico, logica y auditoria estructural" },
+      "francisco_qwen": { "modelo": "qwen-plus", "baseUrl": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "cualidad": "Ingenieria practica, Linux/Alpine y pasos reversibles" },
+      "cyrano_mistral": { "modelo": "mistral-small-latest", "baseUrl": "https://api.mistral.ai/v1", "cualidad": "Ingenio literario europeo e independencia de criterio" }
     }
   },
 
   "ia": {
-    "_nota_seguridad": "NO escribas aqui tu GEMINI_API_KEY. Colocala siempre en el archivo .env (GEMINI_API_KEY=...).",
-    "_comentario_modelo": "Modelo Gemini usado por el backend para las respuestas vivas de Cronista-IA y respaldo de la Mesa Tea for Two.",
+    "_nota_seguridad": "NO escribas aqui tu GEMINI_API_KEY ni ASK_JEEVES_API_KEY. Colocalas siempre en el archivo .env.",
+    "_comentario_modelo": "Modelo Gemini usado por el backend para las respuestas vivas de Cronista-IA y respaldo de la Arena t42.pro.",
     "modelo": "gemini-4-hydrogen"
   }
 }

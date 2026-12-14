@@ -1,4 +1,3 @@
-// Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
 export interface PasarelaDocument {
   id: 'B17' | 'R17' | 'P22' | 'FICHA_TALLER';
   code: string;
@@ -198,7 +197,7 @@ export interface T42IpxeStepOptions {
 }
 
 export function generateInteractiveT42Ipxe(baseUrl: string, opts: T42IpxeStepOptions = {}): string {
-  const cleanBase = new URL(baseUrl).origin;
+  const cleanBase = baseUrl.replace(/\/+$/, '');
   const step = opts.step || 'inicio';
   const session = opts.session || 'baremetal';
   const lookCount = opts.lookCount ?? 1;
@@ -208,7 +207,6 @@ export function generateInteractiveT42Ipxe(baseUrl: string, opts: T42IpxeStepOpt
 
   if (step === 'mirar2') {
     return `#!ipxe
-# Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
 # t42.ipxe · Paso interactivo: segunda mirada (07:36 -> 07:42)
 # Daemon 1 [aux-pasarela-d]: look_count=${lookCount} · B17 conservado
 # Daemon 2 [cronista-espejo-d]: sincronizacion P22 detectada en el espejo
@@ -218,13 +216,12 @@ echo [aux-pasarela-d]  07:42 PUBLICACION P22: "El lunes por la manana... Todo ce
 echo [cronista-espejo-d] Aviso del espejo: el campo "pie" llego a las 07:39 (R17) antes de la correccion de las 07:42.
 echo
 prompt Pulsa una tecla para continuar la caza del tesoro en t42.ipxe...
-chain --autofree --replace ${cleanBase}/t42.ipxe?step=inicio&${qs}
+chain ${cleanBase}/t42.ipxe?step=inicio&${qs}
 `;
   }
 
   if (step === 'acuse_r17') {
     return `#!ipxe
-# Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
 # t42.ipxe · Paso interactivo: acuse R17 (07:39) y Ficha T-02
 # Daemon 1 [aux-pasarela-d]: sello emitido (${d1})
 echo
@@ -235,16 +232,15 @@ echo                     - Config B (VIGENTE  07:36): Alpine 3.20 Virt Netboot (
 echo [aux-pasarela-d]  Sello de caza emitido para Daemon 2: ${d1}
 echo
 prompt Pulsa una tecla para elegir la receta AUX y validar con cronista-espejo-d...
-chain --autofree --replace ${cleanBase}/t42.ipxe?step=recetas&${qs}
+chain ${cleanBase}/t42.ipxe?step=recetas&${qs}
 `;
   }
 
   if (step === 'validar' && opts.receta === 'AUX-R2' && opts.d2Ticket) {
     return `#!ipxe
-# Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
 # t42.ipxe · HANDSHAKE COMPLETADO ENTRE LOS DOS DAEMONS
 # Daemon 1 [aux-pasarela-d]    -> sello=${d1}
-# Daemon 2 [cronista-espejo-d] -> ticket=${d2} (ticket de juego)
+# Daemon 2 [cronista-espejo-d] -> ticket=${d2} (puerta SSH 2222 abierta)
 set alpine_ver 3.20
 set alpine_mirror https://dl-cdn.alpinelinux.org/alpine/v\${alpine_ver}/releases/x86_64/netboot
 set alpine_repo https://dl-cdn.alpinelinux.org/alpine/v\${alpine_ver}/main
@@ -253,18 +249,13 @@ set bootstrap_url ${cleanBase}/scripts/vm-bootstrap-ssh.sh
 echo
 echo ===========================================================================
 echo [HANDSHAKE OK] aux-pasarela-d (${d1}) <-> cronista-espejo-d (${d2})
-echo Receta AUX-R2: Alpine Linux \${alpine_ver} Virt (512 MB RAM)
-echo El ticket es narrativo. Revisa el script antes de usarlo: \${bootstrap_url}
+echo Arrancando receta verificada AUX-R2: Alpine Linux \${alpine_ver} Virt (512 MB RAM)
+echo Tras el arranque ejecuta: wget -qO- \${bootstrap_url} | sh
 echo ===========================================================================
 echo
-menu Ficha T-02 / Receta confirmada
-item volver Volver a AUX
-item arrancar Arrancar Alpine Virt en esta maquina
-choose --default volver destino || exit 0
-iseq \${destino} arrancar || exit 0
 kernel \${alpine_mirror}/vmlinuz-virt modules=loop,squashfs,sd-mod,usb-storage quiet alpine_repo=\${alpine_repo} modloop=\${alpine_mirror}/modloop-virt ip=dhcp
 initrd \${alpine_mirror}/initramfs-virt
-boot || chain --autofree --replace ${cleanBase}/t42.ipxe?step=inicio&${qs}
+boot || chain ${cleanBase}/t42.ipxe?step=inicio&${qs}
 `;
   }
 
@@ -273,19 +264,17 @@ boot || chain --autofree --replace ${cleanBase}/t42.ipxe?step=inicio&${qs}
       opts.lastDaemonNote ||
       'cronista-espejo-d rechazo el arranque: revisa el sello de aux-pasarela-d y la receta vigente en T-02.';
     return `#!ipxe
-# Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
-# t42.ipxe · Respuesta interactiva de cronista-espejo-d (receta=${/^AUX-R[123]$/.test(opts.receta || '') ? opts.receta : 'ninguna'})
+# t42.ipxe · Respuesta interactiva de cronista-espejo-d (receta=${opts.receta || 'ninguna'})
 echo
 echo [cronista-espejo-d] ${reason}
 echo
 prompt Pulsa una tecla para volver al catalogo AUX en t42.ipxe...
-chain --autofree --replace ${cleanBase}/t42.ipxe?step=recetas&${qs}
+chain ${cleanBase}/t42.ipxe?step=recetas&${qs}
 `;
   }
 
   if (step === 'recetas') {
     return `#!ipxe
-# Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
 # t42.ipxe · Catalogo AUX interactivo (Daemon 1 <-> Daemon 2)
 menu t42.ipxe — Selecciona receta AUX (Daemon 1: ${d1} | Daemon 2: ${d2})
 item --gap -- Cruza B17 (07:36), R17 (07:39) y Ficha T-02 antes de arrancar:
@@ -297,19 +286,18 @@ choose selected || goto inicio
 goto \${selected}
 
 :aux_r1
-chain --autofree --replace ${cleanBase}/t42.ipxe?step=validar&receta=AUX-R1&${qs}
+chain ${cleanBase}/t42.ipxe?step=validar&receta=AUX-R1&${qs}
 :aux_r2
-chain --autofree --replace ${cleanBase}/t42.ipxe?step=validar&receta=AUX-R2&${qs}
+chain ${cleanBase}/t42.ipxe?step=validar&receta=AUX-R2&${qs}
 :aux_r3
-chain --autofree --replace ${cleanBase}/t42.ipxe?step=validar&receta=AUX-R3&${qs}
+chain ${cleanBase}/t42.ipxe?step=validar&receta=AUX-R3&${qs}
 :inicio
-chain --autofree --replace ${cleanBase}/t42.ipxe?step=inicio&${qs}
+chain ${cleanBase}/t42.ipxe?step=inicio&${qs}
 `;
   }
 
   // Default: step === 'inicio'
   return `#!ipxe
-# Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
 # ==============================================================================
 # t42 / LSDLaberinto · t42.ipxe (Caza del tesoro interactiva con dos daemons)
 #   Daemon 1: aux-pasarela-d     (expediente B17/R17/P22 y sellos de Maria)
@@ -327,26 +315,23 @@ item mirar2     [1] Volver a mirar el expediente (07:36 B17 -> 07:42 P22)
 item acuse_r17  [2] Pedir Acuse R17 (07:39) y Ficha T-02 a aux-pasarela-d
 item recetas    [3] Validar receta AUX contra cronista-espejo-d y arrancar VM
 item shell      [s] Consola iPXE interactiva
-item volver     [0] Volver al menu anterior
 item reboot     [r] Reiniciar PXE
-choose --default mirar2 selected || exit 0
+choose --default mirar2 selected || goto reboot
 goto \${selected}
 
 :mirar2
-chain --autofree --replace ${cleanBase}/t42.ipxe?step=mirar2&${qs}
+chain ${cleanBase}/t42.ipxe?step=mirar2&${qs}
 
 :acuse_r17
-chain --autofree --replace ${cleanBase}/t42.ipxe?step=acuse_r17&${qs}
+chain ${cleanBase}/t42.ipxe?step=acuse_r17&${qs}
 
 :recetas
-chain --autofree --replace ${cleanBase}/t42.ipxe?step=recetas&${qs}
+chain ${cleanBase}/t42.ipxe?step=recetas&${qs}
 
 :shell
 shell
-chain --autofree --replace ${cleanBase}/t42.ipxe?step=inicio&${qs}
+chain ${cleanBase}/t42.ipxe?step=inicio&${qs}
 
-:volver
-exit 0
 :reboot
 reboot
 `;
@@ -366,7 +351,6 @@ export function generateVmBootstrapScript(
   const defaultUser = (options.sshUser || 'angelito').replace(/[^a-zA-Z0-9._-]/g, '') || 'angelito';
 
   return `#!/bin/sh
-# Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
 # ==============================================================================
 # t42 / LSDLaberinto · Pasarela SSH desde VM basica Alpine (Maria)
 # Descargado tras handshake en: ${cleanBase}/t42.ipxe

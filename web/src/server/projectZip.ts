@@ -1,4 +1,3 @@
-// Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -74,11 +73,17 @@ interface CollectedFile {
   executable: boolean;
 }
 
-function collectWorkspaceFiles(rootDir: string, archivePrefix: string): CollectedFile[] {
+export type ProjectZipScope = 'web' | 'full';
+
+function collectWorkspaceFiles(
+  rootDir: string,
+  archivePrefix: string,
+  scope: ProjectZipScope,
+): CollectedFile[] {
   const canonicalRoot = fs.realpathSync(rootDir);
   const files: CollectedFile[] = [];
-  // Only ship reviewed source files and Vite output, never arbitrary local files.
-  const permitidos = new Set<string>(JSON.parse(fs.readFileSync(path.join(canonicalRoot, 'export.json'), 'utf8')));
+  const excludedPrefixes =
+    scope === 'web' ? [...EXCLUDED_REL_PREFIXES, 'deploy'] : EXCLUDED_REL_PREFIXES;
 
   const walk = (currentDir: string, relDir: string) => {
     const entries = fs.readdirSync(currentDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
@@ -106,7 +111,7 @@ function collectWorkspaceFiles(rootDir: string, archivePrefix: string): Collecte
 
       if (stat.isDirectory()) {
         if (EXCLUDED_DIR_NAMES.has(entry.name)) continue;
-        if (EXCLUDED_REL_PREFIXES.some((prefix) => relPath === prefix || relPath.startsWith(`${prefix}/`))) {
+        if (excludedPrefixes.some((prefix) => relPath === prefix || relPath.startsWith(`${prefix}/`))) {
           continue;
         }
         walk(absPath, relPath);
@@ -115,8 +120,6 @@ function collectWorkspaceFiles(rootDir: string, archivePrefix: string): Collecte
 
       if (stat.isFile()) {
         if (isExcludedFile(entry.name)) continue;
-        const compilado = /^dist\/(?:index[.]html|assets\/[^/]+[.](?:css|js)|src\/assets\/images\/[^/]+[.]jpg)$/.test(relPath);
-        if (!permitidos.has(relPath) && !compilado) continue;
         const isShellScript = entry.name.endsWith('.sh');
         files.push({
           zipPath: `${archivePrefix}/${relPath}`,
@@ -136,10 +139,17 @@ export interface ProjectZipResult {
   buffer: Buffer;
   fileCount: number;
   includesDist: boolean;
+  scope: ProjectZipScope;
+  archivePrefix: string;
 }
 
-export function buildCleanProjectZip(rootDir: string, archivePrefix = 'labyrinth.t42.pro'): ProjectZipResult {
-  const collected = collectWorkspaceFiles(rootDir, archivePrefix);
+export function buildCleanProjectZip(
+  rootDir: string,
+  options: { scope?: ProjectZipScope; archivePrefix?: string } = {},
+): ProjectZipResult {
+  const scope: ProjectZipScope = options.scope === 'full' ? 'full' : 'web';
+  const archivePrefix = options.archivePrefix ?? (scope === 'web' ? 'web' : 'labyrinth.t42.pro');
+  const collected = collectWorkspaceFiles(rootDir, archivePrefix, scope);
   const localChunks: Buffer[] = [];
   const centralChunks: Buffer[] = [];
   let offset = 0;
@@ -217,5 +227,7 @@ export function buildCleanProjectZip(rootDir: string, archivePrefix = 'labyrinth
     buffer: Buffer.concat([...localChunks, centralDirBuf, eocd]),
     fileCount: collected.length,
     includesDist,
+    scope,
+    archivePrefix,
   };
 }

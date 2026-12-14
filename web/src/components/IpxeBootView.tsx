@@ -1,4 +1,3 @@
-// Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -718,19 +717,14 @@ export function IpxeBootView({
                     cmd: 'qemu-system-x86_64 -m 512M -cdrom ipxe.iso -net nic -net user',
                   },
                   {
-                    id: 'cmd_equipo',
-                    label: '2a. Vestíbulo cooperativo iPXE (laboratorio con HTTPS y PARAM_CMD)',
-                    cmd: 'dhcp && chain --autofree https://pxe.t42.pro/t42.ipxe',
-                  },
-                  {
                     id: 'cmd_chain',
-                    label: '2b. Caza individual en el servidor web',
+                    label: '2. Bare-Metal PXE / consola iPXE: iniciar la caza del tesoro t42.ipxe',
                     cmd: `dhcp && chain ${originUrl}/t42.ipxe`,
                   },
                   {
                     id: 'cmd_wget',
-                    label: '3. Laboratorio Alpine Virt. Leer el script de la futura pasarela SSH',
-                    cmd: `wget -qO- ${originUrl}/scripts/vm-bootstrap-ssh.sh | less`,
+                    label: '3. Dentro de Alpine Virt (bare-metal o VM): instalar SSH y cruzar puerto 2222',
+                    cmd: `wget -qO- ${originUrl}/scripts/vm-bootstrap-ssh.sh | sh`,
                   },
                 ].map((item) => (
                   <div key={item.id} className="rounded-lg border border-[#262E35] bg-[#111519] p-3">

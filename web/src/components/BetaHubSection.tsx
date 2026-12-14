@@ -1,4 +1,3 @@
-// Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
 import { useRef, useState } from 'react';
 import {
   Activity,
@@ -101,7 +100,7 @@ export function BetaHubSection({ state, onJumpToView, onImportSession }: BetaHub
       exportedAt: new Date().toISOString(),
       platform: 'labyrinth.t42.pro',
       contactEmail: 'jeeves@t42.pro',
-      repository: 'https://github.com/1wise/labyrinth.t42.pro',
+      repository: 'https://github.com/1wise/labyrinth.t42.pro/tree/integration/labyrinth-t42d/web',
       betaProgress: {
         doneObjectives,
         totalObjectives,
@@ -314,12 +313,14 @@ export function BetaHubSection({ state, onJumpToView, onImportSession }: BetaHub
       {/* Further Development & Included Kits Summary */}
       <div className="rounded-xl border border-[#262E35] bg-[#111519] p-5 flex flex-wrap items-center justify-between gap-4 text-xs">
         <div className="space-y-1 max-w-2xl">
-          <p className="font-terminal text-[11px] text-[#52B788]">MATERIAL DE DESARROLLO</p>
+          <p className="font-terminal text-[11px] text-[#52B788]">
+            ESPACIO RESERVADO EN GIT · integration/labyrinth-t42d/web
+          </p>
           <p className="text-[#C8CFD6] leading-relaxed">
-            El paquete incluye además <code className="text-[#E8E6E1]">BETA_TESTING.md</code>, la plantilla raíz para{' '}
-            <code className="text-[#E8E6E1]">t42.pro</code> (<code className="text-[#E8E6E1]">deploy/t42-root-portal/</code>) y
-            el prototipo de OVH Francia para pruebas aisladas (
-            <code className="text-[#E8E6E1]">deploy/ovh-baremetal/provision-ovh.sh</code>).
+            El ZIP de Descargas empaqueta exclusivamente <code className="text-[#E8E6E1]">web/</code> (con{' '}
+            <code className="text-[#E8E6E1]">web/BETA_TESTING.md</code>, <code className="text-[#E8E6E1]">web/dist/</code>{' '}
+            y la pasarela <code className="text-[#52B788]">ask-jeeves.pro</code>), respetando sin tocar la raíz del
+            repositorio ni vuestra estructura documentada de despliegue.
           </p>
         </div>
         <a

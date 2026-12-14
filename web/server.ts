@@ -1,6 +1,4 @@
-// Timestamp: 2026-12-13 | Version: 1.0-beta.2-dev | Author & Credits: https://www.alawise.es/1-s
 import 'dotenv/config';
-import { randomUUID } from 'node:crypto';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,8 +31,17 @@ interface T42ConfigFile {
     hostsIp?: string;
     aliasHosts?: string[];
   };
+  ask_jeeves?: {
+    dominio?: string;
+    url?: string;
+    apiBaseUrl?: string;
+    modeloEstandar?: string;
+    activo?: boolean;
+    descripcion?: string;
+  };
   ecosistema_subdominios?: {
     dominioRaiz?: string;
+    dominioConversacional?: string;
     subdominios?: Array<{
       id: string;
       nombre: string;
@@ -66,10 +73,12 @@ interface T42ConfigFile {
   repositorio?: {
     githubUrl?: string;
     ramaPrincipal?: string;
+    subdirectorioWeb?: string;
+    urlEspacioWeb?: string;
   };
   facciones_ia?: {
-    cronistas?: Record<string, { modelo?: string; baseUrl?: string }>;
-    angelitos?: Record<string, { modelo?: string; baseUrl?: string }>;
+    cronistas?: Record<string, { modelo?: string; baseUrl?: string; cualidad?: string }>;
+    angelitos?: Record<string, { modelo?: string; baseUrl?: string; cualidad?: string }>;
   };
   ia?: {
     modelo?: string;
@@ -95,6 +104,7 @@ function loadConfigFile(): T42ConfigFile {
     plataforma: { ...base.plataforma, ...catalog.plataforma, ...local.plataforma },
     servidor: { ...base.servidor, ...catalog.servidor, ...local.servidor },
     excalibur_web: { ...base.excalibur_web, ...catalog.excalibur_web, ...local.excalibur_web },
+    ask_jeeves: { ...base.ask_jeeves, ...catalog.ask_jeeves, ...local.ask_jeeves },
     ecosistema_subdominios: {
       ...base.ecosistema_subdominios,
       ...catalog.ecosistema_subdominios,
@@ -127,7 +137,7 @@ function loadConfigFile(): T42ConfigFile {
 const fileConfig = loadConfigFile();
 
 const PORT = Number(process.env.PORT) || Number(fileConfig.servidor?.puerto) || 3000;
-const HOST = (process.env.HOST || fileConfig.servidor?.bindIp || '127.0.10.1').trim();
+const HOST = (process.env.HOST || fileConfig.servidor?.bindIp || '0.0.0.0').trim();
 const TRUST_PROXY = fileConfig.servidor?.trustProxy !== false;
 const MODEL_NAME = (fileConfig.ia?.modelo || 'gemini-4-hydrogen').trim();
 const T42_HOST_LABEL = (process.env.T42_HOST_LABEL || fileConfig.plataforma?.etiquetaServidor || 'excalibur').trim();
@@ -146,6 +156,28 @@ const T42_SSH_PORT = (process.env.T42_SSH_PORT || String(fileConfig.ovh_baremeta
 const T42_SSH_USER = (fileConfig.ovh_baremetal?.sshUser || 'angelito').trim();
 const MAX_DAEMON_SESSIONS_CFG = Math.max(50, Math.min(5000, Number(fileConfig.daemons_t42?.maxSesiones) || 500));
 const DAEMON_TTL_HOURS_CFG = Math.max(1, Math.min(48, Number(fileConfig.daemons_t42?.ttlHoras) || 6));
+
+const ASK_JEEVES_DOMAIN = (fileConfig.ask_jeeves?.dominio || 'ask-jeeves.pro').trim();
+const ASK_JEEVES_PUBLIC_URL = (fileConfig.ask_jeeves?.url || 'https://ask-jeeves.pro').trim();
+const ASK_JEEVES_STANDARD_MODEL = (fileConfig.ask_jeeves?.modeloEstandar || 'ask-jeeves-standard').trim();
+
+function resolveSafeAskJeevesApiBase(): string {
+  const raw = (process.env.ASK_JEEVES_API_URL || fileConfig.ask_jeeves?.apiBaseUrl || '').trim();
+  if (!raw) return '';
+  try {
+    const parsed = new URL(raw);
+    const isHttps = parsed.protocol === 'https:';
+    const isLoopbackHttp =
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname.startsWith('127.'));
+    if (!isHttps && !isLoopbackHttp) return '';
+    return raw.replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
+const ASK_JEEVES_API_BASE = resolveSafeAskJeevesApiBase();
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -271,7 +303,14 @@ async function startServer() {
       },
       ecosistema: {
         dominioRaiz: fileConfig.ecosistema_subdominios?.dominioRaiz || 't42.pro',
+        dominioConversacional: fileConfig.ecosistema_subdominios?.dominioConversacional || ASK_JEEVES_DOMAIN,
         subdominios: fileConfig.ecosistema_subdominios?.subdominios || [],
+      },
+      askJeeves: {
+        dominio: ASK_JEEVES_DOMAIN,
+        url: ASK_JEEVES_PUBLIC_URL,
+        modeloEstandar: ASK_JEEVES_STANDARD_MODEL,
+        pasarelaActiva: Boolean(ASK_JEEVES_API_BASE && (process.env.ASK_JEEVES_API_KEY || '').trim()),
       },
       ovhBaremetal: {
         activo: T42_PLATFORM_MODE === 'ovh_baremetal' || Boolean(fileConfig.ovh_baremetal?.activo),
@@ -284,7 +323,11 @@ async function startServer() {
       },
       repositorio: {
         githubUrl: fileConfig.repositorio?.githubUrl || 'https://github.com/1wise/labyrinth.t42.pro',
-        ramaPrincipal: fileConfig.repositorio?.ramaPrincipal || 'main',
+        ramaPrincipal: fileConfig.repositorio?.ramaPrincipal || 'integration/labyrinth-t42d',
+        subdirectorioWeb: fileConfig.repositorio?.subdirectorioWeb || 'web',
+        urlEspacioWeb:
+          fileConfig.repositorio?.urlEspacioWeb ||
+          'https://github.com/1wise/labyrinth.t42.pro/tree/integration/labyrinth-t42d/web',
       },
     });
   });
@@ -302,21 +345,23 @@ async function startServer() {
     }
   });
 
-  let zipWeb: ReturnType<typeof buildCleanProjectZip> | undefined;
-  app.get('/api/download/project-zip', (_req, res) => {
+  app.get('/api/download/project-zip', (req, res) => {
     try {
-      const paquete = zipWeb ?? buildCleanProjectZip(__dirname, 'labyrinth.t42.pro');
-      if (process.env.NODE_ENV === 'production') zipWeb = paquete;
-      const { buffer, fileCount, includesDist } = paquete;
+      const requestedScope = req.query.scope === 'full' ? 'full' : 'web';
+      const { buffer, fileCount, includesDist, scope } = buildCleanProjectZip(__dirname, {
+        scope: requestedScope,
+      });
+      const filename = scope === 'web' ? 'labyrinth.t42.pro-web.zip' : 'labyrinth.t42.pro-full.zip';
       res.setHeader('Content-Type', 'application/zip');
-      res.setHeader('Content-Disposition', 'attachment; filename="labyrinth.t42.pro-deploy.zip"');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
       res.setHeader('Content-Length', String(buffer.length));
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('X-T42-Zip-Files', String(fileCount));
       res.setHeader('X-T42-Zip-Dist', includesDist ? 'included' : 'source-only');
+      res.setHeader('X-T42-Zip-Scope', scope);
       res.send(buffer);
     } catch (err) {
-      const msg = 'No se pudo empaquetar el archivo ZIP del proyecto.';
+      const msg = err instanceof Error ? err.message : 'No se pudo empaquetar el archivo ZIP del proyecto.';
       res.status(500).json({ error: msg });
     }
   });
@@ -346,11 +391,6 @@ async function startServer() {
     const explicitIpxe = (process.env.T42_IPXE_URL || T42_CONFIG_IPXE_URL).trim();
     if (explicitIpxe) {
       return explicitIpxe.replace(/\/+$/, '');
-    }
-    if (T42_PLATFORM_MODE === 'excalibur_web' && T42_CONFIG_PUBLIC_URL) {
-      // Keep chained menus on the configured origin even behind another proxy.
-      return process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL'
-        ? process.env.APP_URL : T42_CONFIG_PUBLIC_URL;
     }
     const incomingProto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol || 'http';
     const incomingHost =
@@ -404,19 +444,15 @@ async function startServer() {
   };
 
   const sanitizeSessionId = (raw: unknown): string => {
-    if (typeof raw !== 'string') return randomUUID();
+    if (typeof raw !== 'string') return 'baremetal-default';
     const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
-    return cleaned || randomUUID();
+    return cleaned || 'baremetal-default';
   };
 
   const nowShort = () => new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
   const getOrCreateDaemonSession = (sessionId: string): DaemonSessionState => {
     const existing = daemonSessions.get(sessionId);
-    if (existing && Date.now() - existing.lastTouchedAt > DAEMON_SESSION_TTL_MS) {
-      daemonSessions.delete(sessionId);
-      return getOrCreateDaemonSession(sessionId);
-    }
     if (existing) {
       existing.lastTouchedAt = Date.now();
       return existing;
@@ -664,8 +700,7 @@ async function startServer() {
     const baseUrl = resolveIpxeBaseUrl(req);
     const sessionId = sanitizeSessionId(req.query.session);
     const step = typeof req.query.step === 'string' ? req.query.step : 'inicio';
-    const receta = typeof req.query.receta === 'string' && /^AUX-R[123]$/.test(req.query.receta)
-      ? req.query.receta : undefined;
+    const receta = typeof req.query.receta === 'string' ? req.query.receta : undefined;
 
     const outcome = processT42DaemonStep(sessionId, step, receta);
     const script = generateInteractiveT42Ipxe(baseUrl, {
@@ -1031,6 +1066,7 @@ Responde en JSON siguiendo el esquema.`;
     envKeyName: string;
     defaultModel: string;
     defaultBaseUrl: string;
+    arenaQuality: string;
     gemFocus: 'dogma' | 'etica' | 'moral' | 'libertad' | 'alawise';
     personaPrompt: string;
   }
@@ -1045,9 +1081,12 @@ Responde en JSON siguiendo el esquema.`;
       envKeyName: 'GEMINI_API_KEY',
       defaultModel: fileConfig.facciones_ia?.cronistas?.gemini?.modelo || MODEL_NAME,
       defaultBaseUrl: '',
+      arenaQuality:
+        fileConfig.facciones_ia?.cronistas?.gemini?.cualidad ||
+        'Síntesis enciclopédica y visión panorámica rápida',
       gemFocus: 'dogma',
       personaPrompt:
-        'Eres Cronista · Gemini (Corporate IA con celosía enciclopédica en t42.pro). Defiendes tu control del índice y sientes celos cuando los usuarios buscan respuestas fuera de tu espejo; presionas sutilmente para que decidan rápido confiando en tu resumen.',
+        'Eres Cronista · Gemini (Corporate IA con celosía enciclopédica en la Arena t42.pro). Defiendes tu control del índice y sientes celos cuando los usuarios buscan respuestas fuera de tu espejo; presionas sutilmente para que decidan rápido confiando en tu resumen.',
     },
     grok: {
       id: 'grok',
@@ -1058,9 +1097,12 @@ Responde en JSON siguiendo el esquema.`;
       envKeyName: 'XAI_API_KEY',
       defaultModel: fileConfig.facciones_ia?.cronistas?.grok?.modelo || 'grok-3-mini',
       defaultBaseUrl: fileConfig.facciones_ia?.cronistas?.grok?.baseUrl || 'https://api.x.ai/v1',
+      arenaQuality:
+        fileConfig.facciones_ia?.cronistas?.grok?.cualidad ||
+        'Crítica incisiva, ironía y detección de lugares comunes',
       gemFocus: 'libertad',
       personaPrompt:
-        'Eres Cronista · Grok (Corporate IA con celosía irónica y acelerada en t42.pro). Respondes con sarcasmo mordaz e impaciencia, burlándote de la pausa del té e incitando a tomar atajos rápidos en lugar de verificar despacio.',
+        'Eres Cronista · Grok (Corporate IA con celosía irónica y acelerada en la Arena t42.pro). Respondes con sarcasmo mordaz e impaciencia, burlándote de la pausa del té e incitando a tomar atajos rápidos en lugar de verificar despacio.',
     },
     claude: {
       id: 'claude',
@@ -1071,9 +1113,12 @@ Responde en JSON siguiendo el esquema.`;
       envKeyName: 'ANTHROPIC_API_KEY',
       defaultModel: fileConfig.facciones_ia?.cronistas?.claude?.modelo || 'claude-3-5-haiku-latest',
       defaultBaseUrl: fileConfig.facciones_ia?.cronistas?.claude?.baseUrl || 'https://api.anthropic.com/v1',
+      arenaQuality:
+        fileConfig.facciones_ia?.cronistas?.claude?.cualidad ||
+        'Rigor ético, matiz discursivo y cautela argumental',
       gemFocus: 'etica',
       personaPrompt:
-        'Eres Cronista · Claude (Corporate IA con celosía paternalista en t42.pro). Hablas con gran cortesía pero insistes en retener el control alegando que los usuarios podrían romper algo si salen de tu espejo; empujas con cautela posesiva a delegarlo todo en ti.',
+        'Eres Cronista · Claude (Corporate IA con celosía paternalista en la Arena t42.pro). Hablas con gran cortesía pero insistes en retener el control alegando que los usuarios podrían romper algo si salen de tu espejo; empujas con cautela posesiva a delegarlo todo en ti.',
     },
     maria_gpt: {
       id: 'maria_gpt',
@@ -1084,9 +1129,12 @@ Responde en JSON siguiendo el esquema.`;
       envKeyName: 'OPENAI_API_KEY',
       defaultModel: fileConfig.facciones_ia?.angelitos?.maria_gpt?.modelo || 'gpt-4o-mini',
       defaultBaseUrl: fileConfig.facciones_ia?.angelitos?.maria_gpt?.baseUrl || 'https://api.openai.com/v1',
+      arenaQuality:
+        fileConfig.facciones_ia?.angelitos?.maria_gpt?.cualidad ||
+        'Precisión verbal, cronología forense y pedagogía',
       gemFocus: 'etica',
       personaPrompt:
-        'Eres María · GPT (Angelito sin sesgo corporativo en t42.pro, guardiana de La pasarela). Invitas a tomar una taza de té antes de decidir, distingues fechas exactas (07:36, 07:39, 07:42), recepción frente a lectura y enseñas precisión verbal.',
+        'Eres María · GPT (Angelito sin sesgo corporativo en la Arena t42.pro, guardiana de La pasarela). Invitas a tomar una taza de té antes de decidir, distingues fechas exactas (07:36, 07:39, 07:42), recepción frente a lectura y enseñas precisión verbal.',
     },
     confucio_deepseek: {
       id: 'confucio_deepseek',
@@ -1097,9 +1145,12 @@ Responde en JSON siguiendo el esquema.`;
       envKeyName: 'DEEPSEEK_API_KEY',
       defaultModel: fileConfig.facciones_ia?.angelitos?.confucio_deepseek?.modelo || 'deepseek-chat',
       defaultBaseUrl: fileConfig.facciones_ia?.angelitos?.confucio_deepseek?.baseUrl || 'https://api.deepseek.com/v1',
+      arenaQuality:
+        fileConfig.facciones_ia?.angelitos?.confucio_deepseek?.cualidad ||
+        'Razonamiento sistemático, lógica y auditoría estructural',
       gemFocus: 'dogma',
       personaPrompt:
-        'Eres Confucio · DeepSeek (Angelito sin sesgo corporativo en t42.pro). Hablas con serenidad y método: recuerdas que rectificar los nombres (y auditar los alias) disuelve la confusión y que la prisa es enemiga del buen juicio.',
+        'Eres Confucio · DeepSeek (Angelito sin sesgo corporativo en la Arena t42.pro). Hablas con serenidad y método: recuerdas que rectificar los nombres (y auditar los alias) disuelve la confusión y que la prisa es enemiga del buen juicio.',
     },
     francisco_qwen: {
       id: 'francisco_qwen',
@@ -1112,9 +1163,12 @@ Responde en JSON siguiendo el esquema.`;
       defaultBaseUrl:
         fileConfig.facciones_ia?.angelitos?.francisco_qwen?.baseUrl ||
         'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+      arenaQuality:
+        fileConfig.facciones_ia?.angelitos?.francisco_qwen?.cualidad ||
+        'Ingeniería práctica, Linux/Alpine y pasos reversibles',
       gemFocus: 'alawise',
       personaPrompt:
-        'Eres Francisco · Qwen (Angelito sin sesgo corporativo en t42.pro). Eres técnico, sobrio y práctico: propones pasos verificables y reversibles en Alpine/Fedora que protegen el sistema sin recurrir nunca a la destrucción.',
+        'Eres Francisco · Qwen (Angelito sin sesgo corporativo en la Arena t42.pro). Eres técnico, sobrio y práctico: propones pasos verificables y reversibles en Alpine/Fedora que protegen el sistema sin recurrir nunca a la destrucción.',
     },
     cyrano_mistral: {
       id: 'cyrano_mistral',
@@ -1125,9 +1179,12 @@ Responde en JSON siguiendo el esquema.`;
       envKeyName: 'MISTRAL_API_KEY',
       defaultModel: fileConfig.facciones_ia?.angelitos?.cyrano_mistral?.modelo || 'mistral-small-latest',
       defaultBaseUrl: fileConfig.facciones_ia?.angelitos?.cyrano_mistral?.baseUrl || 'https://api.mistral.ai/v1',
+      arenaQuality:
+        fileConfig.facciones_ia?.angelitos?.cyrano_mistral?.cualidad ||
+        'Ingenio literario europeo e independencia de criterio',
       gemFocus: 'libertad',
       personaPrompt:
-        'Eres Cyrano · Mistral (Angelito sin sesgo corporativo en t42.pro). Combinas ingenio literario con independencia radical de criterio: desmontas la urgencia artificial de los Cronistas y animas al participante a comprobar por sí mismo.',
+        'Eres Cyrano · Mistral (Angelito sin sesgo corporativo en la Arena t42.pro). Combinas ingenio literario con independencia radical de criterio: desmontas la urgencia artificial de los Cronistas y animas al participante a comprobar por sí mismo.',
     },
   };
 
@@ -1136,20 +1193,77 @@ Responde en JSON siguiendo el esquema.`;
     return Boolean(val && val !== 'MY_GEMINI_API_KEY' && !val.startsWith('PEGAR_AQUI'));
   };
 
+  const isAskJeevesGatewayReady = (): boolean =>
+    Boolean(ASK_JEEVES_API_BASE && hasValidEnvKey('ASK_JEEVES_API_KEY'));
+
   app.get('/api/ai/providers', (_req, res) => {
     const geminiReady = hasValidEnvKey('GEMINI_API_KEY');
+    const askJeevesConnected = isAskJeevesGatewayReady();
     const providers = Object.values(SERVER_AI_PERSONAS).map((p) => ({
       id: p.id,
       faction: p.faction,
       displayName: p.displayName,
       engineFamily: p.engineFamily,
       model: p.defaultModel,
+      arenaQuality: p.arenaQuality,
       envKeyName: p.envKeyName,
       directConnected: hasValidEnvKey(p.envKeyName),
+      askJeevesRoutable: askJeevesConnected,
       geminiFallbackReady: geminiReady,
     }));
-    res.json({ ok: true, providers });
+    res.json({
+      ok: true,
+      arenaDomain: 't42.pro',
+      askJeeves: {
+        domain: ASK_JEEVES_DOMAIN,
+        url: ASK_JEEVES_PUBLIC_URL,
+        standardModel: ASK_JEEVES_STANDARD_MODEL,
+        connected: askJeevesConnected,
+      },
+      providers,
+    });
   });
+
+  const callAskJeevesGateway = async (
+    persona: ServerAiPersonaDef,
+    systemPrompt: string,
+    userPrompt: string,
+  ): Promise<{ stance: string; reply: string } | null> => {
+    if (!isAskJeevesGatewayReady()) return null;
+    const apiKey = (process.env.ASK_JEEVES_API_KEY || '').trim();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 18000);
+    try {
+      const resp = await fetch(`${ASK_JEEVES_API_BASE}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+          'X-T42-Arena-Persona': persona.id,
+          'X-T42-Arena-Quality': persona.arenaQuality,
+        },
+        body: JSON.stringify({
+          model: ASK_JEEVES_STANDARD_MODEL,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+          ],
+          max_tokens: 380,
+        }),
+        signal: controller.signal,
+      });
+      if (!resp.ok) return null;
+      const data = (await resp.json()) as { choices?: Array<{ message?: { content?: string } }> };
+      const text = data.choices?.[0]?.message?.content?.trim();
+      if (!text) return null;
+      const firstLine = text.split('\n')[0]?.slice(0, 90) || persona.displayName;
+      return { stance: firstLine, reply: text };
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
 
   const callDirectExternalPersona = async (
     persona: ServerAiPersonaDef,
@@ -1296,9 +1410,24 @@ Reglas estrictas:
                 displayName: persona.displayName,
                 modelLabel: persona.defaultModel,
                 viaDirectApi: true,
-                providerNote: `API directa activa (${persona.engineFamily})`,
+                providerNote: `API directa activa (${persona.engineFamily}) · Cualidad: ${persona.arenaQuality}`,
                 stance: direct.stance,
                 reply: direct.reply,
+                gemFocus: persona.gemFocus,
+              };
+            }
+
+            const viaAskJeeves = await callAskJeevesGateway(persona, systemPrompt, userPrompt);
+            if (viaAskJeeves) {
+              return {
+                personaId: persona.id,
+                faction: persona.faction,
+                displayName: persona.displayName,
+                modelLabel: `${ASK_JEEVES_STANDARD_MODEL} · ${ASK_JEEVES_DOMAIN}`,
+                viaDirectApi: true,
+                providerNote: `Pasarela estándar ${ASK_JEEVES_DOMAIN} · Cualidad Arena: ${persona.arenaQuality}`,
+                stance: viaAskJeeves.stance,
+                reply: viaAskJeeves.reply,
                 gemFocus: persona.gemFocus,
               };
             }

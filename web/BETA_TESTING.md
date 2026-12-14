@@ -3,7 +3,7 @@
 > **t42 · Tea for Two**  
 > *«Hay tiempo para una taza de té antes de decidir.»*
 
-Este documento acompaña al módulo web de **Beta Test** de **`labyrinth.t42.pro`** (repositorio oficial `https://github.com/1wise/labyrinth.t42.pro`, correo operativo `jeeves@t42.pro`).
+Este documento acompaña al paquete completo de **Beta Test (`v1.0-beta.1`)** de **`labyrinth.t42.pro`** (repositorio oficial `https://github.com/1wise/labyrinth.t42.pro`, correo operativo `jeeves@t42.pro`).
 
 ---
 
@@ -11,11 +11,10 @@ Este documento acompaña al módulo web de **Beta Test** de **`labyrinth.t42.pro
 
 | Subdominio / Componente | Estado | Servidor | Qué incluye |
 | --- | --- | --- | --- |
-| **`labyrinth.t42.pro`** | Beta web | Excalibur (`127.0.10.1:3000`) | 3 Sagas + 4 Fases de Angelitos (María, Confucio, Francisco, Cyrano) + Mesa Tea for Two + Guía Logopédica 8+/12+ |
-| **`pxe.t42.pro`** | Vestíbulo de equipos | Excalibur | Servicio t42d del repositorio completo. Enlace opcional a T-02 tras resolver B17. |
-| **`go.t42.pro`** (`go.1wise.es`) | Integrado por subdominio | Excalibur (`127.0.9.1`) | Plataforma de Go bajo la filosofía del té, enlazada desde `t42.pro` y `labyrinth.t42.pro` |
+| **`labyrinth.t42.pro`** | Beta pública lista | Excalibur (`127.0.10.1:3000`) | 3 Sagas + 4 Fases de Angelitos (María, Confucio, Francisco, Cyrano) + Mesa Tea for Two + Guía Logopédica 8+/12+ |
+| **`go.t42.pro`** (`go.1wise.es`) | Integrado por subdominio | Excalibur | Plataforma de Go bajo la filosofía del té, enlazada desde `t42.pro` y `labyrinth.t42.pro` |
 | **`t42.pro`** (Portal raíz) | Plantilla lista | Excalibur (`deploy/t42-root-portal/`) | Página índice ligera para unificar `labyrinth.t42.pro`, `go.t42.pro`, `baremetal.t42.pro` y futuros espacios |
-| **`baremetal.t42.pro`** | Laboratorio pendiente de validación | VPS OVH Francia (`deploy/ovh-baremetal/`) | Arranque HTTP plano `/t42.ipxe`, script `/scripts/vm-bootstrap-ssh.sh` y contenedor sandbox Alpine SSH en puerto `2222` |
+| **`baremetal.t42.pro`** | Kit listo para desplegar | VPS OVH Francia (`deploy/ovh-baremetal/`) | Arranque HTTP plano `/t42.ipxe`, script `/scripts/vm-bootstrap-ssh.sh` y contenedor sandbox Alpine SSH en puerto `2222` |
 
 ---
 
@@ -40,7 +39,7 @@ Puedes seguir este recorrido completo desde `https://labyrinth.t42.pro` (o en lo
    - [ ] Cambiar la voz del Cronista en la Audiencia final y comprobar la evaluación de los 3 pilares.
 5. **Infraestructura y Descargas (`Descargas`)**
    - [ ] Ejecutar el comprobador de salud (`/api/health`, `/api/ai/providers`, `/t42.ipxe`).
-   - [ ] Descargar `labyrinth.t42.pro-deploy.zip`, descomprimirlo y verificar que incluye `package-lock.json` y excluye `.env`, `node_modules` y la base de datos. El ZIP distribuye solo la web.
+   - [ ] Descargar `labyrinth.t42.pro-deploy.zip`, descomprimirlo y verificar que no incluye `.env` ni `node_modules`.
 
 ---
 
@@ -48,5 +47,5 @@ Puedes seguir este recorrido completo desde `https://labyrinth.t42.pro` (o en lo
 
 - **Añadir nuevos proveedores o modelos locales (Ollama / LM Studio)**: edita `facciones_ia` en `config.json` (o crea `config.local.json` / `catalog.json` en Excalibur) y coloca las claves privadas exclusivamente en `.env`.
 - **Sumar nuevos subdominios bajo `*.t42.pro`**: añade el servicio al bloque `ecosistema_subdominios` de `config.json` y una nueva tarjeta en `deploy/t42-root-portal/index.html` + bloque en `deploy/excalibur/Caddyfile`.
-- **Evaluar el prototipo de OVH** en un laboratorio aislado. Consultar los límites en [la guía](deploy/ovh-baremetal/README.md).
+- **Activar la Cátedra Bare-Metal en OVH Francia**: ejecuta `deploy/ovh-baremetal/provision-ovh.sh baremetal.t42.pro` para levantar HTTP plano `/t42.ipxe`, HTTPS y el contenedor sandbox Alpine SSH en puerto `2222`.
 - **Reportar bugs o sugerencias de la Beta**: exporta tu sesión desde **Descargas → Exportar informe Beta (.json)** y envíalo a **`jeeves@t42.pro`** o abre un *Issue* en `https://github.com/1wise/labyrinth.t42.pro/issues`.
