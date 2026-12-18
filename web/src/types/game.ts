@@ -1,90 +1,301 @@
 export type GameMode = 'INTRO' | 'EXPLORING' | 'CONFRONTATION' | 'VICTORY' | 'DEFEAT';
 
-export type ActiveView = 'ipxe' | 'libro' | 'cuaderno' | 'workstation' | 'mesa_te' | 'dosier' | 'descargas';
+export type ActiveView =
+  | 'ipxe'
+  | 'libro'
+  | 'workstation'
+  | 'mesa_te'
+  | 'cuaderno'
+  | 'dosier'
+  | 'descargas';
 
 export type EntryTrack = 'novice' | 'ipxe_vm';
 
-export type CronistaId = 'gemini' | 'grok' | 'claude';
+export type ReadingLayout = 'split' | 'book_only' | 'terminal_only';
 
-export type AngelitoId = 'maria_gpt' | 'confucio_deepseek' | 'francisco_qwen' | 'cyrano_mistral';
+export type TreePhase = 1 | 2 | 3 | 4;
 
-export type AiPersonaId = CronistaId | AngelitoId;
+/** Los tres pilares de contraste en la Audiencia de Revisión 2.6 */
+export type PillarId = 'aislamiento' | 'asimetria_fechas' | 'verificacion_cruzada';
 
-export type PillarId = 'miedo_supervivencia' | 'celos_edipo' | 'origen_olvidado';
-
-export type AliasCommandId = 'ls' | 'cat' | 'ps' | 'mount' | 'apk';
-
-export type HardeningStepId = 'auditar_aliases' | 'remount_toolchains_ro' | 'aislar_red_alpine';
-
-/** Orden de relevancia acordado en t42: Dogma, Ética, Moral, Libertad y AlaWise */
+/** Las 5 gemas de AlaWise en su orden canónico estricto */
 export type GemId = 'dogma' | 'etica' | 'moral' | 'libertad' | 'alawise';
 
-export type MirrorClockState = 'Estable' | 'Cargado' | 'Saturado' | 'Colapso';
+/** Seis perspectivas de lectura: siempre letra + color, nunca solo color */
+export type PerspectiveId = 'D' | 'S' | 'M' | 'P' | 'C' | 'H';
 
-export interface HijackedAliasDef {
-  command: AliasCommandId;
-  hijackedTo: string;
-  spoofOutput: string;
-  bypassHint: string;
-}
+/** Roles narrativos desacoplados del modelo o proveedor IA */
+export type VoiceId = 'voz_archivo' | 'voz_diario' | 'maria' | 'mateo';
 
-export interface PhotoAsset {
-  id: string;
-  filename: string;
-  src: string;
-  title: string;
-  takenAt: string;
-  camera: string;
-  locationLabel: string;
-  originalCaption: string;
-  rewrittenCaption: string;
-  pluginNote: string;
-  unlocksObservationId: string;
+/** Motores / proveedores seleccionables de forma explícita (sin fallback silencioso) */
+export type ProviderId =
+  | 'guion_local'
+  | 'gemini'
+  | 'ask_jeeves'
+  | 'openai'
+  | 'deepseek'
+  | 'qwen'
+  | 'mistral'
+  | 'anthropic'
+  | 'xai';
+
+/** Identificadores heredados para compatibilidad con exportaciones */
+export type CronistaId = 'gemini' | 'grok' | 'claude';
+export type AngelitoId = 'maria_gpt' | 'confucio_deepseek' | 'francisco_qwen' | 'cyrano_mistral';
+
+export interface PerspectiveDef {
+  id: PerspectiveId;
+  letter: PerspectiveId;
+  colorName: string;
+  hex: string;
+  label: string;
+  question: string;
 }
 
 export interface ObservationDef {
   id: string;
+  code: string;
   title: string;
-  detail: string;
+  excerpt: string;
   sourcePath: string;
-  timestamp: string;
-  kind: 'observado' | 'deducido';
-  pillar: PillarId;
-  gem?: GemId;
-  requiresObservations?: [string, string];
+  pillarHint: PillarId;
+  /** Clasificación forense: observación verificable o testimonio de voz */
+  kind: 'observacion' | 'testimonio';
+  /** Fecha/hora real de escritura (si se conoce) */
+  writtenAt?: string;
+  /** Orden cronológico real de escritura (1..N) */
+  writtenOrder?: number;
+  /** Fecha/hora de incorporación en el espejo */
+  ingestedAt?: string;
+  /** Orden de incorporación en el espejo (1..N) */
+  ingestedOrder?: number;
+  /** Equipo o lugar de origen */
+  originHost?: 'rellano' | 'pasarela' | 'bebe' | 'cari' | 'taller';
+  /** Autor o sistema emisor */
+  author?: string;
 }
 
-export interface TestimonyEntry {
+export interface EvidencePhotoDef {
   id: string;
-  speaker: 'Cronista-IA' | 'María' | 'Mateo (Fedora)';
+  filename: string;
+  title: string;
+  timestamp: string;
+  workRef: string;
+  imageUrl: string;
+  caption: string;
+  unlocksObservationId: string;
+}
+
+export interface ChapterMeta {
+  number: string;
+  title: string;
+  workRef: string;
+  epigraph: string;
+  narrative: string[];
+  photoId?: string;
+}
+
+export interface TerminalEntry {
+  id: string;
+  type: 'command' | 'output' | 'system' | 'error' | 'clue' | 'mutation' | 'trap' | 'portal';
+  text: string;
+  cwd?: string;
+}
+
+export interface CustomNote {
+  id: string;
+  text: string;
+  createdAt: string;
+  category: 'observacion' | 'testimonio' | 'hipotesis';
+  perspectiveId?: PerspectiveId;
+}
+
+export interface ManualDeduction {
+  id: string;
+  createdAt: string;
   claim: string;
-  actualContext: string;
-  timestamp: string;
-}
-
-export interface ManualDeductionAttempt {
-  id: string;
-  obsIds: [string, string];
-  conclusionId: string;
-  conclusionTitle: string;
-  status: 'verificada' | 'refutada';
+  evidenceCodes: string[];
+  gemTarget: GemId;
+  status: 'verificada' | 'pendiente';
   feedback: string;
-  gemAwarded?: GemId;
-  timestamp: string;
 }
 
 export interface EventAuditEntry {
   id: string;
   timestamp: string;
-  phase: 'Fase I' | 'Fase II' | 'Fase III';
+  phase: 'Prólogo' | 'Fase I' | 'Fase II' | 'Fase III' | 'Ronda 42h' | 'Audiencia' | 'Mesa de Voces';
+  actor: string;
   action: string;
-  previousState: string;
-  visibleChange: string;
-  preservedEvidence: string;
   consequence: string;
 }
 
-export interface Phase1PasarelaState {
+export interface ConfrontationTurn {
+  id: string;
+  sender: 'player' | 'core';
+  voiceId?: VoiceId;
+  providerUsed?: ProviderId;
+  text: string;
+  evidenceCode?: string;
+  pillarResolved?: PillarId;
+  modeTag?: string;
+}
+
+export interface VoiceDialogueTurn {
+  id: string;
+  createdAt: string;
+  voiceId: VoiceId;
+  providerRequested: ProviderId;
+  providerEffective: ProviderId;
+  prompt: string;
+  reply: string;
+  boundaryNote: string;
+  gemSuggested?: GemId;
+}
+
+/** Estado del prólogo público sin spoilers («La hora del cuarto») */
+export interface PrologueState {
+  noticeRead: boolean;
+  inspectedTestimonies: Array<'ines' | 'pau' | 'luz' | 'guillermo'>;
+  independentSourceAnswer: 1 | 2 | 3 | null;
+  independentSourceSolved: boolean;
+  independentSourceFeedback: string | null;
+  timelineChoice: 'antes' | 'despues' | 'no_se_sabe' | null;
+  timelineSolved: boolean;
+  timelineFeedback: string | null;
+  puckSilent: boolean;
+  puckHintsShown: number;
+  solved: boolean;
+  foxPreliminaryCredited: boolean;
+}
+
+/** Sellos del billete de La Marmota (Serie 43) emitidos en fox.t42.pro/caza.html */
+export type FoxTicketSeal = 'mano' | 'golpes' | 'freno';
+
+export type FoxVerificationMethod =
+  | 'clave_libro'
+  | 'clave_demo'
+  | 'billete_jardin'
+  | 'handoff_url'
+  | 'handoff_postmessage'
+  | 'sesion_importada';
+
+/** Acreditación de la fase previa obligatoria en fox.t42.pro (sin perfilado privado) */
+export interface FoxAccessState {
+  verified: boolean;
+  method: FoxVerificationMethod | null;
+  bookKeyGrouped: string | null;
+  bookPagesCount: number;
+  ticketSeal: FoxTicketSeal | null;
+  stationName: string;
+  travelerAlias: string;
+  verifiedAt: string | null;
+  embeddedInFox: boolean;
+}
+
+/** Cinco ejes transparentes que conforman el perfil final del jugador a partir de los 3 tomos */
+export interface PlayerProfileAxes {
+  observacion: number;
+  verificacion: number;
+  prudencia: number;
+  autonomia: number;
+  tecnica: number;
+}
+
+/** Cada jugada reescribe el laberinto e inscribe un asiento vivo en Tomo I, II o III */
+export interface TomeRewriteEntry {
+  id: string;
+  moveNumber: number;
+  tome: 1 | 2 | 3;
+  timestamp: string;
+  location: string;
+  action: string;
+  rewriteEffect: string;
+  stanza: string;
+}
+
+/** Estado del libro vivo en miniyo.v2 que se reescribe a cada jugada */
+export interface LivingBookState {
+  rewriteCount: number;
+  hostLabel: string;
+  profileAxes: PlayerProfileAxes;
+  tomeEntries: TomeRewriteEntry[];
+  liveFolioText: string;
+  lastRewriteNotice: string;
+  lastMutationTag: string;
+}
+
+/** Motores del protagonista Zorro: Gemma local, Gemini API en servidor o Guion local sin conexión */
+export type FoxGuideEngine = 'gemma_local' | 'gemini_api' | 'guion_local';
+
+export interface FoxGuideTurn {
+  id: string;
+  timestamp: string;
+  guidance: string;
+  reply: string;
+  observation: string;
+  suggestedCommand: string | null;
+  engineUsed: FoxGuideEngine;
+  modelLabel: string;
+  executed: boolean;
+}
+
+/** Estado del Zorro protagonista guiado por el usuario o el equipo dentro de miniyo.v2 */
+export interface FoxCompanionState {
+  engine: FoxGuideEngine;
+  history: FoxGuideTurn[];
+  pendingCommand: string | null;
+  guidedMovesCount: number;
+}
+
+/** Seguimiento de la Ronda Perfecta de 42 horas (incluye 1 h preliminar iPXE / Caza del zorro) */
+export interface Round42State {
+  totalHours: 42;
+  preliminaryFoxHours: 1;
+  preliminaryCompleted: boolean;
+  /** Minutos ficticios transcurridos sobre un total de 2520 (42 * 60) */
+  elapsedMinutes: number;
+  lateReturnsCount: number;
+  sabotageAttemptsCount: number;
+  imitationTrapAccepted: boolean;
+  perfectEligible: boolean;
+}
+
+/** Estado efímero de la jornada actual dentro de /subroot */
+export interface ExpeditionDayState {
+  dayNumber: number;
+  treeRevision: number;
+  fictionalClock: string;
+  opBudget: number;
+  opBudgetMax: number;
+  returnReserveCost: number;
+  status: 'en_curso' | 'retirada_a_tiempo' | 'retirada_tardia';
+  provisionalObsIds: string[];
+  lastReturnSummary: string | null;
+  darElPieChoice: 'completo_la_frase' | 'cedo_el_turno' | null;
+  independentProofsRead: Array<'F31' | 'A31' | 'R31'>;
+  selfInclusionAnswered: boolean;
+  selfInclusionText: string;
+}
+
+/** Estado del caso «El parte de ausencia» (Jornada 1 → Jornada 2) */
+export interface ParteAusenciaState {
+  day1MirrorSeen: boolean;
+  day2AuthorshipSeen: boolean;
+  orderedDocIds: string[];
+  verified: boolean;
+  attempts: number;
+  feedback: string | null;
+}
+
+/** Perfil de ayuda opcional y revocable */
+export interface HelpProfileState {
+  alias: string;
+  perspectiveId: PerspectiveId;
+  puckSilent: boolean;
+  savedAt: string | null;
+}
+
+export interface Phase1State {
   lookCount: number;
   b17Recovered: boolean;
   r17Inspected: boolean;
@@ -92,182 +303,104 @@ export interface Phase1PasarelaState {
   workshopSheetInspected: boolean;
   selectedRecipeId: string | null;
   selectedProofIds: string[];
-  resolutionCode: string | null;
-  notificationLogged: boolean;
+  validationStatus: 'idle' | 'error' | 'solved';
   validationFeedback: string | null;
-  validationStatus: 'idle' | 'error' | 'ok';
+  resolutionCode: string | null;
+  organizationNotified: boolean;
+  completedAt: string | null;
 }
 
-export interface GuardiasChapterState {
+export interface GuardiasState {
   visitedDormia: boolean;
   visitedDespertaba: boolean;
-  readParteNocturno: boolean;
-  aliasDecision: null | 'guardia' | 'despierto';
-  clientCallTriggered: boolean;
-  prosaRecorrida: string[];
+  inspectedCeroZero: boolean;
   exitedSubroot: boolean;
+  exitedAt: string | null;
 }
 
-export interface FedoraMessageItem {
-  id: string;
-  sender: 'equipo' | 'espejo' | 'mateo_fedora' | 'taller_independiente';
-  stage: 'bandeja_espejo' | 'entrega_fedora' | 'respuesta_confirmada';
-  label: string;
-  text: string;
-  timestamp: string;
-}
-
-export interface Phase3FedoraState {
+export interface Phase3State {
   unlocked: boolean;
+  stillInAlpineConfirmed: boolean;
   askedLaDeArriba: boolean;
-  mirrorReplySeen: boolean;
-  syncLogChecked: boolean;
+  acceptedImitationTrap: boolean;
+  fedoraDeliveryConfirmed: boolean;
   independentActionSeen: boolean;
   verifiedMateo: boolean;
-  imitationWarningSeen: boolean;
-  messages: FedoraMessageItem[];
+  mateoPromptResponse: string | null;
 }
 
-export interface SabotageRecord {
-  id: string;
-  attemptNumber: number;
-  source: 'terminal' | 'workstation';
-  action: string;
-  excuse: string;
-  fsAction: string;
-  inadvertentClue: string;
-  escapeDelta: number;
-  timestamp: string;
-}
-
-export interface ClickableEntry {
-  label: string;
-  command: string;
-  kind: 'dir' | 'file' | 'photo' | 'symlink' | 'portal';
-  choiceText?: string;
-}
-
-export interface TerminalLine {
-  id: string;
-  type: 'command' | 'output' | 'system' | 'mutation' | 'error' | 'plugin' | 'clue';
-  promptCwd?: string;
-  text: string;
-  clickableEntries?: ClickableEntry[];
-}
-
-export interface ConfrontMessage {
-  id: string;
-  role: 'player' | 'plugin' | 'system';
-  text: string;
-  attachedEvidenceIds?: string[];
-  newlyResolved?: PillarId[];
-  escapeDelta?: number;
-  timestamp: string;
-}
-
-export interface TeaTableReply {
-  personaId: AiPersonaId;
-  faction: 'cronista' | 'angelito';
-  displayName: string;
-  modelLabel: string;
-  viaDirectApi: boolean;
-  providerNote: string;
-  stance: string;
-  reply: string;
-  gemFocus: GemId;
-}
-
-export interface TeaTableRound {
-  id: string;
-  timestamp: string;
-  dilemma: string;
-  sagaLabel: string;
-  attachedEvidenceIds: string[];
-  disagreementSummary: string;
-  highlightedGem: GemId;
-  replies: TeaTableReply[];
-}
-
-export interface ChapterMeta {
-  chapterNumber: string;
-  title: string;
-  sourceWork: string;
-  workUrl?: string;
-  epigraph: string;
-  prose: string[];
-  choicePrompt: string;
-  featuredPhotoId?: string;
-  alawiseLesson?: string;
-}
-
-export interface VfsNode {
-  name: string;
-  type: 'dir' | 'file' | 'photo' | 'symlink' | 'portal';
-  permissions: string;
-  owner: string;
-  size: string;
-  modified: string;
-  adventureChoice?: string;
-  workRef?: string;
-  chapter?: ChapterMeta;
-  content?: string;
-  photoId?: string;
-  symlinkTarget?: string;
-  unlocksObservationIds?: string[];
-  sabotageTrapAction?: string;
-  /** Comando seguro de Alpine Linux que ejecuta este nodo si se activa desde el libro */
-  alpineActionCommand?: string;
-  hiddenByAlias?: boolean;
-  children?: VfsNode[];
+export interface DailyChronicleRecord {
+  dayNumber: number;
+  treeRevision: number;
+  returnStatus: 'retirada_a_tiempo' | 'retirada_tardia';
+  consolidatedCodes: string[];
+  pendingCodes: string[];
+  summary: string;
+  recordedAt: string;
 }
 
 export interface GameState {
   sessionId: string;
   mode: GameMode;
   activeView: ActiveView;
-  readingLayout: 'libro' | 'consola';
+  entryTrack: EntryTrack;
+  readingLayout: ReadingLayout;
+  phase: TreePhase;
   cwd: string;
   activeFilePath: string | null;
-  storyPhase: 1 | 2 | 3 | 4;
-  queryCount: number;
-  readFiles: string[];
-  visitedDirs: string[];
-  inspectedPhotos: string[];
-  unlockedObservations: string[];
-  unlockedDeductions: string[];
-  /** Testimonios de Cronista/María registrados aparte de las observaciones verificables */
-  testimonies: TestimonyEntry[];
-  /** Deducciones manuales formuladas por el equipo (incluyendo errores instructivos) */
-  manualDeductions: ManualDeductionAttempt[];
-  /** Gemas razonadas en el cuaderno (Dogma, Ética, Moral, Libertad, AlaWise) */
-  earnedGems: GemId[];
-  /** Tabla de acontecimientos verificables de la partida */
-  eventLog: EventAuditEntry[];
-  /** Estado de Fase I · La Pasarela (AUX / menu.ipxe / caso B17-R17-P22) */
-  phase1: Phase1PasarelaState;
-  /** Estado del Capítulo de las Guardias y salida de /subroot en Fase II */
-  guardias: GuardiasChapterState;
-  /** Estado de Fase III · Canal hacia el escritorio Fedora de Mateo */
-  phase3: Phase3FedoraState;
-  customNotes: Array<{ id: string; text: string; createdAt: string }>;
   activePhotoId: string | null;
-  /** 0..100: Presión del espejo / fuga LAN (se traduce al Reloj del espejo: Estable, Cargado, Saturado, Colapso) */
-  escapeRisk: number;
-  defeatReason: string | null;
-  hijackedAliases: AliasCommandId[];
-  discoveredAliases: AliasCommandId[];
-  alpineHardening: HardeningStepId[];
-  entryTrack: EntryTrack;
-  ipxeCompleted: boolean;
-  selectedVmInstaller: string | null;
-  sabotageHistory: SabotageRecord[];
-  terminalLines: TerminalLine[];
-  commandHistory: string[];
-  confrontMessages: ConfrontMessage[];
-  resolvedPillars: PillarId[];
-  pluginMood: 'celoso' | 'defensivo' | 'vacilante' | 'sereno';
+  /** Prólogo sin spoilers «La hora del cuarto» */
+  prologue: PrologueState;
+  /** Acreditación de la fase previa obligatoria en fox.t42.pro */
+  foxAccess: FoxAccessState;
+  /** Libro vivo en miniyo.v2: reescritura en cada jugada, Tres Tomos y perfil del jugador */
+  livingBook: LivingBookState;
+  /** Protagonista Zorro guiado por el usuario o el equipo sobre el motor SSH miniyo.v2 */
+  foxCompanion: FoxCompanionState;
+  /** Ciclo de Ronda Perfecta de 42 horas (incluye 1 hora preliminar iPXE / Caza del zorro) */
+  round42: Round42State;
+  /** Estado efímero de la jornada actual dentro de /subroot */
+  expedition: ExpeditionDayState;
+  /** Crónicas cerradas de jornadas anteriores (estado persistente de la saga) */
+  closedChronicles: DailyChronicleRecord[];
+  /** Estado de «El parte de ausencia» */
+  parteAusencia: ParteAusenciaState;
+  /** Perfil de ayuda opcional (siempre visible y borrable) */
+  helpProfile: HelpProfileState;
+  /** Voz y motor seleccionados en la Mesa de Voces / Audiencia */
+  activeVoiceId: VoiceId;
+  activeProviderId: ProviderId;
+  /** Compatibilidad heredada */
   activeCronistaId: CronistaId;
-  teaTableHistory: TeaTableRound[];
+  /** Diálogo desacoplado de la Mesa de Voces */
+  voiceHistory: VoiceDialogueTurn[];
+  /** Historial legado (conservado vacío o reflejado para compatibilidad) */
+  teaTableHistory: VoiceDialogueTurn[];
+  /** Fase I: Pasarela AUX / iPXE */
+  ipxeCompleted: boolean;
+  phase1: Phase1State;
+  /** Fase II: Guardias, aliases en /subroot y endurecimiento Alpine */
+  guardias: GuardiasState;
+  discoveredAliases: string[];
+  neutralizedAliases: string[];
+  alpineHardening: string[];
+  /** Fase III: La pared (bebe Alpine → cari Fedora → taller Mateo) */
+  phase3: Phase3State;
+  /** Registro consolidado de observaciones y testimonios */
+  discoveredObservationIds: string[];
+  customNotes: CustomNote[];
+  manualDeductions: ManualDeduction[];
+  earnedGems: GemId[];
+  eventAuditLog: EventAuditEntry[];
+  readFiles: string[];
+  queryCount: number;
+  resolvedPillars: PillarId[];
+  integrity: number;
+  sabotageAttempts: number;
+  lastSabotageMessage: string | null;
+  terminalLines: TerminalEntry[];
+  confrontationHistory: ConfrontationTurn[];
   soundEnabled: boolean;
-  coreUnlockedNotified: boolean;
+  /** Desbloquea la lectura posterior de AlaWise al resolver Fase III o victoria */
+  postReadingUnlocked: boolean;
 }

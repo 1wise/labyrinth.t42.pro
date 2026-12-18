@@ -8,6 +8,7 @@
 
   "plataforma": {
     "_comentario": "Indica que plataforma esta sirviendo este nodo. Valores validos: 'excalibur_web' (version simplificada web activa ahora) o 'ovh_baremetal' (futura VPS en OVH Francia con PXE real y SSH 2222).",
+    "version": "2.8.0",
     "modoActivo": "excalibur_web",
     "_comentario_etiqueta": "Nombre interno de esta maquina que aparecera en /api/health (ej: 'excalibur' o 'ovh-fr').",
     "etiquetaServidor": "excalibur",
@@ -51,11 +52,39 @@
     "descripcion": "Modelo IA conversacional estandar multi-API que unifica proveedores y alimenta la Arena IA de t42.pro."
   },
 
+  "fox_pasarela": {
+    "_comentario": "Fase previa obligatoria (1wise/fox.t42.pro · edicion/aventuras-0.7.0: La caza del zorro 0.7.0, La hora del cuervo 0.6.0 y El domingo robado 0.4.2) coordinada con labyrinth.t42.pro.",
+    "_comentario_repositorio": "fox.t42.pro tiene su propio repositorio Git independiente (1wise/fox.t42.pro). Este proyecto (1wise/labyrinth.t42.pro) nunca incluye ni pisa archivos de fox.t42.pro; ambos se enlazan mediante t42-fox-handoff-v1 y claves F7 / G / numericas.",
+    "dominio": "fox.t42.pro",
+    "url": "https://fox.t42.pro",
+    "repositorioPropio": true,
+    "githubUrl": "https://github.com/1wise/fox.t42.pro",
+    "ramaOrigen": "edicion/aventuras-0.7.0",
+    "versionEsperada": "0.7.0",
+    "libroUrl": "https://fox.t42.pro/libro.html",
+    "cazaUrl": "https://fox.t42.pro/caza.html",
+    "cuervoUrl": "https://fox.t42.pro/cuervo.html",
+    "jugarUrl": "https://fox.t42.pro/jugar.html",
+    "gemmaIpxeUrl": "https://fox.t42.pro/gemma.ipxe",
+    "ipxeUrl": "https://fox.t42.pro/zorro.ipxe",
+    "protocoloHandoff": "t42-fox-handoff-v1",
+    "origenesConfianza": ["https://fox.t42.pro", "https://pxe.t42.pro", "https://t42.pro"]
+  },
+
   "ecosistema_subdominios": {
-    "_comentario": "Mapa del ecosistema: t42.pro como Arena IA (cada IA por sus cualidades) junto a ask-jeeves.pro como modelo IA conversacional estandar multi-API.",
+    "_comentario": "Mapa del ecosistema: fox.t42.pro (fase previa), labyrinth.t42.pro (Pasarela y Laberinto), ask-jeeves.pro y go.t42.pro.",
     "dominioRaiz": "t42.pro",
     "dominioConversacional": "ask-jeeves.pro",
     "subdominios": [
+      {
+        "id": "fox",
+        "nombre": "Fox · La caza del zorro (Fase previa obligatoria)",
+        "subdominio": "fox.t42.pro",
+        "url": "https://fox.t42.pro",
+        "estado": "activo",
+        "servidor": "Excalibur (libro, tablero del 4.3 y zorro.ipxe)",
+        "descripcion": "Fase previa de la Ronda de 42 horas: El domingo robado, el jardin del 4.3, el billete de La Marmota y La taza del ausente."
+      },
       {
         "id": "labyrinth",
         "nombre": "Labyrinth · Arena de Sagas y Mesa Tea for Two",
@@ -131,8 +160,8 @@
   },
 
   "repositorio": {
-    "_comentario": "Espacio reservado exclusivamente para la app web en la rama integration/labyrinth-t42d (subdirectorio web/), sin tocar la estructura raiz ni deploy/.",
-    "_comentario_githubUrl": "URL HTTPS del repositorio oficial en GitHub.",
+    "_comentario": "Repositorio exclusivo de labyrinth.t42.pro (espacio web/ en la rama integration/labyrinth-t42d), independiente del repositorio propio de fox.t42.pro y sin tocar deploy/ ni la raiz.",
+    "_comentario_githubUrl": "URL HTTPS del repositorio oficial de labyrinth.t42.pro en GitHub.",
     "githubUrl": "https://github.com/1wise/labyrinth.t42.pro",
     "_comentario_ramaPrincipal": "Rama de integracion activa donde vive el espacio reservado web/.",
     "ramaPrincipal": "integration/labyrinth-t42d",
@@ -156,6 +185,14 @@
       "francisco_qwen": { "modelo": "qwen-plus", "baseUrl": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "cualidad": "Ingenieria practica, Linux/Alpine y pasos reversibles" },
       "cyrano_mistral": { "modelo": "mistral-small-latest", "baseUrl": "https://api.mistral.ai/v1", "cualidad": "Ingenio literario europeo e independencia de criterio" }
     }
+  },
+
+  "zorro_ia": {
+    "_comentario": "Configuracion de Mariane (zorra protagonista guiada por el usuario/equipo sobre el motor SSH miniyo.v2). Soporta Gemma local (gemma-3-12b-it en Excalibur / Ollama) o Gemini API desde servidor.",
+    "gemmaLocalUrl": "http://127.0.0.1:11434/v1",
+    "gemmaLocalModel": "gemma-3-12b-it",
+    "geminiModel": "gemini-4-hydrogen",
+    "motorPorDefecto": "gemini_api"
   },
 
   "ia": {

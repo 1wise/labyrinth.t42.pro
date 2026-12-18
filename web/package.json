@@ -1,8 +1,8 @@
 {
   "name": "t42-pro",
   "private": true,
-  "version": "1.0.0",
-  "description": "t42 / LSDLaberinto — Plataforma interactiva AlaWise (Versión Web en Excalibur y Bare-Metal en OVH Francia)",
+  "version": "2.8.0",
+  "description": "labyrinth.t42.pro · El Zorro guiado (Gemma local / Gemini API) en la pasarela SSH miniyo.v2, libro abierto en pergamino, Puck y Tres Tomos",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",

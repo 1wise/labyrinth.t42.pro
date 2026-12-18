@@ -16,6 +16,8 @@ import {
   HeartHandshake,
   MessageSquareText,
   Server,
+  Tag,
+  Terminal,
 } from 'lucide-react';
 import {
   LOGOPEDIC_ACCOMMODATIONS,
@@ -36,6 +38,7 @@ interface DownloadAndGuideViewProps {
 }
 
 interface PublicPlatformInfo {
+  version: string;
   excaliburDomain: string;
   ovhDomain: string;
   ovhActive: boolean;
@@ -43,9 +46,11 @@ interface PublicPlatformInfo {
   branch: string;
   webSubdir: string;
   webTreeUrl: string;
+  foxGithubUrl: string;
 }
 
 const DEFAULT_INFO: PublicPlatformInfo = {
+  version: '2.8.0',
   excaliburDomain: 'labyrinth.t42.pro',
   ovhDomain: 'baremetal.t42.pro',
   ovhActive: false,
@@ -53,7 +58,34 @@ const DEFAULT_INFO: PublicPlatformInfo = {
   branch: 'integration/labyrinth-t42d',
   webSubdir: 'web',
   webTreeUrl: 'https://github.com/1wise/labyrinth.t42.pro/tree/integration/labyrinth-t42d/web',
+  foxGithubUrl: 'https://github.com/1wise/fox.t42.pro',
 };
+
+function isSafeGitBranch(val: string): boolean {
+  const s = val.trim();
+  return (
+    /^[A-Za-z0-9][A-Za-z0-9._/-]{0,79}$/.test(s) &&
+    !s.includes('..') &&
+    !s.includes('//') &&
+    !s.includes('@{') &&
+    !s.endsWith('/') &&
+    !s.endsWith('.') &&
+    !s.endsWith('.lock')
+  );
+}
+
+function isSafeGitTag(val: string): boolean {
+  const s = val.trim();
+  return (
+    s === '' ||
+    (/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(s) && !s.includes('..') && !s.endsWith('.'))
+  );
+}
+
+function isSafePosixPath(val: string): boolean {
+  const s = val.trim();
+  return /^(~\/|\/|\.\.?\/)?[A-Za-z0-9._/-]{1,160}$/.test(s) && !s.includes('..');
+}
 
 export function DownloadAndGuideView({
   state,
@@ -69,13 +101,24 @@ export function DownloadAndGuideView({
   const [zipError, setZipError] = useState<string | null>(null);
   const [zipNotice, setZipNotice] = useState<string | null>(null);
 
+  const [releaseBranch, setReleaseBranch] = useState(`edicion/mariane-${DEFAULT_INFO.version}`);
+  const [releaseTag, setReleaseTag] = useState(`v${DEFAULT_INFO.version}`);
+  const [localRepoDir, setLocalRepoDir] = useState('~/labyrinth.t42.pro');
+  const [localZipPath, setLocalZipPath] = useState('~/Downloads/labyrinth.t42.pro-web.zip');
+  const [userEditedRelease, setUserEditedRelease] = useState(false);
+  const [isDownloadingScript, setIsDownloadingScript] = useState(false);
+  const [scriptError, setScriptError] = useState<string | null>(null);
+  const [scriptNotice, setScriptNotice] = useState<string | null>(null);
+
   useEffect(() => {
     let cancelled = false;
     fetch('/api/platform-config')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!data || cancelled) return;
+        const resolvedVersion = typeof data.version === 'string' && data.version.trim() ? data.version.trim() : DEFAULT_INFO.version;
         setPlatformInfo({
+          version: resolvedVersion,
           excaliburDomain: data.excaliburWeb?.dominio || DEFAULT_INFO.excaliburDomain,
           ovhDomain: data.ovhBaremetal?.dominio || DEFAULT_INFO.ovhDomain,
           ovhActive: Boolean(data.ovhBaremetal?.activo),
@@ -83,7 +126,12 @@ export function DownloadAndGuideView({
           branch: data.repositorio?.ramaPrincipal || DEFAULT_INFO.branch,
           webSubdir: data.repositorio?.subdirectorioWeb || DEFAULT_INFO.webSubdir,
           webTreeUrl: data.repositorio?.urlEspacioWeb || DEFAULT_INFO.webTreeUrl,
+          foxGithubUrl: data.foxPasarela?.githubUrl || DEFAULT_INFO.foxGithubUrl,
         });
+        if (!userEditedRelease) {
+          setReleaseBranch(`edicion/mariane-${resolvedVersion}`);
+          setReleaseTag(`v${resolvedVersion}`);
+        }
       })
       .catch(() => {
         // Fallback to defaults silently
@@ -91,17 +139,56 @@ export function DownloadAndGuideView({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [userEditedRelease]);
 
+  const branchValid = isSafeGitBranch(releaseBranch);
+  const tagValid = isSafeGitTag(releaseTag);
+  const repoDirValid = isSafePosixPath(localRepoDir);
+  const zipPathValid = isSafePosixPath(localZipPath);
+  const releaseConfigValid = branchValid && tagValid && repoDirValid && zipPathValid;
+
+  const trimmedBranch = releaseBranch.trim() || `edicion/mariane-${platformInfo.version}`;
+  const trimmedTag = releaseTag.trim();
+  const trimmedRepoDir = localRepoDir.trim() || '~/labyrinth.t42.pro';
+  const trimmedZipPath = localZipPath.trim() || '~/Downloads/labyrinth.t42.pro-web.zip';
+
+  const runScriptCommand = 'bash ~/Downloads/actualizar-labyrinth.sh';
   const cloneCommand = `git clone -b ${platformInfo.branch} ${platformInfo.githubUrl}.git`;
-  const gitInitPushSnippet = [
-    `# Ejecutar desde la raíz de tu repo clonado (NO toca deploy/ ni otros directorios)`,
-    `git checkout ${platformInfo.branch} && git pull origin ${platformInfo.branch}`,
-    `unzip -o labyrinth.t42.pro-web.zip`,
-    `git status`,
-    `git add ${platformInfo.webSubdir}/`,
-    `git commit -m "web: actualizar Arena IA t42.pro y pasarela ask-jeeves.pro"`,
-    `git push origin ${platformInfo.branch}`,
+
+  const oneShotTerminalSnippet = [
+    `# Ejecutable directamente desde ~/Downloads (clona o actualiza ${trimmedRepoDir} sin error "not a git repository")`,
+    `REPO_DIR="${trimmedRepoDir.replace(/^~\//, '$HOME/')}"`,
+    `ZIP_PATH="${trimmedZipPath.replace(/^~\//, '$HOME/')}"`,
+    `[ -d "$REPO_DIR/.git" ] || git clone ${platformInfo.githubUrl}.git "$REPO_DIR"`,
+    `cd "$REPO_DIR" && git fetch --all --tags`,
+    `git checkout -B ${trimmedBranch} origin/${platformInfo.branch} 2>/dev/null || git checkout -B ${trimmedBranch}`,
+    `TMP_DIR="$(mktemp -d)" && unzip -q -o "$ZIP_PATH" -d "$TMP_DIR"`,
+    `rm -rf ${platformInfo.webSubdir} && cp -a "$TMP_DIR/${platformInfo.webSubdir}" ${platformInfo.webSubdir} && rm -rf "$TMP_DIR"`,
+    `git add -A ${platformInfo.webSubdir}/ && git status -s ${platformInfo.webSubdir}/`,
+    `git commit -m "release(${platformInfo.webSubdir}): ${trimmedTag || `v${platformInfo.version}`} Mariane (zorra), estetica fox.t42.pro y motor SSH miniyo.v2"`,
+    ...(trimmedTag ? [`git tag -a ${trimmedTag} -m "Release ${trimmedTag}" 2>/dev/null || true`] : []),
+    `git push -u origin ${trimmedBranch}${trimmedTag ? ` && git push origin ${trimmedTag}` : ''}`,
+  ].join('\n');
+
+  const foxHandoffSnippet = [
+    `// 1) Enlace directo desde fox.t42.pro/caza.html o libro.html (compatible con no-referrer):`,
+    `https://${platformInfo.excaliburDomain}/?from=fox&clave=<DIGITOS_1_4>&sello=mano&receta=AUX-R2&auto=1`,
+    ``,
+    `// 2) En fox.t42.pro/jugar.html (iframe hacia labyrinth.t42.pro):`,
+    `window.addEventListener('message', (ev) => {`,
+    `  if (ev.origin !== 'https://${platformInfo.excaliburDomain}') return;`,
+    `  if (ev.data?.type === 't42:labyrinth-ready') {`,
+    `    ev.source.postMessage({`,
+    `      type: 't42:fox-handoff',`,
+    `      clave: copia?.clave || '',`,
+    `      sello: ficha?.billete || '', // 'mano' | 'golpes' | 'freno'`,
+    `      receta: 'AUX-R2',`,
+    `      estacion: ficha?.destino || '',`,
+    `      alias: copia?.alias || '',`,
+    `      autoEnter: true`,
+    `    }, 'https://${platformInfo.excaliburDomain}');`,
+    `  }`,
+    `});`,
   ].join('\n');
 
   const handleCopy = async (id: string, text: string) => {
@@ -151,6 +238,54 @@ export function DownloadAndGuideView({
       setZipError(err instanceof Error ? err.message : 'Error inesperado al descargar el ZIP.');
     } finally {
       setIsDownloadingZip(false);
+    }
+  };
+
+  const handleDownloadReleaseScript = async () => {
+    if (isDownloadingScript) return;
+    if (!releaseConfigValid) {
+      setScriptError('Revisa los campos de rama, etiqueta o rutas antes de generar el script.');
+      return;
+    }
+    setIsDownloadingScript(true);
+    setScriptError(null);
+    setScriptNotice(null);
+    try {
+      const params = new URLSearchParams({
+        branch: trimmedBranch,
+        tag: trimmedTag,
+        repoDir: trimmedRepoDir,
+        zipPath: trimmedZipPath,
+      });
+      const res = await fetch(`/api/download/git-release-script?${params.toString()}`);
+      if (!res.ok) {
+        let message = 'No se pudo generar el script de publicación.';
+        try {
+          const errJson = (await res.json()) as { error?: string };
+          if (errJson?.error) message = errJson.error;
+        } catch {
+          // ignore non-JSON body
+        }
+        throw new Error(message);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'actualizar-labyrinth.sh';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      setScriptNotice(
+        `Script actualizar-labyrinth.sh descargado para la nueva rama «${trimmedBranch}»${
+          trimmedTag ? ` y etiqueta «${trimmedTag}»` : ''
+        }. Ejecuta en tu terminal: bash ~/Downloads/actualizar-labyrinth.sh`,
+      );
+    } catch (err) {
+      setScriptError(err instanceof Error ? err.message : 'Error inesperado al descargar el script.');
+    } finally {
+      setIsDownloadingScript(false);
     }
   };
 
@@ -217,113 +352,261 @@ export function DownloadAndGuideView({
 
       {/* Section 1: GitHub Repository & Direct Downloads */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-        {/* Left: GitHub Repository & Two-Platform Deploy Summary */}
-        <div className="lg:col-span-7 rounded-xl border border-[#262E35] bg-[#151A1E] p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* Left: GitHub Repository & New Version Release Assistant */}
+        <div className="lg:col-span-7 rounded-xl border border-[#454d40] bg-[#1c231b] p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#343c30] pb-3">
             <div className="flex items-center gap-2">
-              <GitBranch className="h-4 w-4 text-[#E5A93C]" aria-hidden="true" />
-              <h2 className="font-editorial text-xl font-semibold text-[#E8E6E1]">
-                Espacio web reservado: 1wise/labyrinth.t42.pro/{platformInfo.webSubdir}
+              <GitBranch className="h-4 w-4 text-[#e1be7a]" aria-hidden="true" />
+              <h2 className="font-editorial text-xl font-semibold text-[#f3eddc]">
+                Publicar nueva versión en 1wise/labyrinth.t42.pro/{platformInfo.webSubdir}
               </h2>
             </div>
-            <span className="font-terminal text-xs text-[#939DA7]">Rama: {platformInfo.branch}</span>
+            <span className="font-terminal text-xs text-[#c6c8b6]">Base: {platformInfo.branch}</span>
           </div>
 
-          <p className="text-sm leading-relaxed text-[#B6BEC6]">
-            El paquete ZIP empaqueta exclusivamente el subdirectorio{' '}
-            <code className="text-[#E5A93C]">{platformInfo.webSubdir}/</code> (app React/Vite, servidor Express,{' '}
-            <code className="text-[#E8E6E1]">t42.ipxe</code> y Arena IA + pasarela{' '}
-            <code className="text-[#52B788]">ask-jeeves.pro</code>), respetando intactos la raíz del repositorio,{' '}
-            <code className="text-[#E8E6E1]">labyrinth-t42d</code> y vuestra documentación de despliegue.
+          <p className="text-sm leading-relaxed text-[#c6c8b6]">
+            Como la consola GitHub de AI Studio solo crea repositorios nuevos, este asistente actualiza directamente tu
+            repositorio existente <code className="text-[#f3eddc]">1wise/labyrinth.t42.pro</code> creando una{' '}
+            <strong className="text-[#f3eddc]">nueva rama de versión y etiqueta</strong> con solo el subdirectorio{' '}
+            <code className="text-[#e1be7a]">{platformInfo.webSubdir}/</code>. Clona o sincroniza automáticamente el
+            repo local (evitando el error <code className="text-[#f3eddc]">not a git repository</code> en{' '}
+            <code className="text-[#f3eddc]">~/Downloads</code>), conserva tus <code className="text-[#f3eddc]">.env</code>{' '}
+            locales y no toca <code className="text-[#f3eddc]">deploy/</code> ni{' '}
+            <code className="text-[#a7dca4]">1wise/fox.t42.pro</code>.
           </p>
 
+          {/* Release Config Inputs */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-lg border border-[#3a4236] bg-[#141914] p-4">
+            <label className="space-y-1">
+              <span className="flex items-center gap-1.5 font-terminal text-[11px] text-[#e1be7a]">
+                <GitBranch className="h-3 w-3" aria-hidden="true" />
+                Nueva rama de versión
+              </span>
+              <input
+                type="text"
+                value={releaseBranch}
+                onChange={(e) => {
+                  setUserEditedRelease(true);
+                  setReleaseBranch(e.target.value);
+                  setScriptError(null);
+                }}
+                placeholder="edicion/mariane-2.8.0"
+                className={`w-full rounded-md border bg-[#192018] px-3 py-2 font-terminal text-xs text-[#f3eddc] focus:outline-none ${
+                  branchValid ? 'border-[#454d40] focus:border-[#e1be7a]' : 'border-[#ffa698]'
+                }`}
+              />
+              {!branchValid && (
+                <span className="block font-terminal text-[10px] text-[#ffa698]">
+                  Usa letras, números, puntos, guiones o barras (sin espacios ni «..»).
+                </span>
+              )}
+            </label>
+
+            <label className="space-y-1">
+              <span className="flex items-center gap-1.5 font-terminal text-[11px] text-[#a7dca4]">
+                <Tag className="h-3 w-3" aria-hidden="true" />
+                Etiqueta Git (opcional)
+              </span>
+              <input
+                type="text"
+                value={releaseTag}
+                onChange={(e) => {
+                  setUserEditedRelease(true);
+                  setReleaseTag(e.target.value);
+                  setScriptError(null);
+                }}
+                placeholder="v2.8.0"
+                className={`w-full rounded-md border bg-[#192018] px-3 py-2 font-terminal text-xs text-[#f3eddc] focus:outline-none ${
+                  tagValid ? 'border-[#454d40] focus:border-[#a7dca4]' : 'border-[#ffa698]'
+                }`}
+              />
+              {!tagValid && (
+                <span className="block font-terminal text-[10px] text-[#ffa698]">
+                  Formato sugerido: v2.8.0 (déjalo vacío para no crear tag).
+                </span>
+              )}
+            </label>
+
+            <label className="space-y-1">
+              <span className="font-terminal text-[11px] text-[#c6c8b6]">Carpeta local del repositorio</span>
+              <input
+                type="text"
+                value={localRepoDir}
+                onChange={(e) => {
+                  setLocalRepoDir(e.target.value);
+                  setScriptError(null);
+                }}
+                placeholder="~/labyrinth.t42.pro"
+                className={`w-full rounded-md border bg-[#192018] px-3 py-2 font-terminal text-xs text-[#f3eddc] focus:outline-none ${
+                  repoDirValid ? 'border-[#454d40] focus:border-[#e1be7a]' : 'border-[#ffa698]'
+                }`}
+              />
+            </label>
+
+            <label className="space-y-1">
+              <span className="font-terminal text-[11px] text-[#c6c8b6]">Ruta donde descargas el ZIP</span>
+              <input
+                type="text"
+                value={localZipPath}
+                onChange={(e) => {
+                  setLocalZipPath(e.target.value);
+                  setScriptError(null);
+                }}
+                placeholder="~/Downloads/labyrinth.t42.pro-web.zip"
+                className={`w-full rounded-md border bg-[#192018] px-3 py-2 font-terminal text-xs text-[#f3eddc] focus:outline-none ${
+                  zipPathValid ? 'border-[#454d40] focus:border-[#e1be7a]' : 'border-[#ffa698]'
+                }`}
+              />
+            </label>
+          </div>
+
+          {/* 2-Step Action Bar */}
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleDownloadProjectZip}
+              disabled={isDownloadingZip}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#e1be7a] px-4 py-2 text-xs font-semibold text-[#141914] transition-colors hover:bg-[#edd091] disabled:opacity-50"
+            >
+              <Archive className="h-4 w-4" aria-hidden="true" />
+              {isDownloadingZip ? 'Empaquetando web/ (.zip)...' : '1. Descargar paquete web/ (.zip)'}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadReleaseScript}
+              disabled={isDownloadingScript || !releaseConfigValid}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-[#a7dca4]/60 bg-[#19261a] px-4 py-2 text-xs font-semibold text-[#a7dca4] transition-colors hover:border-[#a7dca4] hover:bg-[#203221] disabled:opacity-50"
+            >
+              <Terminal className="h-4 w-4" aria-hidden="true" />
+              {isDownloadingScript ? 'Generando script .sh...' : '2. Descargar actualizar-labyrinth.sh'}
+            </button>
+          </div>
+
+          {scriptError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-[#ffa698]/45 bg-[#2a1d1b] p-3 text-xs text-[#ffa698]"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <p>{scriptError}</p>
+            </div>
+          )}
+
+          {scriptNotice && (
+            <div className="rounded-lg border border-[#a7dca4]/45 bg-[#19261a] p-3 text-xs text-[#a7dca4]">
+              {scriptNotice}
+            </div>
+          )}
+
           <div className="space-y-3">
-            <div className="rounded-lg border border-[#262E35] bg-[#0B0E11] p-3.5">
+            <div className="rounded-lg border border-[#3a4236] bg-[#141914] p-3.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-terminal text-[11px] text-[#939DA7]">
-                  Actualizar SOLO {platformInfo.webSubdir}/ en {platformInfo.branch} sin pisar la estructura
+                <span className="font-terminal text-[11px] text-[#a7dca4]">
+                  Ejecución recomendada en 1 comando (tras descargar el ZIP y actualizar-labyrinth.sh)
                 </span>
                 <button
                   type="button"
-                  onClick={() => handleCopy('git_init_push', gitInitPushSnippet)}
-                  className="inline-flex items-center gap-1 font-terminal text-xs text-[#E5A93C] hover:underline whitespace-nowrap shrink-0"
+                  onClick={() => handleCopy('run_release_script', runScriptCommand)}
+                  className="inline-flex items-center gap-1 font-terminal text-xs text-[#e1be7a] hover:underline whitespace-nowrap shrink-0"
+                >
+                  {copiedId === 'run_release_script' ? (
+                    <Check className="h-3.5 w-3.5 text-[#a7dca4]" aria-hidden="true" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {copiedId === 'run_release_script' ? 'Copiado' : 'Copiar'}
+                </button>
+              </div>
+              <pre className="mt-1.5 overflow-x-auto font-terminal text-xs text-[#f3eddc]">{runScriptCommand}</pre>
+            </div>
+
+            <div className="rounded-lg border border-[#3a4236] bg-[#141914] p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-terminal text-[11px] text-[#c6c8b6]">
+                  Alternativa sin descargar el .sh: pegar directo en tu terminal (nueva rama {trimmedBranch})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleCopy('git_init_push', oneShotTerminalSnippet)}
+                  className="inline-flex items-center gap-1 font-terminal text-xs text-[#e1be7a] hover:underline whitespace-nowrap shrink-0"
                 >
                   {copiedId === 'git_init_push' ? (
-                    <Check className="h-3.5 w-3.5 text-[#52B788]" aria-hidden="true" />
+                    <Check className="h-3.5 w-3.5 text-[#a7dca4]" aria-hidden="true" />
                   ) : (
                     <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
                   {copiedId === 'git_init_push' ? 'Copiado' : 'Copiar'}
                 </button>
               </div>
-              <pre className="mt-1.5 overflow-x-auto font-terminal text-[11px] leading-relaxed text-[#E8E6E1]">
-                {gitInitPushSnippet}
+              <pre className="mt-1.5 overflow-x-auto font-terminal text-[11px] leading-relaxed text-[#f3eddc]">
+                {oneShotTerminalSnippet}
               </pre>
             </div>
 
-            <div className="rounded-lg border border-[#262E35] bg-[#0B0E11] p-3.5">
+            <div className="rounded-lg border border-[#3a4236] bg-[#141914] p-3.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-terminal text-[11px] text-[#939DA7]">Clonar repositorio en Excalibur u OVH</span>
+                <span className="font-terminal text-[11px] text-[#c6c8b6]">Clonar rama base en Excalibur u OVH</span>
                 <button
                   type="button"
                   onClick={() => handleCopy('git_clone', cloneCommand)}
-                  className="inline-flex items-center gap-1 font-terminal text-xs text-[#E5A93C] hover:underline whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 font-terminal text-xs text-[#e1be7a] hover:underline whitespace-nowrap shrink-0"
                 >
                   {copiedId === 'git_clone' ? (
-                    <Check className="h-3.5 w-3.5 text-[#52B788]" aria-hidden="true" />
+                    <Check className="h-3.5 w-3.5 text-[#a7dca4]" aria-hidden="true" />
                   ) : (
                     <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
                   {copiedId === 'git_clone' ? 'Copiado' : 'Copiar'}
                 </button>
               </div>
-              <pre className="mt-1.5 overflow-x-auto font-terminal text-xs text-[#E8E6E1]">{cloneCommand}</pre>
+              <pre className="mt-1.5 overflow-x-auto font-terminal text-xs text-[#f3eddc]">{cloneCommand}</pre>
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="rounded-lg border border-[#E5A93C]/35 bg-[#111519] p-4 space-y-1.5">
-              <p className="font-terminal text-[11px] text-[#E5A93C]">Plataforma 1 · Activa ahora</p>
-              <p className="text-sm font-semibold text-[#E8E6E1]">Excalibur · Web Simplificada</p>
-              <p className="text-xs leading-relaxed text-[#939DA7]">
-                Dominio <code className="text-[#E8E6E1]">{platformInfo.excaliburDomain}</code> en{' '}
-                <code className="text-[#E8E6E1]">127.0.10.1:3000</code>. Ideal para el{' '}
-                <strong className="text-[#E8E6E1]">Modo Novicio (8+ años)</strong> y aulas sin instalaciones locales.
+            <div className="rounded-lg border border-[#e1be7a]/35 bg-[#141914] p-4 space-y-1.5">
+              <p className="font-terminal text-[11px] text-[#e1be7a]">Plataforma 1 · Activa ahora</p>
+              <p className="text-sm font-semibold text-[#f3eddc]">Excalibur · Web Simplificada</p>
+              <p className="text-xs leading-relaxed text-[#c6c8b6]">
+                Dominio <code className="text-[#f3eddc]">{platformInfo.excaliburDomain}</code> en{' '}
+                <code className="text-[#f3eddc]">127.0.10.1:3000</code>. Ideal para el{' '}
+                <strong className="text-[#f3eddc]">Modo Novicio (8+ años)</strong> y aulas sin instalaciones locales.
               </p>
             </div>
-            <div className="rounded-lg border border-[#262E35] bg-[#111519] p-4 space-y-1.5">
-              <p className="font-terminal text-[11px] text-[#52B788]">
+            <div className="rounded-lg border border-[#3a4236] bg-[#141914] p-4 space-y-1.5">
+              <p className="font-terminal text-[11px] text-[#a7dca4]">
                 Plataforma 2 · {platformInfo.ovhActive ? 'Activa' : 'Próxima fase'}
               </p>
-              <p className="text-sm font-semibold text-[#E8E6E1]">VPS OVH Francia · Bare-Metal</p>
-              <p className="text-xs leading-relaxed text-[#939DA7]">
-                Dominio <code className="text-[#E8E6E1]">{platformInfo.ovhDomain}</code> con arranque{' '}
-                <code className="text-[#E8E6E1]">t42.ipxe</code> real y SSH 2222 para el{' '}
-                <strong className="text-[#E8E6E1]">Modo Senior (12+ años)</strong>.
+              <p className="text-sm font-semibold text-[#f3eddc]">VPS OVH Francia · Bare-Metal</p>
+              <p className="text-xs leading-relaxed text-[#c6c8b6]">
+                Dominio <code className="text-[#f3eddc]">{platformInfo.ovhDomain}</code> con arranque{' '}
+                <code className="text-[#f3eddc]">t42.ipxe</code> real y SSH 2222 para el{' '}
+                <strong className="text-[#f3eddc]">Modo Senior (12+ años)</strong>.
               </p>
             </div>
           </div>
         </div>
 
         {/* Right: Direct Resource Downloads */}
-        <div className="lg:col-span-5 rounded-xl border border-[#262E35] bg-[#151A1E] p-6 space-y-4">
+        <div className="lg:col-span-5 rounded-xl border border-[#454d40] bg-[#1c231b] p-6 space-y-4">
           <div className="flex items-center gap-2">
-            <Download className="h-4 w-4 text-[#E5A93C]" aria-hidden="true" />
-            <h2 className="font-editorial text-xl font-semibold text-[#E8E6E1]">Descargas directas</h2>
+            <Download className="h-4 w-4 text-[#e1be7a]" aria-hidden="true" />
+            <h2 className="font-editorial text-xl font-semibold text-[#f3eddc]">Descargas directas</h2>
           </div>
 
           {zipError && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-lg border border-[#D96B52]/40 bg-[#D96B52]/10 p-3 text-xs text-[#F1C5B9]"
+              className="flex items-start gap-2 rounded-lg border border-[#ffa698]/45 bg-[#2a1d1b] p-3 text-xs text-[#ffa698]"
             >
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D96B52]" aria-hidden="true" />
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <p>{zipError}</p>
             </div>
           )}
 
           {zipNotice && (
-            <div className="rounded-lg border border-[#52B788]/40 bg-[#52B788]/10 p-3 text-xs text-[#A7E0C3]">
+            <div className="rounded-lg border border-[#a7dca4]/45 bg-[#19261a] p-3 text-xs text-[#a7dca4]">
               {zipNotice}
             </div>
           )}
@@ -333,26 +616,50 @@ export function DownloadAndGuideView({
               type="button"
               onClick={handleDownloadProjectZip}
               disabled={isDownloadingZip}
-              className="flex w-full items-start justify-between gap-3 rounded-lg border border-[#E5A93C]/60 bg-[#E5A93C]/10 p-3.5 text-left transition-colors hover:border-[#E5A93C] disabled:opacity-55"
+              className="flex w-full items-start justify-between gap-3 rounded-lg border border-[#e1be7a]/60 bg-[#e1be7a]/10 p-3.5 text-left transition-colors hover:border-[#e1be7a] disabled:opacity-55"
             >
               <div className="flex items-start gap-3">
-                <Archive className="mt-0.5 h-4 w-4 shrink-0 text-[#E5A93C]" aria-hidden="true" />
+                <Archive className="mt-0.5 h-4 w-4 shrink-0 text-[#e1be7a]" aria-hidden="true" />
                 <div>
-                  <p className="text-xs font-semibold text-[#E8E6E1]">
+                  <p className="text-xs font-semibold text-[#f3eddc]">
                     {isDownloadingZip
                       ? 'Empaquetando labyrinth.t42.pro-web.zip...'
-                      : 'Paquete exclusivo web/ (rama integration/labyrinth-t42d)'}
+                      : `Paquete exclusivo web/ (v${platformInfo.version} · listo para ${trimmedBranch})`}
                   </p>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-[#C8CFD6]">
-                    Descomprime solo dentro de <code className="text-[#E8E6E1]">web/</code> (código fuente,{' '}
-                    <code className="text-[#E8E6E1]">web/dist/</code> precompilado y{' '}
-                    <code className="text-[#E8E6E1]">web/config.json</code>). Excluye{' '}
-                    <code className="text-[#E8E6E1]">deploy/</code>, <code className="text-[#E8E6E1]">.env</code> y{' '}
-                    <code className="text-[#E8E6E1]">node_modules</code> para no pisar la estructura del repo.
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-[#c6c8b6]">
+                    Descomprime solo dentro de <code className="text-[#f3eddc]">web/</code> (código fuente,{' '}
+                    <code className="text-[#f3eddc]">web/dist/</code> precompilado y{' '}
+                    <code className="text-[#f3eddc]">web/config.json</code>). Excluye{' '}
+                    <code className="text-[#f3eddc]">deploy/</code>, <code className="text-[#f3eddc]">.env</code> y{' '}
+                    <code className="text-[#f3eddc]">node_modules</code> para no pisar la estructura del repo.
                   </p>
                 </div>
               </div>
-              <span className="font-terminal text-[11px] font-semibold text-[#E5A93C] shrink-0">.zip</span>
+              <span className="font-terminal text-[11px] font-semibold text-[#e1be7a] shrink-0">.zip</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadReleaseScript}
+              disabled={isDownloadingScript || !releaseConfigValid}
+              className="flex w-full items-start justify-between gap-3 rounded-lg border border-[#a7dca4]/50 bg-[#19261a] p-3.5 text-left transition-colors hover:border-[#a7dca4] disabled:opacity-55"
+            >
+              <div className="flex items-start gap-3">
+                <Terminal className="mt-0.5 h-4 w-4 shrink-0 text-[#a7dca4]" aria-hidden="true" />
+                <div>
+                  <p className="text-xs font-semibold text-[#f3eddc]">
+                    {isDownloadingScript
+                      ? 'Generando actualizar-labyrinth.sh...'
+                      : `Script de nueva versión (${trimmedBranch})`}
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-[#c6c8b6]">
+                    Clona o actualiza <code className="text-[#f3eddc]">{trimmedRepoDir}</code>, crea la nueva rama
+                    {trimmedTag ? ` y etiqueta ${trimmedTag}` : ''}, sincroniza solo{' '}
+                    <code className="text-[#f3eddc]">web/</code> y hace push a GitHub.
+                  </p>
+                </div>
+              </div>
+              <span className="font-terminal text-[11px] font-semibold text-[#a7dca4] shrink-0">.sh</span>
             </button>
 
             <button
@@ -426,6 +733,77 @@ export function DownloadAndGuideView({
             </a>
           </div>
         </div>
+      </section>
+
+      {/* Technical Coordination: fox.t42.pro <-> labyrinth.t42.pro */}
+      <section className="rounded-xl border border-[#52B788]/35 bg-[#151A1E] p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="font-terminal text-[11px] text-[#52B788]">
+              Protocolo t42-fox-handoff-v1 · Endpoint /api/fox-handoff/spec
+            </p>
+            <h2 className="mt-1 font-editorial text-xl font-semibold text-[#E8E6E1]">
+              Coordinación técnica entre fox.t42.pro y {platformInfo.excaliburDomain}
+            </h2>
+          </div>
+          <div className="flex items-center gap-3">
+            <a
+              href="/api/fox-handoff/spec"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 font-terminal text-xs text-[#939DA7] hover:text-[#E5A93C] whitespace-nowrap shrink-0"
+            >
+              Ver contrato JSON
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+            <button
+              type="button"
+              onClick={() => handleCopy('fox_handoff', foxHandoffSnippet)}
+              className="inline-flex items-center gap-1 font-terminal text-xs text-[#E5A93C] hover:underline whitespace-nowrap shrink-0"
+            >
+              {copiedId === 'fox_handoff' ? (
+                <Check className="h-3.5 w-3.5 text-[#52B788]" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {copiedId === 'fox_handoff' ? 'Copiado' : 'Copiar snippet'}
+            </button>
+          </div>
+        </div>
+
+        <p className="text-xs leading-relaxed text-[#B6BEC6]">
+          <code className="text-[#E5A93C]">fox.t42.pro</code> y{' '}
+          <code className="text-[#E8E6E1]">{platformInfo.excaliburDomain}</code> viven en{' '}
+          <strong className="text-[#E8E6E1]">repositorios Git independientes</strong> (
+          <a
+            href={platformInfo.foxGithubUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[#E5A93C] hover:underline"
+          >
+            {platformInfo.foxGithubUrl.replace(/^https?:\/\//, '')}
+          </a>{' '}
+          y{' '}
+          <a
+            href={platformInfo.githubUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[#52B788] hover:underline"
+          >
+            {platformInfo.githubUrl.replace(/^https?:\/\//, '')}
+          </a>
+          ) y se coordinan sin acoplar código mediante <code className="text-[#E8E6E1]">t42-fox-handoff-v1</code>:
+          clave portable <code className="text-[#E8E6E1]">[1-4]+</code>, clave demo{' '}
+          <code className="text-[#E8E6E1]">1423142 3142</code>, billete de La Marmota +{' '}
+          <code className="text-[#E8E6E1]">AUX-R2</code>, parámetros URL o{' '}
+          <code className="text-[#E8E6E1]">postMessage</code> desde{' '}
+          <code className="text-[#E8E6E1]">fox.t42.pro/jugar.html</code> con{' '}
+          <code className="text-[#E8E6E1]">referrerpolicy=&quot;no-referrer&quot;</code>.
+        </p>
+
+        <pre className="overflow-x-auto rounded-lg border border-[#262E35] bg-[#0B0E11] p-4 font-terminal text-[11px] leading-relaxed text-[#D4D8DC]">
+          {foxHandoffSnippet}
+        </pre>
       </section>
 
       {/* Beta Testing Hub & 4 Angelito Phases */}

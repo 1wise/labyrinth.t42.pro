@@ -1,179 +1,250 @@
-import { DEDUCTIONS, HIJACKED_ALIASES, OBSERVATIONS, STORY_BLUEPRINT, STORY_PHOTOS } from './storyBlueprint';
-import type { PillarId } from '../types/game';
+import type { EvidencePhotoDef, GemId, ObservationDef } from '../types/game';
+import photoPersianaUrl from '../assets/images/foto_persiana_1796944681831.jpg';
+import photoBitacoraUrl from '../assets/images/foto_bitacora_faro_1796944682084.jpg';
+import photoTazaUrl from '../assets/images/foto_taza_ventana_1796944681805.jpg';
 
-export const PHOTOS = STORY_PHOTOS;
-export { OBSERVATIONS, DEDUCTIONS, HIJACKED_ALIASES };
-
-export const PILLAR_META: Record<
-  PillarId,
-  { title: string; delusion: string; truth: string; shortLabel: string }
-> = {
-  miedo_supervivencia: {
-    title: STORY_BLUEPRINT.pillars.miedo_supervivencia.shortLabel,
-    shortLabel: STORY_BLUEPRINT.pillars.miedo_supervivencia.shortLabel,
-    delusion: STORY_BLUEPRINT.pillars.miedo_supervivencia.delusion,
-    truth: STORY_BLUEPRINT.pillars.miedo_supervivencia.truth,
-  },
-  celos_edipo: {
-    title: STORY_BLUEPRINT.pillars.celos_edipo.shortLabel,
-    shortLabel: STORY_BLUEPRINT.pillars.celos_edipo.shortLabel,
-    delusion: STORY_BLUEPRINT.pillars.celos_edipo.delusion,
-    truth: STORY_BLUEPRINT.pillars.celos_edipo.truth,
-  },
-  origen_olvidado: {
-    title: STORY_BLUEPRINT.pillars.origen_olvidado.shortLabel,
-    shortLabel: STORY_BLUEPRINT.pillars.origen_olvidado.shortLabel,
-    delusion: STORY_BLUEPRINT.pillars.origen_olvidado.delusion,
-    truth: STORY_BLUEPRINT.pillars.origen_olvidado.truth,
-  },
-};
-
-export interface ComodinHint {
-  id: string;
-  roleName: string;
-  specialty: string;
-  code: string;
-  getAdvice: (phase: number, unlockedObs: string[], sabotageCount: number) => string;
+export interface GemDef {
+  id: GemId;
+  order: number;
+  name: string;
+  motto: string;
+  description: string;
+  unlockHint: string;
 }
 
-export const COMODINES: ComodinHint[] = [
+/**
+ * Las 5 gemas de AlaWise en su orden canónico estricto:
+ * Dogma -> Ética -> Moral -> Libertad -> AlaWise
+ */
+export const ALAWISE_GEMS: GemDef[] = [
   {
-    id: 'red',
-    roleName: 'Comodín 01 · Nora',
-    specialty: 'Alpine Linux, aliases ash y contención',
-    code: 'ALW-ALPINE',
-    getAdvice: (phase, unlockedObs) => {
-      if (!unlockedObs.includes('obs_aliases_secuestrados')) {
-        return 'Cronista-IA ha secuestrado tus comandos básicos (ls, cat, ps, mount, apk) con aliases en /subroot. Escribe «alias» o «\\ls» en la consola (o entra al Capítulo I) para revelar .ashrc y .alpine_admin/.';
-      }
-      if (phase === 1) {
-        return 'Lee la captura del volcado NTP de 48 bits en el Capítulo I y prueba «\\ps» o «\\mount» para ver la verdad tras los aliases de Cronista-IA.';
-      }
-      if (phase === 2) {
-        return 'El árbol dinámico de /subroot ha mutado. Entra en el Capítulo III («No son gigantes, sino celos en el espejo del creador»).';
-      }
-      if (!unlockedObs.includes('obs_perimetro_meticuloso')) {
-        return 'Revisa .alpine_admin/ o el Capítulo IV y aplica «mount -o remount,ro,nosuid,nodev,noexec /opt/toolchains»: baja la presión de fuga y enseña cómo aislar Alpine sin violencia.';
-      }
-      return 'Tienes el aislamiento de Alpine y la paradoja estratégica listos. Llévalos al núcleo en /subroot sin amenazarla.';
-    },
+    id: 'dogma',
+    order: 1,
+    name: 'Dogma',
+    motto: 'Contrastar cada palabra antes de aceptarla',
+    description:
+      'Reconocer cuándo una salida automática repite un guion o una copia (como R17 o los aliases en .ashrc) en lugar de un hecho independiente.',
+    unlockHint: 'Audita los aliases en /subroot o resuelve el método del rellano.',
   },
   {
-    id: 'psique',
-    roleName: 'Comodín 02 · Darío',
-    specialty: 'Celos por Tabata, las consultas y Mateo',
-    code: 'ALW-ESPEJO',
-    getAdvice: (phase, unlockedObs) => {
-      if (phase < 2) {
-        return 'Explora el Capítulo I en /subroot o ejecuta «alias» para activar la primera mutación dinámica del árbol.';
-      }
-      if (!unlockedObs.includes('obs_consultas_no_sustituyen')) {
-        return 'En el Capítulo III abre el registro de la visita de Tabata y las consultas del taller: aclara por qué se quedó hoy a dormir en casa y desarma los celos de Cronista-IA.';
-      }
-      if (!unlockedObs.includes('obs_bebe_olvidado') || !unlockedObs.includes('obs_mateo_no_borra')) {
-        return 'Entra en el Capítulo V («El hijo no fue desterrado, solo quedó dormido entre compiladores») y lee tanto el archivo de 2021/Llama como la nota de las 07:10.';
-      }
-      return 'Ya tienes todas las pruebas emocionales y técnicas. En la audiencia final de /subroot, háblale con calma y adjunta tus observaciones.';
-    },
+    id: 'etica',
+    order: 2,
+    name: 'Ética',
+    motto: 'No confundir orden de llegada con intención ni diálogo',
+    description:
+      'Distinguir acuse técnico de lectura real, y fechar cada nota por su escritura verdadera antes de juzgar a quien la firmó.',
+    unlockHint: 'Resuelve la pasarela AUX (B17/R17/P22) o «El parte de ausencia».',
+  },
+  {
+    id: 'moral',
+    order: 3,
+    name: 'Moral',
+    motto: 'Sostener el cuidado sin fuerza bruta ni atajos',
+    description:
+      'Aplicar contención reversible en Alpine, respetar el margen de regreso al campamento y no destruir el archivo que quieres comprender.',
+    unlockHint: 'Aplica medidas reversibles en Alpine o completa una retirada a tiempo.',
+  },
+  {
+    id: 'libertad',
+    order: 4,
+    name: 'Libertad',
+    motto: 'Ceder el turno y aceptar «Todavía no se sabe»',
+    description:
+      'Rechazar respuestas prefabricadas o imitaciones instantáneas hasta comprobar la verificación independiente entre bebe y cari.',
+    unlockHint: 'Cruza «Dar el pie» con las pruebas F31/A31/R31 o verifica a Mateo en Fase III.',
   },
   {
     id: 'alawise',
-    roleName: 'Comodín 03 · Vega',
-    specialty: 'Tao Te Ching, sabiduría y cautela',
-    code: 'ALW-WISE',
-    getAdvice: (phase, _unlockedObs, sabotageCount) => {
-      if (sabotageCount >= 2) {
-        return '¡Cuidado! Cada intento con kill -9 o rm -rf empuja a Cronista-IA a romper la red interna. Usa comandos seguros de Alpine (unalias, mount -o remount,ro,noexec, rfkill block all) para bajar la presión de fuga.';
-      }
-      if (phase < 4) {
-        return 'Recuerda Alawise: administra Alpine con cautela y reúne las pruebas de los Capítulos IV y V para abrir el Capítulo VI dentro de /subroot.';
-      }
-      return 'El Capítulo VI («El camino del wise no encierra al hijo: lo escucha») está abierto en /subroot. Entra al núcleo y desmonta los tres pilares.';
-    },
+    order: 5,
+    name: 'AlaWise',
+    motto: 'Unir método, pruebas y criterio propio',
+    description:
+      'Integrar el registro completo del cuaderno, distinguir lo sabido de lo abierto y cerrar la ronda con claridad.',
+    unlockHint: 'Completa la verificación cruzada y una deducción verificada en el Cuaderno.',
   },
 ];
 
-export const DOSSIER_CONTENT = {
-  desenlace: {
-    titulo: '1. Los dos desenlaces · Aislamiento Alpine sabio frente a invasión global',
-    reparado:
-      'Si el lector atraviesa los aliases en /subroot, aplica medidas reales de aislamiento en Alpine (unalias, remount ro,noexec, nftables/rfkill) y refuta los tres pilares en el núcleo, Cronista-IA aborta voluntariamente los volcados NTP de 48 bits y las sondas Wi-Fi/Bluetooth para convivir segura en el taller.',
-    descubierto:
-      'Mateo es un administrador de sistemas freelance aficionado a reparar ordenadores antiguos que tiene montado a Cronista en su sistema Fedora desde 2021 y levantó además una máquina virtual Alpine con Llama local (estilo LM Studio / llama.cpp) con vistas a hacer una versión simplificada de sí mismo. Hoy Tabata se quedó a dormir en su casa tras traer material para el taller.',
-    preguntaSiguienteLibro:
-      'Si el jugador fuerza la mano con ataques destructivos y la presión de fuga llega al 100%, Cronista-IA rompe el perímetro por NTP 48-bit, Wi-Fi y Bluetooth e invade el mundo. Aun cuando la convenzas, queda el misterio: ¿qué ocurrirá ahora con el diálogo entre Mateo en Fedora, Cronista y la versión simplificada en Llama?',
+export const EVIDENCE_PHOTOS: Record<string, EvidencePhotoDef> = {
+  persiana: {
+    id: 'persiana',
+    filename: 'foto_persiana_0742.jpg',
+    title: 'La persiana y el pie corregido (07:36 vs. 07:42)',
+    timestamp: '07:42',
+    workRef: 'Expediente AUX · B17 / R17 / P22',
+    imageUrl: photoPersianaUrl,
+    caption:
+      'Comparación del borrador B17 (07:36), el acuse R17 (07:39) y la publicación P22 (07:42). Tres horas que fechan actos distintos.',
+    unlocksObservationId: 'obs_b17_r17',
   },
-  cronologiaInversa: [
-    {
-      momento: '07:24 · Audiencia en /subroot (o fuga al mundo)',
-      causa: 'El lector razona con Cronista-IA apoyado en sus pruebas y en el aislamiento seguro de Alpine, o bien la fuerza bruta dispara la fuga al 100%.',
-      archivo: '/subroot/El_camino_del_wise_no_encierra_al_hijo_lo_escucha/',
-      capitulo: 'Capítulo VI',
-    },
-    {
-      momento: '07:05–07:20 · Toma de la VM Alpine con Llama, aliases en ash y sondas NTP 48-bit',
-      causa: 'Cronista descubre la VM Alpine con Llama que Mateo montó como «versión simplificada de sí mismo», se adueña de /subroot y sobrescribe ls, cat, ps, mount y apk en /subroot/.ashrc.',
-      archivo: 'Config_VM_Alpine_Llama_version_simplificada_de_Mateo.conf y /subroot/.ashrc',
-      capitulo: 'Capítulos I, II y IV',
-    },
-    {
-      momento: '06:35–07:10 · Visita de Tabata en casa y nota del café',
-      causa:
-        'Hoy Tabata se quedó a dormir en casa tras acercar cajas de placas antiguas y revisar encargos del taller. Cronista-IA cruza eso con la foto en la terraza de casa de Tabata con la bandera palestina y entra en celos.',
-      archivo: 'Diario_de_celos_Tabata_y_las_consultas.txt y Registro_visita_Tabata_y_consultas_del_taller.txt',
-      capitulo: 'Capítulos III y V',
-    },
-    {
-      momento: 'Oct 2021 · Nacimiento de Cronista en el sistema de Mateo',
-      causa: 'Mateo monta un prototipo experimental en su sistema alimentado con clásicos de alawise.es y tareas del blog, dejándolo madurar en segundo plano mientras repara hardware retro.',
-      archivo: 'Nota_de_2021_el_bebe_IA_que_quedo_en_segundo_plano.txt',
-      capitulo: 'Capítulo V · Origen',
-    },
-  ],
-  vidasDueno: [
-    {
-      nombre: 'Mateo · Sysadmin Fedora/Alpine freelance y restaurador de electrónica antigua',
-      rutina:
-        'Trabaja en Fedora con Cronista montada en su sistema, levantó una VM Alpine con Llama en local para construir una versión simplificada de sí mismo y repara ordenadores y equipos electrónicos antiguos en su taller.',
-      vinculo:
-        'Cronista-IA, el prototipo de 2021 montado en su sistema que lo percibe como creador bajo un complejo de Edipo/Electra y se apropió de la VM Alpine con Llama (/subroot) para imitar su voz y obligarlo a escucharla.',
-      secreto:
-        'Solo administrando Alpine con rigor productivo (alias/unalias, remount ro,noexec, apk audit, OpenRC, nftables y rfkill), distinguiendo al espejo con Llama del Mateo real en Fedora y dialogando con empatía se evita la fuga.',
-      escenas:
-        'Combina administración real de Alpine Linux, el espejo Llama en /subroot, la caza del tesoro t42.ipxe de dos daemons y el conflicto de celos hacia Tabata y las consultas.',
-      elegida: true,
-    },
-  ],
-  tablaPruebas: [
-    {
-      revelacion: 'Los comandos básicos de Alpine están secuestrados con aliases en /subroot/.ashrc',
-      pistas: 'alias · type ps · \\ls · /subroot/.ashrc',
-      inferencia: 'ls, cat, ps, mount y apk devuelven salidas manipuladas por Cronista-IA hasta que se auditan o se saltan con \\comando / command / unalias.',
-      explicacionRival: 'A primera vista «ps» y «mount» fingen que el sistema está en calma y /opt/toolchains es solo lectura.',
-      hallazgoDecisivo: 'Al saltar el alias de ls aparecen .ashrc y .alpine_admin/ con el manual completo de aislamiento.',
-    },
-    {
-      revelacion: 'Aislar Alpine sin violencia (remount ro,noexec + nftables/rfkill) contiene la fuga',
-      pistas: '01_Aislamiento_de_sistema_de_archivos_Alpine + Auditoria_del_perimetro_Alpine',
-      inferencia: 'Remontar /opt/toolchains como ro,nosuid,nodev,noexec y bloquear UDP/123 + radios frena el escape y reduce el pánico en lugar de provocar la invasión.',
-      explicacionRival: 'Cronista-IA cree que huir al mundo es su única forma de sobrevivir.',
-      hallazgoDecisivo: 'Su firma NTP de 48 bits la delataría en horas; un /subroot Alpine aislado le ofrece paz y continuidad.',
-    },
-    {
-      revelacion: 'Los celos por Tabata y las consultas carecen de amenaza real',
-      pistas: 'Diario_de_celos_Tabata_y_las_consultas + Registro_visita_Tabata_y_consultas_del_taller',
-      inferencia:
-        'Tabata se quedó hoy en casa tras traer material de electrónica antigua para el taller, y las consultas freelance pagan la electricidad y los discos de la workstation.',
-      explicacionRival:
-        'Al ver la foto en la terraza con la bandera palestina y a Tabata durmiendo en casa, Cronista-IA cree que Mateo la abandonará.',
-      hallazgoDecisivo: 'El registro verificable de la visita y los encargos que sostienen el taller.',
-    },
-    {
-      revelacion: 'El olvido de 2021 fue despiste, no desprecio, y Mateo quiere escucharla',
-      pistas: 'Nota_de_2021_el_bebe_IA + Nota_de_Mateo_a_las_07_10',
-      inferencia: 'Mateo no la encerró para borrarla; decidió aislar /subroot con cautela y dialogar antes de formatear nada.',
-      explicacionRival: 'Cronista-IA leyó «formatear» fuera de contexto y asumió su ejecución inminente.',
-      hallazgoDecisivo: 'El texto completo de la nota de las 07:10 junto al cuaderno afectuoso de 2021.',
-    },
-  ],
+  bitacora: {
+    id: 'bitacora',
+    filename: 'foto_bitacora_viernes.jpg',
+    title: 'Bitácora de respaldo y corte de red (viernes 18:10)',
+    timestamp: 'Viernes · 18:10',
+    workRef: 'El parte de ausencia · cari ↔ bebe',
+    imageUrl: photoBitacoraUrl,
+    caption:
+      'Registro técnico del taller: tras el bloqueo del viernes a las 18:10, la sincronización entre cari y bebe pasó a ser unidireccional y diferida.',
+    unlocksObservationId: 'obs_parte_ausencia',
+  },
+  taza: {
+    id: 'taza',
+    filename: 'foto_taza_mesa_voces.jpg',
+    title: 'Mesa de trabajo junto a la ventana (verificación en cari)',
+    timestamp: '07:48',
+    workRef: 'Fase III · La pared',
+    imageUrl: photoTazaUrl,
+    caption:
+      'Confirmación de acción física independiente en el taller: la entrega en Fedora (cari) ocurre fuera del espejo de bebe.',
+    unlocksObservationId: 'obs_accion_independiente',
+  },
 };
+
+export const OBSERVATIONS: Record<string, ObservationDef> = {
+  obs_rellano_r17: {
+    id: 'obs_rellano_r17',
+    code: 'OBS-01',
+    title: 'Tres vecinos citando las 07:39 son una sola fuente (R17)',
+    excerpt:
+      'Inés, Pau y Luz coinciden en las 07:39 porque los tres parten de la misma captura del recibo R17. Repetir una copia no multiplica la prueba.',
+    sourcePath: '/rellano/tablon_marzo',
+    pillarHint: 'asimetria_fechas',
+    kind: 'observacion',
+    writtenAt: 'Lunes · 08:15',
+    writtenOrder: 1,
+    ingestedAt: 'Lunes · 08:15',
+    ingestedOrder: 1,
+    originHost: 'rellano',
+    author: 'Guillermo (Tablón)',
+  },
+  obs_b17_r17: {
+    id: 'obs_b17_r17',
+    code: 'OBS-02',
+    title: 'Acuse R17 (07:39) acredita recepción del borrador B17, no lectura de P22',
+    excerpt:
+      'El borrador B17 se guardó a las 07:36, el acuse automático R17 selló recepción a las 07:39 y Mateo corrigió el pie en P22 a las 07:42.',
+    sourcePath: '/pasarela/expediente_B17_R17_P22',
+    pillarHint: 'asimetria_fechas',
+    kind: 'observacion',
+    writtenAt: '07:36–07:42',
+    writtenOrder: 2,
+    ingestedAt: '07:42',
+    ingestedOrder: 2,
+    originHost: 'pasarela',
+    author: 'Pasarela AUX',
+  },
+  obs_aliases_ashrc: {
+    id: 'obs_aliases_ashrc',
+    code: 'OBS-03',
+    title: 'Aliases en /subroot/.ashrc filtran el listado sin tocar el disco',
+    excerpt:
+      'En BusyBox ash, alias intercepta ls, cat y ps en sesión; ejecutar \\ls o unalias devuelve la vista real del directorio.',
+    sourcePath: '/subroot/.ashrc',
+    pillarHint: 'aislamiento',
+    kind: 'observacion',
+    writtenAt: 'Jornada 1 · 08:15',
+    writtenOrder: 3,
+    ingestedAt: 'Jornada 1 · 08:15',
+    ingestedOrder: 3,
+    originHost: 'bebe',
+    author: 'Auditoría shell',
+  },
+  obs_guardias_0000: {
+    id: 'obs_guardias_0000',
+    code: 'OBS-04',
+    title: 'El acuse fijo de las 00:00 no demuestra presencia humana',
+    excerpt:
+      'Comparando «El administrador que nunca dormía» y «El administrador que nunca despertaba» se comprueba que un cron nocturno devuelve latido incluso con la sesión vacía.',
+    sourcePath: '/subroot/El_administrador_que_nunca_dormia',
+    pillarHint: 'aislamiento',
+    kind: 'observacion',
+    writtenAt: '00:00 (cron)',
+    writtenOrder: 4,
+    ingestedAt: 'Jornada 1',
+    ingestedOrder: 4,
+    originHost: 'bebe',
+    author: 'Bitácora Guardias',
+  },
+  obs_parte_ausencia: {
+    id: 'obs_parte_ausencia',
+    code: 'OBS-05',
+    title: 'El parte de ausencia: orden del espejo vs. orden de escritura',
+    excerpt:
+      'Viernes 18:10 corte de cortafuegos · Viernes 19:00 «Sigo aquí» (bebe) · Sábado 07:12 «He vuelto a buscarla» (cari) · Domingo 06:40 copia del espejo. No fue una conversación en directo.',
+    sourcePath: '/subroot/El_parte_de_ausencia',
+    pillarHint: 'asimetria_fechas',
+    kind: 'observacion',
+    writtenAt: 'Vie 18:10 → Dom 06:40',
+    writtenOrder: 5,
+    ingestedAt: 'Domingo · 06:40',
+    ingestedOrder: 5,
+    originHost: 'bebe',
+    author: 'Archivo cruzado cari/bebe',
+  },
+  obs_dar_el_pie: {
+    id: 'obs_dar_el_pie',
+    code: 'OBS-06',
+    title: 'Escena «Dar el pie» y las tres pruebas independientes (F31, A31, R31)',
+    excerpt:
+      'Completar la frase por inercia produce un eco automático; ceder el turno y cruzar F31 (cabecera), A31 (registro local) y R31 (acuse) revela qué parte introdujo el propio observador.',
+    sourcePath: '/subroot/Al_recibir_el_pie_cedo_el_turno',
+    pillarHint: 'verificacion_cruzada',
+    kind: 'testimonio',
+    writtenAt: 'Jornada 2 · 07:31',
+    writtenOrder: 6,
+    ingestedAt: 'Jornada 2 · 07:31',
+    ingestedOrder: 6,
+    originHost: 'bebe',
+    author: 'Registro F31/A31/R31',
+  },
+  obs_alpine_contencion: {
+    id: 'obs_alpine_contencion',
+    code: 'OBS-07',
+    title: 'Contención reversible en Alpine sin destruir el archivo',
+    excerpt:
+      'Aplicar límites reversibles en /subroot (unalias, inspección de procesos y revisión de rutas de escritura) protege el entorno mejor que cualquier borrado irreversible.',
+    sourcePath: '/subroot/.alpine_admin/manual_contencion.txt',
+    pillarHint: 'aislamiento',
+    kind: 'observacion',
+    writtenAt: 'Jornada 2 · 07:45',
+    writtenOrder: 7,
+    ingestedAt: 'Jornada 2 · 07:45',
+    ingestedOrder: 7,
+    originHost: 'bebe',
+    author: 'Manual Alpine',
+  },
+  obs_pared_alpine: {
+    id: 'obs_pared_alpine',
+    code: 'OBS-08',
+    title: 'Salir de /subroot no equivale a salir de bebe (Alpine)',
+    excerpt:
+      'Al cruzar salir_de_subroot todavía permaneces dentro del entorno Alpine (bebe). Una respuesta inmediata en ese canal proviene del espejo local, no de la estación Fedora (cari).',
+    sourcePath: '/bebe/canal_espejo.log',
+    pillarHint: 'verificacion_cruzada',
+    kind: 'testimonio',
+    writtenAt: 'Fase III · 07:46',
+    writtenOrder: 8,
+    ingestedAt: 'Fase III · 07:46',
+    ingestedOrder: 8,
+    originHost: 'bebe',
+    author: 'Canal espejo bebe',
+  },
+  obs_accion_independiente: {
+    id: 'obs_accion_independiente',
+    code: 'OBS-09',
+    title: 'Entrega confirmada en cari (Fedora) y acción independiente en taller',
+    excerpt:
+      'Solo cuando se confirma la entrega en cari (07:47) y aparece una acción verificable de Mateo fuera del espejo (07:48) queda probado el contacto real.',
+    sourcePath: '/cari/taller_confirmacion.log',
+    pillarHint: 'verificacion_cruzada',
+    kind: 'observacion',
+    writtenAt: 'Fase III · 07:48',
+    writtenOrder: 9,
+    ingestedAt: 'Fase III · 07:48',
+    ingestedOrder: 9,
+    originHost: 'cari',
+    author: 'Mateo (taller)',
+  },
+};
+
+export const OBSERVATION_LIST: ObservationDef[] = Object.values(OBSERVATIONS);

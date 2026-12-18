@@ -69,7 +69,7 @@ export function BetaHubSection({ state, onJumpToView, onImportSession }: BetaHub
         const total = data.providers?.length ?? 0;
         const direct = data.providers?.filter((p) => p.directConnected).length ?? 0;
         providersOk = total > 0;
-        providersDetail = `${direct}/${total} APIs directas + respaldo Gemini`;
+        providersDetail = `${direct}/${total} motores listos (Guion local offline activo, sin fallback silencioso)`;
       }
 
       let ipxeDetail = 'Sin respuesta';
@@ -97,6 +97,7 @@ export function BetaHubSection({ state, onJumpToView, onImportSession }: BetaHub
   const handleExportBetaReport = () => {
     const report = {
       schemaVersion: 't42-beta-v1',
+      appVersion: '2.8.0',
       exportedAt: new Date().toISOString(),
       platform: 'labyrinth.t42.pro',
       contactEmail: 'jeeves@t42.pro',
@@ -136,6 +137,13 @@ export function BetaHubSection({ state, onJumpToView, onImportSession }: BetaHub
       const parsed = JSON.parse(raw) as { state?: GameState } | GameState;
       const candidate = 'state' in parsed && parsed.state ? parsed.state : (parsed as GameState);
 
+      const legacyLog = (candidate as unknown as { eventLog?: unknown[] }).eventLog;
+      const auditCount = Array.isArray(candidate.eventAuditLog)
+        ? candidate.eventAuditLog.length
+        : Array.isArray(legacyLog)
+          ? legacyLog.length
+          : -1;
+
       if (
         !candidate ||
         typeof candidate.sessionId !== 'string' ||
@@ -143,7 +151,7 @@ export function BetaHubSection({ state, onJumpToView, onImportSession }: BetaHub
         !candidate.phase1 ||
         !candidate.guardias ||
         !candidate.phase3 ||
-        !Array.isArray(candidate.eventLog)
+        auditCount < 0
       ) {
         throw new Error('El archivo JSON no corresponde a una sesión válida de labyrinth.t42.pro.');
       }
@@ -151,7 +159,7 @@ export function BetaHubSection({ state, onJumpToView, onImportSession }: BetaHub
       onImportSession(candidate);
       setImportFeedback({
         kind: 'ok',
-        text: `Sesión ${candidate.sessionId} restaurada correctamente (${candidate.eventLog.length} eventos cargados).`,
+        text: `Sesión ${candidate.sessionId} restaurada correctamente (${auditCount} eventos cargados).`,
       });
     } catch (err) {
       setImportFeedback({

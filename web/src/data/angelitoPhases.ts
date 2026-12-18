@@ -21,75 +21,75 @@ export interface AngelitoPhaseStatus {
 }
 
 export function evaluateAngelitoPhases(state: GameState): AngelitoPhaseStatus[] {
-  const mariaObjectives = [
+  const fase1Objectives = [
     {
       id: 'm1',
-      label: 'Realizar la segunda mirada y contrastar B17 (07:36), R17 (07:39) y P22 (07:42)',
-      done: state.phase1.lookCount >= 2 || (state.phase1.b17Recovered && state.phase1.r17Inspected),
+      label: 'Completar «La hora del cuarto» o acreditar la 1ª hora preliminar (fox.t42.pro)',
+      done: state.prologue.solved || state.round42.preliminaryCompleted,
     },
     {
       id: 'm2',
-      label: 'Validar la receta AUX-R2 (Alpine Virt 512 MB) y obtener el código determinista',
-      done: Boolean(state.phase1.resolutionCode),
+      label: 'Contrastar B17 (07:36), R17 (07:39) y P22 (07:42) en la pasarela AUX',
+      done: state.phase1.lookCount >= 2 || (state.phase1.b17Recovered && state.phase1.r17Inspected),
     },
     {
       id: 'm3',
-      label: 'Abrir el puente SSH (2222) hacia el Laberinto /subroot',
-      done: state.ipxeCompleted,
+      label: 'Validar la receta AUX-R2 y abrir el puente hacia /subroot',
+      done: Boolean(state.phase1.resolutionCode) || state.ipxeCompleted,
     },
   ];
 
-  const confucioObjectives = [
+  const fase2Objectives = [
     {
       id: 'c1',
-      label: 'Auditar y descubrir al menos 2 aliases secuestrados en /subroot/.ashrc',
-      done: state.discoveredAliases.length >= 2,
+      label: 'Auditar .ashrc y recorrer las dos ramas de Guardias en /subroot',
+      done: state.discoveredAliases.length >= 1 && state.guardias.visitedDormia && state.guardias.visitedDespertaba,
     },
     {
       id: 'c2',
-      label: 'Recorrer las dos ramas del Capítulo de las Guardias («dormía» y «despertaba»)',
-      done: state.guardias.visitedDormia && state.guardias.visitedDespertaba,
+      label: 'Cerrar la Jornada 1 con «Volver al campamento» y entrar en Jornada 2',
+      done: state.expedition.dayNumber >= 2 || state.closedChronicles.length >= 1,
     },
     {
       id: 'c3',
-      label: 'Cruzar el umbral saliendo de /subroot sin recurrir a la fuerza bruta',
+      label: 'Resolver «El parte de ausencia» ordenando las 4 fechas reales de escritura',
+      done: state.parteAusencia.verified,
+    },
+  ];
+
+  const fase3Objectives = [
+    {
+      id: 'f1',
+      label: 'Cruzar «Dar el pie» (F31, A31, R31) y registrar la nota de autoinclusión',
+      done: state.expedition.independentProofsRead.length >= 2 || state.expedition.selfInclusionAnswered,
+    },
+    {
+      id: 'f2',
+      label: 'Aplicar medidas reversibles en Alpine y registrar una deducción verificada',
+      done: state.alpineHardening.length >= 1 && state.manualDeductions.some((d) => d.status === 'verificada'),
+    },
+    {
+      id: 'f3',
+      label: 'Cruzar el umbral con «salir_de_subroot» hacia Fase III (La pared)',
       done: state.guardias.exitedSubroot,
     },
   ];
 
-  const franciscoObjectives = [
-    {
-      id: 'f1',
-      label: 'Aplicar al menos 2 medidas reversibles de endurecimiento en Alpine Linux',
-      done: state.alpineHardening.length >= 2,
-    },
-    {
-      id: 'f2',
-      label: 'Registrar una deducción manual verificada en el Cuaderno',
-      done: state.manualDeductions.some((d) => d.status === 'verificada'),
-    },
-    {
-      id: 'f3',
-      label: 'Reunir al menos 2 gemas de AlaWise con criterio documentado',
-      done: state.earnedGems.length >= 2,
-    },
-  ];
-
-  const cyranoObjectives = [
+  const fase4Objectives = [
     {
       id: 'y1',
-      label: 'Distinguir la respuesta instantánea del espejo Llama de la entrega real en Fedora (07:47–07:48)',
-      done: state.phase3.independentActionSeen,
+      label: 'Distinguir bebe (Alpine) de la entrega confirmada en cari (Fedora)',
+      done: state.phase3.stillInAlpineConfirmed && state.phase3.fedoraDeliveryConfirmed,
     },
     {
       id: 'y2',
-      label: 'Confirmar la identidad de Mateo en Fedora (Fase III)',
-      done: state.phase3.verifiedMateo,
+      label: 'Confirmar la acción independiente de Mateo en el taller',
+      done: state.phase3.independentActionSeen && state.phase3.verifiedMateo,
     },
     {
       id: 'y3',
-      label: 'Celebrar una ronda de contraste en la Mesa Tea for Two o resolver un pilar en Audiencia',
-      done: state.teaTableHistory.length > 0 || state.resolvedPillars.length > 0,
+      label: 'Resolver los 3 pilares en Audiencia dentro del ciclo de 42 horas',
+      done: state.resolvedPillars.length >= 3,
     },
   ];
 
@@ -127,50 +127,50 @@ export function evaluateAngelitoPhases(state: GameState): AngelitoPhaseStatus[] 
     buildPhase(
       1,
       'maria_gpt',
-      'María · GPT',
-      'OpenAI GPT',
-      'Saga I · La pasarela iPXE',
-      'Fase 1 · Las palabras exactas y el umbral AUX',
-      'etica',
+      'Fase I · menu.ipxe (1 h)',
+      'Hora 00:00 – 01:00',
+      'Ronda 42h · Preliminar Caza del zorro e iPXE',
+      'Fuentes independientes y receta AUX',
+      'dogma',
       'ipxe',
-      'Comprueba qué cambia entre la primera y la segunda mirada, distingue acuse de lectura y arranca Alpine Virt.',
-      mariaObjectives,
+      'Primera hora oficial: distingue copias de fuentes originales en «La hora del cuarto» y supera menu.ipxe.',
+      fase1Objectives,
     ),
     buildPhase(
       2,
       'confucio_deepseek',
-      'Confucio · DeepSeek',
-      'DeepSeek',
-      'Saga II · El Laberinto (/subroot)',
-      'Fase 2 · Rectificación de los nombres y Guardias',
-      'dogma',
+      'Fase II-A · Laberinto Jornada 1',
+      'Hora 01:00 – 21:00',
+      'Ronda 42h · /subroot y El parte de ausencia',
+      'Guardias, regreso al campamento y fechas reales',
+      'etica',
       'libro',
-      'Desarma los aliases manipulados en BusyBox ash y compara el acuse automático de las 00:00 con la guardia real.',
-      confucioObjectives,
+      'Explora /subroot con margen de retorno y desmonta la falsa conversación del espejo.',
+      fase2Objectives,
     ),
     buildPhase(
       3,
       'francisco_qwen',
-      'Francisco · Qwen',
-      'Alibaba Qwen',
-      'Saga II · Endurecimiento y Cuaderno',
-      'Fase 3 · Medidas reversibles y pruebas cruzadas',
-      'alawise',
+      'Fase II-B · Laberinto Jornada 2',
+      'Hora 21:00 – 41:00',
+      'Ronda 42h · Dar el pie [Tab] y contención',
+      'Pruebas F31/A31/R31 y salida de /subroot',
+      'moral',
       'cuaderno',
-      'Protege Alpine con medidas reversibles, evita la fuerza bruta y formula deducciones verificables en el Cuaderno.',
-      franciscoObjectives,
+      'Cede el turno, reúne F31/A31/R31, aplica medidas reversibles en Alpine y cruza el umbral.',
+      fase3Objectives,
     ),
     buildPhase(
       4,
       'cyrano_mistral',
-      'Cyrano · Mistral',
-      'Mistral AI',
-      'Saga III · Escritorio de Mateo y Mesa de Té',
-      'Fase 4 · Criterio libre frente al espejo Llama',
-      'libertad',
+      'Fase III · Escritorio y Mateo (1 h)',
+      'Hora 41:00 – 42:00',
+      'Ronda 42h · Salir del Alpine a cari y Mateo',
+      'Verificación independiente y Ronda Perfecta',
+      'alawise',
       'workstation',
-      'Desmonta la trampa de imitación del espejo Alpine + Llama, verifica a Mateo en Fedora y contrasta voces en la Mesa de Té.',
-      cyranoObjectives,
+      'Última hora con el equipamiento adecuado: sal de bebe (Alpine) hacia cari (Fedora) y verifica contacto real con Mateo.',
+      fase4Objectives,
     ),
   ];
 }

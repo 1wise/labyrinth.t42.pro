@@ -14,7 +14,11 @@ const EXCLUDED_DIR_NAMES = new Set([
   '.cache',
 ]);
 
-const EXCLUDED_REL_PREFIXES = ['public/assets/aistudio', 'deploy/ovh-baremetal/ssh-keys'];
+const EXCLUDED_REL_PREFIXES = [
+  'public/assets/aistudio',
+  'dist/assets/aistudio',
+  'deploy/ovh-baremetal/ssh-keys',
+];
 
 const EXCLUDED_FILE_NAMES = new Set([
   '.DS_Store',

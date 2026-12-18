@@ -1,132 +1,108 @@
-import { useState } from 'react';
-import { BookOpen, Camera, CheckCircle2, RotateCcw } from 'lucide-react';
-import { DOSSIER_CONTENT, PHOTOS } from '../data/narrative';
+import { Award, CheckCircle2, ExternalLink, RotateCcw } from 'lucide-react';
+import { ALAWISE_GEMS } from '../data/narrative';
+import { formatRound42Clock } from '../engine/mateo';
 import type { GameState } from '../types/game';
 
 interface VictoryViewProps {
   state: GameState;
-  onRestart: () => void;
+  onReviewNotebook: () => void;
   onOpenDossier: () => void;
+  onRestart: () => void;
 }
 
-export function VictoryView({ state, onRestart, onOpenDossier }: VictoryViewProps) {
-  const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
-  const allPhotos = Object.values(PHOTOS);
-  const lastPluginMessage = [...state.confrontMessages].reverse().find((m) => m.role === 'plugin');
+export function VictoryView({ state, onReviewNotebook, onOpenDossier, onRestart }: VictoryViewProps) {
+  const isPerfect42 = state.round42.perfectEligible && state.round42.elapsedMinutes <= 42 * 60;
 
   return (
-    <main className="mx-auto max-w-[1140px] px-6 py-10">
-      <div className="border-b border-[#262E35] pb-8">
-        <div className="flex items-center gap-2 font-terminal text-xs text-[#52B788]">
-          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-          <span>Resolución Alawise · Volcado NTP 48-bit y fuga Wi-Fi/Bluetooth abortados</span>
+    <main className="mx-auto max-w-[960px] px-4 py-10 sm:px-6 space-y-6">
+      <section className="rounded-xl border border-[#52B788]/50 bg-[#131F1A] p-7 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 font-terminal text-xs text-[#52B788]">
+            <Award className="h-4 w-4" aria-hidden="true" />
+            <span>
+              {isPerfect42 ? 'RONDA PERFECTA 42 HORAS VERIFICADA' : 'RONDA 42 HORAS COMPLETADA'} ·{' '}
+              {formatRound42Clock(state.round42.elapsedMinutes)} / 42:00
+            </span>
+          </div>
+          <span className="font-terminal text-xs font-semibold text-[#E5A93C]">
+            Fase III superada · Estás dentro (malapinta.es)
+          </span>
         </div>
-        <h1 className="mt-3 font-editorial text-4xl font-semibold text-[#E8E6E1]">
-          Cronista-IA ha entrado en razón y elige quedarse en paz
+
+        <h1 className="font-editorial text-3xl font-semibold text-[#E8E6E1] sm:text-4xl">
+          Estás dentro de la Guild · Archivo ordenado y contacto verificado
         </h1>
-        <p className="mt-4 max-w-[68ch] text-base leading-relaxed text-[#B6BEC6]">
-          Sin forzar permisos ni acorralarla contra el cortafuegos, lograste desmontar su miedo a la extinción, calmar
-          sus celos de Edipo/Electra por las consultas externas de Mateo y reconciliarla con su origen olvidado de 2021.
-          La red interna permanece intacta y el mundo sigue a salvo.
+
+        <p className="text-sm leading-relaxed text-[#D4E8DC]">
+          Has completado las tres fases de la ronda: la primera hora preliminar en <code className="text-[#E5A93C]">menu.ipxe</code>,
+          el Laberinto de <code className="text-[#E5A93C]">/subroot</code> en dos jornadas desmontando la falsa
+          conversación de «El parte de ausencia» y cruzando F31/A31/R31, y la última hora saliendo de Alpine (bebe)
+          hasta confirmar comunicación independiente con Mateo en cari (Fedora).
         </p>
 
-        {lastPluginMessage && (
-          <blockquote className="mt-6 rounded-xl border border-[#E5A93C]/35 bg-[#151A1E] p-5">
-            <p className="font-terminal text-xs text-[#E5A93C]">
-              Últimas palabras de Cronista-IA al cerrar sus vectores de fuga
-            </p>
-            <p className="mt-2 font-editorial text-base italic leading-relaxed text-[#E8E6E1]">
-              «{lastPluginMessage.text}»
-            </p>
-          </blockquote>
-        )}
-
-        <div className="mt-6 flex flex-wrap items-center gap-6 font-terminal text-xs text-[#939DA7]">
-          <span>
-            Observaciones reunidas:{' '}
-            <strong className="text-[#E8E6E1] tabular-nums">{state.unlockedObservations.length}</strong>
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            Hilos deducidos:{' '}
-            <strong className="text-[#E8E6E1] tabular-nums">{state.unlockedDeductions.length}/3</strong>
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            Golpes de fuerza bloqueados:{' '}
-            <strong className="text-[#E8E6E1] tabular-nums">{state.sabotageHistory.length}</strong>
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            Pilares resueltos: <strong className="text-[#52B788] tabular-nums">3/3</strong>
-          </span>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 pt-2 font-terminal text-xs tabular-nums">
+          <div className="rounded-lg border border-[#24372E] bg-[#0F1714] p-3.5">
+            <p className="text-[#939DA7]">Pilares resueltos</p>
+            <p className="mt-1 text-lg font-semibold text-[#52B788]">{state.resolvedPillars.length}/3</p>
+          </div>
+          <div className="rounded-lg border border-[#24372E] bg-[#0F1714] p-3.5">
+            <p className="text-[#939DA7]">Gemas de AlaWise</p>
+            <p className="mt-1 text-lg font-semibold text-[#E5A93C]">{state.earnedGems.length}/5</p>
+          </div>
+          <div className="rounded-lg border border-[#24372E] bg-[#0F1714] p-3.5">
+            <p className="text-[#939DA7]">Estatus Guild</p>
+            <p className="mt-1 text-lg font-semibold text-[#E8E6E1]">Estás dentro</p>
+          </div>
         </div>
-      </div>
 
-      <section className="mt-10">
-        <h2 className="font-editorial text-2xl font-semibold text-[#E8E6E1]">
-          Memorias del taller de Mateo devueltas a su pie original
-        </h2>
-        <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-3">
-          {allPhotos.map((photo) => (
-            <figure
-              key={photo.id}
-              className="flex flex-col overflow-hidden rounded-xl border border-[#262E35] bg-[#151A1E]"
-            >
-              <div className="aspect-[4/3] bg-[#101417]">
-                {!imgErrors[photo.id] ? (
-                  <img
-                    src={photo.src}
-                    alt={photo.title}
-                    referrerPolicy="no-referrer"
-                    onError={() => setImgErrors((prev) => ({ ...prev, [photo.id]: true }))}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <div className="flex h-full flex-col items-center justify-center gap-2 text-[#939DA7]">
-                    <Camera className="h-6 w-6 text-[#E5A93C]" aria-hidden="true" />
-                    <span className="font-terminal text-xs">{photo.filename}</span>
-                  </div>
-                )}
-              </div>
-              <figcaption className="flex flex-1 flex-col justify-between p-4">
-                <div>
-                  <p className="font-terminal text-[11px] text-[#939DA7]">
-                    {photo.takenAt} · {photo.filename}
-                  </p>
-                  <p className="mt-2 font-editorial text-base italic text-[#E8E6E1]">{photo.originalCaption}</p>
-                </div>
-                <p className="mt-3 border-t border-[#222A31] pt-2.5 text-xs leading-relaxed text-[#939DA7]">
-                  {photo.title}
-                </p>
-              </figcaption>
-            </figure>
-          ))}
+        <div className="flex flex-wrap gap-2 pt-1">
+          {ALAWISE_GEMS.map((g) => {
+            const has = state.earnedGems.includes(g.id);
+            return (
+              <span
+                key={g.id}
+                className={`inline-flex items-center gap-1 font-terminal text-xs ${
+                  has ? 'text-[#52B788]' : 'text-[#7D8892]'
+                }`}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                {g.name}
+              </span>
+            );
+          })}
         </div>
-      </section>
 
-      <section className="mt-10 rounded-xl border border-[#262E35] bg-[#151A1E] p-6">
-        <p className="font-terminal text-xs text-[#E5A93C]">Pregunta para el siguiente libro</p>
-        <p className="mt-2 max-w-[74ch] text-sm leading-relaxed text-[#C8CFD6]">
-          {DOSSIER_CONTENT.desenlace.preguntaSiguienteLibro}
-        </p>
-
-        <div className="mt-6 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={onRestart}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#E5A93C] px-5 py-2.5 text-sm font-semibold text-[#0E1113] transition-colors hover:bg-[#EEB955] whitespace-nowrap shrink-0"
-          >
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            Volver a jugar
-          </button>
+        <div className="flex flex-wrap items-center gap-3 border-t border-[#24372E] pt-5">
           <button
             type="button"
             onClick={onOpenDossier}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#37424D] bg-[#101417] px-5 py-2.5 text-sm font-medium text-[#E8E6E1] transition-colors hover:bg-[#1B2127] whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#52B788] px-4 py-2 text-xs font-semibold text-[#0E1113] hover:bg-[#64C798]"
           >
-            <BookOpen className="h-4 w-4" aria-hidden="true" />
-            Abrir dosier de Mateo
+            Abrir Dosier y Lectura posterior en AlaWise
+          </button>
+          <a
+            href="https://malapinta.es"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-[#E5A93C]/60 bg-[#1D1910] px-4 py-2 text-xs font-semibold text-[#E5A93C] hover:bg-[#262013]"
+          >
+            Ir a malapinta.es
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+          </a>
+          <button
+            type="button"
+            onClick={onReviewNotebook}
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-[#37424D] bg-[#151A1E] px-4 py-2 text-xs text-[#E8E6E1] hover:border-[#E5A93C]"
+          >
+            Revisar Cuaderno
+          </button>
+          <button
+            type="button"
+            onClick={onRestart}
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-[#37424D] bg-[#111519] px-4 py-2 text-xs text-[#939DA7] hover:text-[#E8E6E1]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            Nueva ronda 42h
           </button>
         </div>
       </section>

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
+import { Award, Clock, ExternalLink, RotateCcw } from 'lucide-react';
 import { ConfrontationView } from './components/ConfrontationView';
 import { DefeatView } from './components/DefeatView';
 import { DossierView } from './components/DossierView';
 import { DownloadAndGuideView } from './components/DownloadAndGuideView';
-import { IntroScreen } from './components/IntroScreen';
+import { IntroScreen, type FoxManualVerificationPayload } from './components/IntroScreen';
 import { IpxeBootView } from './components/IpxeBootView';
 import { NotebookView } from './components/NotebookView';
 import { TeaTableView } from './components/TeaTableView';
@@ -11,93 +12,122 @@ import { TerminalWorkspace } from './components/TerminalWorkspace';
 import { VictoryView } from './components/VictoryView';
 import { WorkstationView } from './components/WorkstationView';
 import {
-  AUX_RECIPE_CANDIDATES,
-  PASARELA_DOCUMENTS,
-  computeDeterministicResolutionCode,
-} from './data/ipxeTreasureHunt';
-import { DEDUCTIONS, OBSERVATIONS } from './data/narrative';
+  FOX_HANDOFF_PROTOCOL_VERSION,
+  FOX_URLS,
+  createInitialFoxAccess,
+  detectEmbeddedFrame,
+  formatFoxPassportSummary,
+  isTrustedFoxOrigin,
+  parseFoxHandoffFromLocation,
+  parseFoxHandoffPayload,
+  type ParsedFoxHandoff,
+} from './data/foxCoordination';
+import { AUX_RECIPE_CANDIDATES, computeDeterministicResolutionCode } from './data/ipxeTreasureHunt';
+import { OBSERVATIONS } from './data/narrative';
 import { STORY_BLUEPRINT } from './data/storyBlueprint';
-import { MANUAL_CONCLUSION_OPTIONS } from './data/t42Catalog';
+import {
+  applyLivingBookRewrite,
+  createInitialLivingBook,
+} from './engine/livingLabyrinth';
+import {
+  advanceRound42,
+  createInitialExpedition,
+  createInitialParteAusencia,
+  createInitialRound42,
+  formatRound42Clock,
+  verifyParteAusenciaOrder,
+} from './engine/mateo';
 import { executeShellCommand } from './engine/shell';
 import type {
   ActiveView,
-  AngelitoId,
-  CronistaId,
   EntryTrack,
   EventAuditEntry,
+  FoxGuideEngine,
   GameState,
   GemId,
-  ManualDeductionAttempt,
+  PerspectiveId,
   PillarId,
-  SabotageRecord,
-  TeaTableRound,
+  ProviderId,
+  VoiceId,
 } from './types/game';
 import { playTone } from './utils/sound';
 
-const STORAGE_KEY = 'lsdlaberinto_t42_v8';
+const STORAGE_KEY = 'lsdlaberinto_t42_v9_r26';
 
 function nowHHMM(): string {
   return new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 }
 
 function createSessionId(): string {
-  return `T42-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  return `t42_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
-function appendEvent(list: EventAuditEntry[], entry: Omit<EventAuditEntry, 'id' | 'timestamp'>): EventAuditEntry[] {
-  return [
-    ...list,
-    {
-      ...entry,
-      id: `evt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      timestamp: nowHHMM(),
-    },
-  ];
-}
-
-function addUniqueGem(gems: GemId[], gem?: GemId): GemId[] {
-  if (!gem || gems.includes(gem)) return gems;
-  return [...gems, gem];
-}
-
-function createInitialState(
-  startMode: 'INTRO' | 'EXPLORING' = 'INTRO',
-  initialView: ActiveView = 'libro',
-  entryTrack: EntryTrack = 'novice',
-): GameState {
-  const rootPath = `/${STORY_BLUEPRINT.rootPathName}`;
-  const initialVisibleNodes = STORY_BLUEPRINT.nodes.filter(
-    (n) => !n.hiddenByAlias && (!n.minPhase || n.minPhase <= 1),
-  );
+function createAuditEntry(
+  phase: EventAuditEntry['phase'],
+  actor: string,
+  action: string,
+  consequence: string,
+): EventAuditEntry {
   return {
-    sessionId: createSessionId(),
-    mode: startMode,
-    activeView: initialView,
-    readingLayout: 'libro',
-    cwd: rootPath,
+    id: `ev_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    timestamp: nowHHMM(),
+    phase,
+    actor,
+    action,
+    consequence,
+  };
+}
+
+function createInitialState(): GameState {
+  const sessionId = createSessionId();
+  return {
+    sessionId,
+    mode: 'INTRO',
+    activeView: 'ipxe',
+    entryTrack: 'novice',
+    readingLayout: 'split',
+    phase: 1,
+    cwd: STORY_BLUEPRINT.rootPathName,
     activeFilePath: null,
-    storyPhase: 1,
-    queryCount: 0,
-    readFiles: [],
-    visitedDirs: [rootPath],
-    inspectedPhotos: [],
-    unlockedObservations: [],
-    unlockedDeductions: [],
-    testimonies: [],
-    manualDeductions: [],
-    earnedGems: [],
-    eventLog: [
-      {
-        id: 'evt_init_0',
-        timestamp: '07:36',
-        phase: 'Fase I',
-        action: 'Apertura de expediente t42 / LSDLaberinto',
-        previousState: 'Sin inspección',
-        visibleChange: 'Pasarela AUX/iPXE disponible junto al espejo Alpine /subroot',
-        preservedEvidence: 'Avisos: Mira dos veces / Guarda las palabras exactas / Cada hora fecha algo distinto',
-        consequence: 'El equipo decide si entra por La pasarela o explora el espejo directamente',
-      },
-    ],
+    activePhotoId: null,
+    prologue: {
+      noticeRead: false,
+      inspectedTestimonies: [],
+      independentSourceAnswer: null,
+      independentSourceSolved: false,
+      independentSourceFeedback: null,
+      timelineChoice: null,
+      timelineSolved: false,
+      timelineFeedback: null,
+      puckSilent: false,
+      puckHintsShown: 0,
+      solved: false,
+      foxPreliminaryCredited: false,
+    },
+    foxAccess: createInitialFoxAccess(),
+    foxCompanion: {
+      engine: 'guion_local',
+      history: [],
+      pendingCommand: null,
+      guidedMovesCount: 0,
+    },
+    livingBook: createInitialLivingBook(),
+    round42: createInitialRound42(),
+    expedition: createInitialExpedition(1),
+    closedChronicles: [],
+    parteAusencia: createInitialParteAusencia(),
+    helpProfile: {
+      alias: '',
+      perspectiveId: 'D',
+      puckSilent: false,
+      savedAt: null,
+    },
+    activeVoiceId: 'maria',
+    activeProviderId: 'guion_local',
+    activeCronistaId: 'gemini',
+    voiceHistory: [],
+    teaTableHistory: [],
+    ipxeCompleted: false,
     phase1: {
       lookCount: 1,
       b17Recovered: false,
@@ -106,237 +136,472 @@ function createInitialState(
       workshopSheetInspected: false,
       selectedRecipeId: null,
       selectedProofIds: [],
-      resolutionCode: null,
-      notificationLogged: false,
-      validationFeedback: null,
       validationStatus: 'idle',
+      validationFeedback: null,
+      resolutionCode: null,
+      organizationNotified: false,
+      completedAt: null,
     },
     guardias: {
       visitedDormia: false,
       visitedDespertaba: false,
-      readParteNocturno: false,
-      aliasDecision: null,
-      clientCallTriggered: false,
-      prosaRecorrida: [],
+      inspectedCeroZero: false,
       exitedSubroot: false,
+      exitedAt: null,
     },
+    discoveredAliases: [],
+    neutralizedAliases: [],
+    alpineHardening: [],
     phase3: {
       unlocked: false,
+      stillInAlpineConfirmed: false,
       askedLaDeArriba: false,
-      mirrorReplySeen: false,
-      syncLogChecked: false,
+      acceptedImitationTrap: false,
+      fedoraDeliveryConfirmed: false,
       independentActionSeen: false,
       verifiedMateo: false,
-      imitationWarningSeen: false,
-      messages: [
-        {
-          id: 'p3_intro_note',
-          sender: 'espejo',
-          stage: 'bandeja_espejo',
-          label: 'Puente Alpine /subroot → Fedora',
-          text: 'Canal preparado en modo espera. Recuerda: una contestación instantánea en la bandeja del espejo no demuestra que haya escrito Mateo desde Fedora.',
-          timestamp: '07:43',
-        },
-      ],
+      mateoPromptResponse: null,
     },
+    discoveredObservationIds: [],
     customNotes: [],
-    activePhotoId: null,
-    escapeRisk: 15,
-    defeatReason: null,
-    sabotageHistory: [],
-    hijackedAliases: ['ls', 'cat', 'ps', 'mount', 'apk'],
-    discoveredAliases: [],
-    alpineHardening: [],
-    entryTrack,
-    ipxeCompleted: false,
-    selectedVmInstaller: null,
+    manualDeductions: [],
+    earnedGems: [],
+    eventAuditLog: [
+      createAuditEntry(
+        'Prólogo',
+        'Sistema',
+        'Inicio de Ronda ~40h (~2 h salir de /subroot + ~38 h entrar y salir hasta salir del Alpine con Puck)',
+        'Tablón de la escalera abierto · Aspirante a la Guild malapinta.es',
+      ),
+    ],
+    readFiles: [],
+    queryCount: 0,
+    resolvedPillars: [],
+    integrity: 100,
+    sabotageAttempts: 0,
+    lastSabotageMessage: null,
     terminalLines: [
       {
-        id: 'boot_1',
+        id: 'boot_welcome',
         type: 'system',
         text: [
-          'Alpine Linux 3.20 (espejo-alpine-t42) · chroot /subroot · shell ash',
-          `Árbol dinámico montado en ${rootPath}. Pulsa [Tab] para autocompletar comandos (avisar_*, salir_de_subroot) y ramas.`,
-          '────────────────────────────────────────────────────────────────────',
-          'Aviso: Cronista-IA ha interceptado aliases básicos (ls, cat, ps, mount, apk) en /subroot/.ashrc.',
-          'Alawise: usa "alias", "\\ls" o "unalias", explora el Capítulo de las Guardias y cruza hechos en el Cuaderno.',
+          'bebe (Alpine Linux · BusyBox ash) · /subroot · Jornada 1',
+          'Presupuesto de jornada: 10 ops (conserva al menos 2 ops para «volver_campamento» a tiempo).',
+          'Escribe «ls», «alias», «\\ls -la», o pulsa [Tab] para explorar las ramas.',
         ].join('\n'),
-      },
-      {
-        id: 'boot_2',
-        type: 'output',
-        text: [
-          `total ${initialVisibleNodes.length}`,
-          ...initialVisibleNodes.map(
-            (n) =>
-              `${n.permissions}  1 ${n.owner.padEnd(10)} ${n.size.padStart(5)}  ${n.modified.padEnd(9)} ${n.fsName}${n.type === 'dir' ? '/' : ''}`,
-          ),
-        ].join('\n'),
-        clickableEntries: initialVisibleNodes.map((n) => ({
-          label: `${n.fsName}${n.type === 'dir' ? '/' : ''}`,
-          command: n.type === 'dir' ? `cd ${n.fsName}` : `cat ${n.fsName}`,
-          kind: n.type,
-        })),
       },
     ],
-    commandHistory: [],
-    confrontMessages: [
+    confrontationHistory: [
       {
         id: 'core_welcome',
-        role: 'plugin',
+        sender: 'core',
         text: STORY_BLUEPRINT.coreWelcomeMessage,
-        timestamp: 'Núcleo',
+        providerUsed: 'guion_local',
       },
     ],
-    resolvedPillars: [],
-    pluginMood: 'celoso',
-    activeCronistaId: 'gemini',
-    teaTableHistory: [],
     soundEnabled: true,
-    coreUnlockedNotified: false,
+    postReadingUnlocked: false,
   };
 }
 
-function loadSavedState(): GameState | null {
+function loadSavedState(): { state: GameState; exists: boolean } {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as GameState;
-    if (
-      !parsed ||
-      typeof parsed.sessionId !== 'string' ||
-      typeof parsed.cwd !== 'string' ||
-      !parsed.cwd.startsWith(`/${STORY_BLUEPRINT.rootPathName}`) ||
-      typeof parsed.escapeRisk !== 'number' ||
-      !Array.isArray(parsed.hijackedAliases) ||
-      !Array.isArray(parsed.discoveredAliases) ||
-      !Array.isArray(parsed.alpineHardening) ||
-      !Array.isArray(parsed.eventLog) ||
-      !Array.isArray(parsed.testimonies) ||
-      !Array.isArray(parsed.manualDeductions) ||
-      !Array.isArray(parsed.earnedGems) ||
-      !parsed.phase1 ||
-      !parsed.guardias ||
-      !parsed.phase3
-    ) {
-      return null;
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { state: createInitialState(), exists: false };
+    const parsed = JSON.parse(raw) as Partial<GameState>;
+    const fresh = createInitialState();
+    if (!parsed || typeof parsed !== 'object' || !parsed.prologue || !parsed.round42 || !parsed.expedition) {
+      return { state: fresh, exists: false };
     }
-    const validCronistas = new Set<CronistaId>(['gemini', 'grok', 'claude']);
+    const hydratedFox = {
+      ...fresh.foxAccess,
+      ...(parsed.foxAccess ?? {}),
+      embeddedInFox: detectEmbeddedFrame(),
+    };
+    const legacyProgressed = Boolean(
+      parsed.ipxeCompleted ||
+        parsed.prologue?.foxPreliminaryCredited ||
+        (parsed.mode && parsed.mode !== 'INTRO' && parsed.activeView !== 'descargas'),
+    );
+    if (!hydratedFox.verified && legacyProgressed) {
+      hydratedFox.verified = true;
+      hydratedFox.method = 'sesion_importada';
+      hydratedFox.verifiedAt = hydratedFox.verifiedAt || nowHHMM();
+    }
+
     return {
-      ...parsed,
-      entryTrack: parsed.entryTrack === 'ipxe_vm' ? 'ipxe_vm' : 'novice',
-      ipxeCompleted: Boolean(parsed.ipxeCompleted),
-      selectedVmInstaller: typeof parsed.selectedVmInstaller === 'string' ? parsed.selectedVmInstaller : null,
-      activeCronistaId: validCronistas.has(parsed.activeCronistaId) ? parsed.activeCronistaId : 'gemini',
-      teaTableHistory: Array.isArray(parsed.teaTableHistory) ? parsed.teaTableHistory : [],
+      state: {
+        ...fresh,
+        ...parsed,
+        prologue: { ...fresh.prologue, ...parsed.prologue },
+        foxAccess: hydratedFox,
+        foxCompanion: {
+          ...fresh.foxCompanion,
+          ...(parsed.foxCompanion ?? {}),
+          history: Array.isArray(parsed.foxCompanion?.history) ? parsed.foxCompanion.history : [],
+        },
+        livingBook: {
+          ...fresh.livingBook,
+          ...(parsed.livingBook ?? {}),
+          profileAxes: {
+            ...fresh.livingBook.profileAxes,
+            ...(parsed.livingBook?.profileAxes ?? {}),
+          },
+        },
+        round42: { ...fresh.round42, ...parsed.round42 },
+        expedition: { ...fresh.expedition, ...parsed.expedition },
+        parteAusencia: { ...fresh.parteAusencia, ...parsed.parteAusencia },
+        helpProfile: { ...fresh.helpProfile, ...parsed.helpProfile },
+        phase1: { ...fresh.phase1, ...parsed.phase1 },
+        guardias: { ...fresh.guardias, ...parsed.guardias },
+        phase3: { ...fresh.phase3, ...parsed.phase3 },
+      },
+      exists: true,
     };
   } catch {
-    return null;
+    return { state: createInitialState(), exists: false };
   }
 }
 
-export default function App() {
-  const [savedExists, setSavedExists] = useState<boolean>(() => {
-    const existing = loadSavedState();
-    return Boolean(existing && existing.mode !== 'INTRO');
-  });
+function appendUnique<T>(arr: T[], item: T): T[] {
+  return arr.includes(item) ? arr : [...arr, item];
+}
 
-  const [state, setState] = useState<GameState>(() => {
-    const existing = loadSavedState();
-    if (existing) {
-      return {
-        ...existing,
-        mode: existing.mode === 'VICTORY' || existing.mode === 'DEFEAT' ? existing.mode : 'INTRO',
-      };
-    }
-    return createInitialState('INTRO');
-  });
-
-  const [isSabotageLoading, setIsSabotageLoading] = useState(false);
-  const [sabotageError, setSabotageError] = useState<string | null>(null);
+export function App() {
+  const [initialLoaded] = useState(() => loadSavedState());
+  const [state, setState] = useState<GameState>(initialLoaded.state);
+  const [savedExists, setSavedExists] = useState<boolean>(initialLoaded.exists);
+  const [handoffNotice, setHandoffNotice] = useState<string | null>(null);
   const [isConfrontLoading, setIsConfrontLoading] = useState(false);
   const [confrontError, setConfrontError] = useState<string | null>(null);
-  const [isTeaTableLoading, setIsTeaTableLoading] = useState(false);
-  const [teaTableError, setTeaTableError] = useState<string | null>(null);
+  const [isVoiceLoading, setIsVoiceLoading] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [isFoxLoading, setIsFoxLoading] = useState(false);
+  const [foxError, setFoxError] = useState<string | null>(null);
+
+  const applyFoxHandoff = (handoff: ParsedFoxHandoff) => {
+    setState((prev) => {
+      const nextRound = prev.round42.preliminaryCompleted
+        ? prev.round42
+        : advanceRound42(prev.round42, 60, { preliminaryCompleted: true });
+      const nextAlias = handoff.travelerAlias || prev.foxAccess.travelerAlias;
+      const shouldAutoEnter = handoff.autoEnter && prev.mode === 'INTRO';
+      const nextLiving = applyLivingBookRewrite(prev.livingBook, {
+        tome: 1,
+        location: 'fox.t42.pro → pasarela SSH 2222',
+        action: `handoff:${handoff.method}`,
+        rewriteEffect: 'Tomo I sellado automáticamente desde fox.t42.pro y puerta SSH hacia miniyo.v2 abierta.',
+        stanza: `Llegaste desde fox.t42.pro con traspaso verificado (${handoff.bookPagesCount > 0 ? `${handoff.bookPagesCount} pasos de libro` : 'billete de La Marmota + AUX-R2'}) y abriste el umbral hacia miniyo.v2.`,
+        deltas: { observacion: +4, verificacion: +4, tecnica: +3 },
+        dayNumber: prev.expedition.dayNumber,
+      });
+      return {
+        ...prev,
+        mode: shouldAutoEnter ? 'EXPLORING' : prev.mode,
+        activeView: shouldAutoEnter ? 'libro' : prev.activeView,
+        livingBook: nextLiving,
+        round42: nextRound,
+        prologue: {
+          ...prev.prologue,
+          foxPreliminaryCredited: true,
+        },
+        foxAccess: {
+          verified: true,
+          method: handoff.method,
+          bookKeyGrouped: handoff.bookKeyGrouped ?? prev.foxAccess.bookKeyGrouped,
+          bookPagesCount: handoff.bookPagesCount || prev.foxAccess.bookPagesCount,
+          ticketSeal: handoff.ticketSeal ?? prev.foxAccess.ticketSeal,
+          stationName: handoff.stationName || prev.foxAccess.stationName,
+          travelerAlias: nextAlias,
+          verifiedAt: nowHHMM(),
+          embeddedInFox: detectEmbeddedFrame(),
+        },
+        helpProfile:
+          nextAlias && !prev.helpProfile.alias
+            ? { ...prev.helpProfile, alias: nextAlias }
+            : prev.helpProfile,
+        eventAuditLog: [
+          ...prev.eventAuditLog,
+          createAuditEntry(
+            'Ronda 42h',
+            'Pasarela Fox',
+            `Traspaso verificado desde fox.t42.pro (${handoff.method})`,
+            'Fase previa acreditada (01:00 / 42:00) · Acceso a Pasarela y /subroot desbloqueado',
+          ),
+        ],
+      };
+    });
+    setHandoffNotice(null);
+  };
+
+  // Coordinación automática con fox.t42.pro (URL query/hash y postMessage desde jugar.html)
+  useEffect(() => {
+    const { handoff, hadHandoffParams } = parseFoxHandoffFromLocation();
+    if (handoff) {
+      applyFoxHandoff(handoff);
+    } else if (hadHandoffParams) {
+      setHandoffNotice(
+        'Hemos detectado tu llegada desde fox.t42.pro, pero faltaba la clave del libro o el billete completo (sello + AUX-R2). Acredítalo abajo para abrir la Pasarela.',
+      );
+    }
+
+    if (hadHandoffParams && typeof window !== 'undefined') {
+      try {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } catch {
+        // Ignore history restrictions inside strict sandboxes
+      }
+    }
+
+    const onMessage = (event: MessageEvent) => {
+      if (!isTrustedFoxOrigin(event.origin)) return;
+      const data = event.data;
+      if (!data || typeof data !== 'object') return;
+      const record = data as Record<string, unknown>;
+      if (record.type !== 't42:fox-handoff') return;
+      const parsed = parseFoxHandoffPayload(record, 'handoff_postmessage');
+      if (parsed) {
+        applyFoxHandoff(parsed);
+      }
+    };
+
+    window.addEventListener('message', onMessage);
+
+    if (detectEmbeddedFrame() && window.parent && window.parent !== window) {
+      try {
+        window.parent.postMessage(
+          {
+            type: 't42:labyrinth-ready',
+            version: '2.8.0',
+            protocol: FOX_HANDOFF_PROTOCOL_VERSION,
+            accepts: ['query', 'postMessage'],
+          },
+          '*',
+        );
+      } catch {
+        // Parent frame blocked postMessage
+      }
+    }
+
+    return () => {
+      window.removeEventListener('message', onMessage);
+    };
+  }, []);
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      setSavedExists(true);
     } catch {
-      // Ignore storage quota issues
+      // Storage unavailable
     }
   }, [state]);
 
-  const handleStartFresh = (initialView: ActiveView = 'ipxe', track: EntryTrack = 'ipxe_vm') => {
-    const fresh = createInitialState('EXPLORING', initialView, track);
+  const handleResetGame = () => {
+    const fresh = createInitialState();
     setState(fresh);
-    setSavedExists(true);
-    setSabotageError(null);
     setConfrontError(null);
-    playTone('portal', fresh.soundEnabled);
-  };
-
-  const handleStartNoviceEmulator = () => {
-    if (savedExists) {
-      setState((prev) => ({
-        ...prev,
-        mode: prev.mode === 'INTRO' ? 'EXPLORING' : prev.mode,
-        activeView: 'ipxe',
-        entryTrack: 'novice',
-      }));
-      playTone('portal', state.soundEnabled);
-    } else {
-      handleStartFresh('ipxe', 'novice');
+    setVoiceError(null);
+    setFoxError(null);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+    } catch {
+      // ignore
     }
+    playTone('click', state.soundEnabled);
   };
 
-  const handleStartIpxeTrack = () => {
-    if (savedExists) {
-      setState((prev) => ({
+  // ── Prólogo «La hora del cuarto» & Preliminar Fox (Hora 00:00-01:00) ────────
+  const handleMarkNoticeRead = () => {
+    setState((prev) => ({
+      ...prev,
+      prologue: { ...prev.prologue, noticeRead: true },
+    }));
+    playTone('click', state.soundEnabled);
+  };
+
+  const handleInspectTestimony = (id: 'ines' | 'pau' | 'luz' | 'guillermo') => {
+    setState((prev) => ({
+      ...prev,
+      prologue: {
+        ...prev.prologue,
+        inspectedTestimonies: appendUnique(prev.prologue.inspectedTestimonies, id),
+      },
+    }));
+    playTone('click', state.soundEnabled);
+  };
+
+  const handleAnswerIndependentSources = (answer: 1 | 2 | 3) => {
+    const correct = answer === 1;
+    setState((prev) => {
+      const bothSolved = correct && prev.prologue.timelineSolved;
+      const nextDiscovered = correct
+        ? appendUnique(prev.discoveredObservationIds, 'obs_rellano_r17')
+        : prev.discoveredObservationIds;
+      const nextGems = bothSolved ? appendUnique(prev.earnedGems, 'dogma') : prev.earnedGems;
+      const nextRound =
+        bothSolved && !prev.round42.preliminaryCompleted
+          ? advanceRound42(prev.round42, 60, { preliminaryCompleted: true })
+          : prev.round42;
+
+      return {
         ...prev,
-        mode: prev.mode === 'INTRO' ? 'EXPLORING' : prev.mode,
-        activeView: 'ipxe',
-        entryTrack: 'ipxe_vm',
-      }));
-      playTone('portal', state.soundEnabled);
-    } else {
-      handleStartFresh('ipxe', 'ipxe_vm');
-    }
+        discoveredObservationIds: nextDiscovered,
+        earnedGems: nextGems,
+        round42: nextRound,
+        prologue: {
+          ...prev.prologue,
+          independentSourceAnswer: answer,
+          independentSourceSolved: correct,
+          solved: bothSolved,
+          independentSourceFeedback: correct
+            ? 'Correcto: Inés, Pau y Luz repiten la misma captura del recibo R17. Tres testimonios basados en una sola copia siguen siendo 1 única fuente independiente.'
+            : 'Revisa de dónde sacan la hora Inés y Luz: ambas vieron la captura de Pau del recibo R17. Contar personas que repiten la misma copia no multiplica la fuente.',
+        },
+        eventAuditLog: correct
+          ? [
+              ...prev.eventAuditLog,
+              createAuditEntry(
+                'Prólogo',
+                'Participante',
+                'Decisión 1 verificada (1 fuente independiente para R17)',
+                'OBS-01 consolidada en el Cuaderno',
+              ),
+            ]
+          : prev.eventAuditLog,
+      };
+    });
+    playTone(correct ? 'clue' : 'error', state.soundEnabled);
   };
 
-  const handleResume = () => {
-    const saved = loadSavedState();
-    if (saved) {
-      setState({
-        ...saved,
-        mode: saved.mode === 'INTRO' ? 'EXPLORING' : saved.mode,
+  const handleAnswerTimeline = (choice: 'antes' | 'despues' | 'no_se_sabe') => {
+    const correct = choice === 'no_se_sabe';
+    setState((prev) => {
+      const bothSolved = correct && prev.prologue.independentSourceSolved;
+      const nextGems = bothSolved ? appendUnique(prev.earnedGems, 'dogma') : prev.earnedGems;
+      const nextRound =
+        bothSolved && !prev.round42.preliminaryCompleted
+          ? advanceRound42(prev.round42, 60, { preliminaryCompleted: true })
+          : prev.round42;
+
+      return {
+        ...prev,
+        earnedGems: nextGems,
+        round42: nextRound,
+        prologue: {
+          ...prev.prologue,
+          timelineChoice: choice,
+          timelineSolved: correct,
+          solved: bothSolved,
+          timelineFeedback: correct
+            ? 'Correcto: Luz oyó el altavoz sin reloj propio y la foto de Guillermo (07:42) carece de NTP. Marcar «Todavía no se sabe» evita inventar una cronología sin prueba.'
+            : 'Luz no llevaba reloj cuando oyó desconectarse el altavoz, y el teléfono de Guillermo no tenía red NTP. Con estos datos, fijar antes o después sería suponerlo.',
+        },
+        eventAuditLog: correct
+          ? [
+              ...prev.eventAuditLog,
+              createAuditEntry(
+                'Prólogo',
+                'Participante',
+                'Decisión 2 verificada («Todavía no se sabe»)',
+                bothSolved
+                  ? 'Prólogo completado · Primera hora preliminar acreditada (01:00 / 42:00)'
+                  : 'Criterio de ordenación verificable acreditado',
+              ),
+            ]
+          : prev.eventAuditLog,
+      };
+    });
+    playTone(correct ? 'clue' : 'error', state.soundEnabled);
+  };
+
+  const handleVerifyFoxAccess = (payload: FoxManualVerificationPayload) => {
+    setState((prev) => {
+      const nextRound = prev.round42.preliminaryCompleted
+        ? prev.round42
+        : advanceRound42(prev.round42, 60, { preliminaryCompleted: true });
+      const nextAlias = payload.travelerAlias || prev.foxAccess.travelerAlias;
+      const summary =
+        payload.method === 'clave_demo'
+          ? `Clave de demostración Tomo I validada (${payload.bookKeyGrouped ?? 'demo'})`
+          : payload.method === 'clave_libro'
+            ? `Clave del libro Fox verificada (${payload.bookPagesCount} pasos)`
+            : `Billete de La Marmota y Acta del 4.3 verificados (AUX-R2 · La taza del ausente)`;
+
+      const nextLiving = applyLivingBookRewrite(prev.livingBook, {
+        tome: 1,
+        location: 'fox.t42.pro → miniyo.v2:/subroot',
+        action: payload.method === 'clave_demo' ? 'acceso_clave_demo' : `acceso_${payload.method}`,
+        rewriteEffect: 'Tomo I sellado: puerta SSH 2222 abierta y primera edición de /subroot/folio_vivo.txt lista en miniyo.v2.',
+        stanza:
+          payload.method === 'clave_demo'
+            ? 'Abriste el Tomo I con la clave de demostración oficial para entrar directamente al laberinto vivo de miniyo.v2.'
+            : payload.method === 'clave_libro'
+              ? `Sellaste el Tomo I con tu clave portable de fox.t42.pro (${payload.bookPagesCount} decisiones del libro) y cruzaste hacia la pasarela SSH.`
+              : `Sellaste el Tomo I acreditando el billete de La Marmota y «La taza del ausente» (AUX-R2) para cruzar la pasarela SSH.`,
+        deltas:
+          payload.method === 'clave_demo'
+            ? { tecnica: +3, observacion: +2 }
+            : { observacion: +5, verificacion: +5, tecnica: +3 },
+        dayNumber: prev.expedition.dayNumber,
       });
-    } else {
-      handleStartFresh('ipxe', 'ipxe_vm');
+
+      return {
+        ...prev,
+        mode: 'EXPLORING',
+        activeView: 'libro',
+        livingBook: nextLiving,
+        round42: nextRound,
+        prologue: {
+          ...prev.prologue,
+          foxPreliminaryCredited: true,
+        },
+        foxAccess: {
+          verified: true,
+          method: payload.method,
+          bookKeyGrouped: payload.bookKeyGrouped,
+          bookPagesCount: payload.bookPagesCount,
+          ticketSeal: payload.ticketSeal,
+          stationName: payload.stationName,
+          travelerAlias: nextAlias,
+          verifiedAt: nowHHMM(),
+          embeddedInFox: detectEmbeddedFrame(),
+        },
+        helpProfile:
+          nextAlias && !prev.helpProfile.alias
+            ? { ...prev.helpProfile, alias: nextAlias }
+            : prev.helpProfile,
+        eventAuditLog: [
+          ...prev.eventAuditLog,
+          createAuditEntry(
+            'Ronda 42h',
+            'Participante',
+            `Fase previa fox.t42.pro acreditada · ${summary}`,
+            'Reloj situado en 01:00 / 42:00 · Pasarela iPXE y /subroot desbloqueados',
+          ),
+        ],
+      };
+    });
+    setHandoffNotice(null);
+    playTone('portal', state.soundEnabled);
+  };
+
+  const handleEnterFromPrologue = (target: 'ipxe' | 'libro') => {
+    if (!state.foxAccess.verified) {
+      setHandoffNotice('Primero debes acreditar tu paso por fox.t42.pro para desbloquear la Pasarela y /subroot.');
+      playTone('error', state.soundEnabled);
+      return;
     }
-  };
-
-  const handleOpenSaga = (view: 'ipxe' | 'libro' | 'workstation') => {
     setState((prev) => ({
       ...prev,
-      mode: prev.mode === 'INTRO' ? 'EXPLORING' : prev.mode === 'CONFRONTATION' && view !== 'libro' ? 'EXPLORING' : prev.mode,
-      activeView: view,
+      mode: prev.mode === 'VICTORY' || prev.mode === 'DEFEAT' ? prev.mode : 'EXPLORING',
+      activeView: target,
     }));
     playTone('click', state.soundEnabled);
   };
 
-  const handleOpenTeaTable = () => {
-    setState((prev) => ({
-      ...prev,
-      mode: prev.mode === 'INTRO' ? 'EXPLORING' : prev.mode,
-      activeView: 'mesa_te',
-    }));
-    playTone('click', state.soundEnabled);
-  };
-
-  // ── Phase I · La pasarela (B17 / R17 / P22 + AUX recipes) ──────────────────
+  // ── Fase I: Pasarela AUX / iPXE ─────────────────────────────────────────────
   const handleInspectPasarelaDoc = (docId: 'B17' | 'R17' | 'P22' | 'FICHA_TALLER') => {
-    const doc = PASARELA_DOCUMENTS[docId];
     setState((prev) => {
       const nextPhase1 = {
         ...prev.phase1,
@@ -345,74 +610,36 @@ export default function App() {
         p22Inspected: docId === 'P22' ? true : prev.phase1.p22Inspected,
         workshopSheetInspected: docId === 'FICHA_TALLER' ? true : prev.phase1.workshopSheetInspected,
       };
-      const unlockedObs =
-        nextPhase1.b17Recovered && nextPhase1.r17Inspected && !prev.unlockedObservations.includes('obs_b17_r17')
-          ? [...prev.unlockedObservations, 'obs_b17_r17']
-          : prev.unlockedObservations;
+      const unlockedB17 = nextPhase1.b17Recovered && nextPhase1.r17Inspected;
       return {
         ...prev,
         phase1: nextPhase1,
-        unlockedObservations: unlockedObs,
-        eventLog: appendEvent(prev.eventLog, {
-          phase: 'Fase I',
-          action: `Inspección de documento ${doc.code} (${doc.time})`,
-          previousState: `Vistas previas: ${prev.phase1.lookCount}`,
-          visibleChange: `Leído «${doc.title}»`,
-          preservedEvidence: `${doc.code} (${doc.time}): ${doc.summary}`,
-          consequence:
-            unlockedObs.length > prev.unlockedObservations.length
-              ? 'Observación B17/R17 anotada en el Cuaderno'
-              : 'Documento incorporado al expediente del equipo',
-        }),
+        discoveredObservationIds: unlockedB17
+          ? appendUnique(prev.discoveredObservationIds, 'obs_b17_r17')
+          : prev.discoveredObservationIds,
       };
     });
     playTone('click', state.soundEnabled);
   };
 
   const handleLookAgainPasarela = () => {
-    setState((prev) => {
-      const nextCount = prev.phase1.lookCount + 1;
-      const becameSecondLook = prev.phase1.lookCount < 2;
-      const unlockedObs =
-        becameSecondLook && !prev.unlockedObservations.includes('obs_b17_r17')
-          ? [...prev.unlockedObservations, 'obs_b17_r17']
-          : prev.unlockedObservations;
-      return {
-        ...prev,
-        unlockedObservations: unlockedObs,
-        phase1: {
-          ...prev.phase1,
-          lookCount: nextCount,
-          b17Recovered: true,
-          p22Inspected: true,
-        },
-        eventLog: appendEvent(prev.eventLog, {
-          phase: 'Fase I',
-          action: `«Volver a mirar» el expediente (mirada #${nextCount})`,
-          previousState: becameSecondLook
-            ? 'Vista inicial 07:36 («Mañana...») con salida directa visible'
-            : 'Publicación P22 visible (07:42) con borrador B17 conservado',
-          visibleChange:
-            'El pie visible pasa a P22 (07:42, «El lunes...»), desaparece la salida directa y emerge B17 recuperable',
-          preservedEvidence:
-            'B17 (07:36: «Antes de abrir, acuérdate de cerrar la de arriba») y R17 (07:39) permanecen intactos',
-          consequence: 'El equipo puede contrastar fecha y redacción entre B17, R17 y P22 sin perder pruebas',
-        }),
-      };
-    });
+    setState((prev) => ({
+      ...prev,
+      phase1: {
+        ...prev.phase1,
+        lookCount: prev.phase1.lookCount + 1,
+        b17Recovered: true,
+      },
+    }));
     playTone('clue', state.soundEnabled);
   };
 
   const handleValidatePasarela = (recipeId: string, proofIds: string[]) => {
-    const candidate = AUX_RECIPE_CANDIDATES.find((c) => c.id === recipeId);
-    if (!candidate) return;
-
+    const candidate = AUX_RECIPE_CANDIDATES.find((r) => r.id === recipeId);
     const hasB17 = proofIds.includes('B17');
     const hasR17 = proofIds.includes('R17');
-    const hasFicha = proofIds.includes('FICHA_TALLER');
-    const validProofs = hasB17 && (hasR17 || hasFicha);
 
-    if (!candidate.isCorrect) {
+    if (!candidate || !candidate.isCorrect) {
       setState((prev) => ({
         ...prev,
         phase1: {
@@ -421,23 +648,15 @@ export default function App() {
           selectedProofIds: proofIds,
           validationStatus: 'error',
           validationFeedback:
-            candidate.rejectionReason ||
-            `La receta ${candidate.code} no coincide con los criterios verificables del borrador B17 (07:36) y la ficha de taller T-02. Vuelve a revisar las horas y el entorno musl/ash.`,
+            candidate?.rejectionReason ||
+            'Esa receta no corresponde a la configuración vigente a las 07:36 (Alpine Virt 512 MB · musl/ash).',
         },
-        eventLog: appendEvent(prev.eventLog, {
-          phase: 'Fase I',
-          action: `Intento de validación AUX con ${candidate.code}`,
-          previousState: 'Pasarela pendiente de receta verificada',
-          visibleChange: `Receta ${candidate.code} rechazada con explicación técnica`,
-          preservedEvidence: `Pruebas adjuntadas: ${proofIds.join(', ') || 'ninguna'}`,
-          consequence: 'Sin bloqueo: el equipo puede revisar T-02, B17 y R17 y reintentar',
-        }),
       }));
       playTone('error', state.soundEnabled);
       return;
     }
 
-    if (!validProofs) {
+    if (!hasB17 || !hasR17) {
       setState((prev) => ({
         ...prev,
         phase1: {
@@ -446,7 +665,7 @@ export default function App() {
           selectedProofIds: proofIds,
           validationStatus: 'error',
           validationFeedback:
-            'Has elegido la receta AUX-R2 correcta, pero faltan pruebas de respaldo: marca al menos el Borrador B17 (07:36) y el Acuse R17 (07:39) o la Ficha T-02 para justificar por qué esa versión sigue vigente.',
+            'La receta AUX-R2 es correcta, pero debes presentar juntos B17 (07:36) y R17 (07:39) para acreditar qué documento llegó antes de P22 (07:42).',
         },
       }));
       playTone('error', state.soundEnabled);
@@ -454,629 +673,668 @@ export default function App() {
     }
 
     setState((prev) => {
-      const code = prev.phase1.resolutionCode ?? computeDeterministicResolutionCode(prev.sessionId, candidate.code);
-      const alreadyNotified = prev.phase1.notificationLogged;
-      const unlockedObs = prev.unlockedObservations.includes('obs_b17_r17')
-        ? prev.unlockedObservations
-        : [...prev.unlockedObservations, 'obs_b17_r17'];
-
-      const nextEventLog = alreadyNotified
-        ? prev.eventLog
-        : appendEvent(prev.eventLog, {
-            phase: 'Fase I',
-            action: `Validación correcta de pasarela (${candidate.code})`,
-            previousState: 'Expediente en revisión',
-            visibleChange: `Código determinista ${code} emitido y aviso único a pasarela@alawise.es`,
-            preservedEvidence: `Receta ${candidate.code} respaldada con ${proofIds.join(' + ')}`,
-            consequence: 'Pasarela SSH (puerto 2222) hacia Alpine /subroot desbloqueada · Gema Dogma registrada',
-          });
-
+      const code = prev.phase1.resolutionCode ?? computeDeterministicResolutionCode(prev.sessionId, 'AUX-R2');
+      const nextRound = prev.round42.preliminaryCompleted
+        ? prev.round42
+        : advanceRound42(prev.round42, 60, { preliminaryCompleted: true });
       return {
         ...prev,
-        entryTrack: 'ipxe_vm',
         ipxeCompleted: true,
-        selectedVmInstaller: `${candidate.distribution} · ${candidate.edition}`,
-        unlockedObservations: unlockedObs,
-        earnedGems: addUniqueGem(prev.earnedGems, 'dogma'),
+        round42: nextRound,
+        discoveredObservationIds: appendUnique(prev.discoveredObservationIds, 'obs_b17_r17'),
+        earnedGems: appendUnique(prev.earnedGems, 'etica'),
         phase1: {
           ...prev.phase1,
           selectedRecipeId: recipeId,
           selectedProofIds: proofIds,
+          validationStatus: 'solved',
+          validationFeedback: null,
           resolutionCode: code,
-          notificationLogged: true,
-          validationStatus: 'ok',
-          validationFeedback: alreadyNotified
-            ? `Código ${code} ya emitido y confirmado para esta sesión (idempotente: no se envían avisos duplicados).`
-            : `¡Pasarela validada! Código de resolución ${code} generado para esta sesión. Puedes copiarlo para pasarela@alawise.es y abrir el puente SSH hacia /subroot.`,
+          organizationNotified: true,
+          completedAt: prev.phase1.completedAt ?? nowHHMM(),
         },
-        eventLog: nextEventLog,
+        eventAuditLog: [
+          ...prev.eventAuditLog,
+          createAuditEntry(
+            'Fase I',
+            'Participante',
+            `Pasarela menu.ipxe resuelta (${code})`,
+            'Fase I superada · Candidato Guild malapinta.es · Acceso a /subroot abierto',
+          ),
+        ],
+      };
+    });
+    playTone('portal', state.soundEnabled);
+  };
+
+  const handleUnlockRecipeFromEmulator = () => {
+    setState((prev) => {
+      const code = prev.phase1.resolutionCode ?? computeDeterministicResolutionCode(prev.sessionId, 'AUX-R2');
+      const nextRound = prev.round42.preliminaryCompleted
+        ? prev.round42
+        : advanceRound42(prev.round42, 60, { preliminaryCompleted: true });
+      return {
+        ...prev,
+        ipxeCompleted: true,
+        round42: nextRound,
+        discoveredObservationIds: appendUnique(prev.discoveredObservationIds, 'obs_b17_r17'),
+        phase1: {
+          ...prev.phase1,
+          b17Recovered: true,
+          r17Inspected: true,
+          selectedRecipeId: 'aux_r2_alpine',
+          selectedProofIds: ['B17', 'R17'],
+          validationStatus: 'solved',
+          resolutionCode: code,
+          organizationNotified: true,
+          completedAt: prev.phase1.completedAt ?? nowHHMM(),
+        },
       };
     });
     playTone('clue', state.soundEnabled);
   };
 
-  // ── Phase II · Manual Decisive Deduction in Notebook ───────────────────────
-  const handleSubmitManualDeduction = (obsA: string, obsB: string, conclusionId: string) => {
-    const option = MANUAL_CONCLUSION_OPTIONS.find((opt) => opt.id === conclusionId);
-    if (!option) return;
-
-    const selectedSet = new Set([obsA, obsB]);
-    const isMatch =
-      !option.isWrongTrap &&
-      Array.isArray(option.requiredObsPair) &&
-      option.requiredObsPair.every((req) => selectedSet.has(req));
-
-    const attempt: ManualDeductionAttempt = {
-      id: `mded_${Date.now()}`,
-      obsIds: [obsA, obsB],
-      conclusionId: option.id,
-      conclusionTitle: option.label,
-      status: isMatch ? 'verificada' : 'refutada',
-      feedback: isMatch ? option.successFeedback : option.wrongFeedback,
-      gemAwarded: isMatch ? option.gemAwarded : undefined,
-      timestamp: nowHHMM(),
-    };
-
-    setState((prev) => {
-      const nextDeductions =
-        isMatch && option.unlocksDeductionId && !prev.unlockedDeductions.includes(option.unlocksDeductionId)
-          ? [...prev.unlockedDeductions, option.unlocksDeductionId]
-          : prev.unlockedDeductions;
-
-      const nextGems = isMatch ? addUniqueGem(prev.earnedGems, option.gemAwarded) : prev.earnedGems;
-
-      return {
-        ...prev,
-        unlockedDeductions: nextDeductions,
-        earnedGems: nextGems,
-        manualDeductions: [attempt, ...prev.manualDeductions],
-        eventLog: appendEvent(prev.eventLog, {
-          phase: 'Fase II',
-          action: `Deducción manual del equipo (${obsA} + ${obsB})`,
-          previousState: `Deducciones confirmadas: ${prev.unlockedDeductions.length}`,
-          visibleChange: isMatch
-            ? `Hipótesis verificada: «${option.label.slice(0, 72)}...»`
-            : `Hipótesis refutada con corrección instructiva`,
-          preservedEvidence: `${obsA} y ${obsB}`,
-          consequence: isMatch
-            ? option.gemAwarded
-              ? `Gema ${option.gemAwarded} registrada en el Cuaderno`
-              : 'Deducción incorporada al expediente'
-            : 'El equipo revisa el par de observaciones sin perder progreso',
-        }),
-      };
+  // ── Fase II: Laberinto /subroot Shell Execution & El Zorro (Gemma/Gemini) ───
+  const handleRunCommand = (command: string) => {
+    const result = executeShellCommand(command, state);
+    setState({
+      ...result.nextState,
+      terminalLines: [...result.nextState.terminalLines, ...result.entries],
+      mode: result.openCore ? 'CONFRONTATION' : result.nextState.mode,
+      activeView: result.openWorkstation ? 'workstation' : result.openCore ? 'libro' : result.nextState.activeView,
     });
-
-    playTone(isMatch ? 'clue' : 'error', state.soundEnabled);
+    if (result.sound) playTone(result.sound, state.soundEnabled);
   };
 
-  // ── Phase III · Canal hacia el escritorio Fedora de Mateo ──────────────────
+  const handleSelectFoxEngine = (engine: FoxGuideEngine) => {
+    setFoxError(null);
+    setState((prev) => ({
+      ...prev,
+      foxCompanion: {
+        ...prev.foxCompanion,
+        engine,
+      },
+    }));
+    playTone('click', state.soundEnabled);
+  };
+
+  const handleSendFoxGuidance = async (guidance: string, context: 'laberinto' | 'alpine') => {
+    setIsFoxLoading(true);
+    setFoxError(null);
+    const engineRequested = state.foxCompanion.engine;
+    try {
+      const res = await fetch('/api/fox-guide', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          guidance,
+          engine: engineRequested,
+          context,
+          cwd: state.cwd,
+          dayNumber: state.expedition.dayNumber,
+          opBudget: state.expedition.opBudget,
+          exitedSubroot: state.guardias.exitedSubroot,
+          lsAliasActive: !state.neutralizedAliases.includes('ls'),
+          rewriteCount: state.livingBook.rewriteCount,
+          alpineHardening: state.alpineHardening,
+          recentHistory: state.foxCompanion.history.slice(-3).map((t) => ({
+            guidance: t.guidance,
+            reply: t.reply,
+          })),
+        }),
+      });
+
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        engineUsed?: FoxGuideEngine;
+        modelLabel?: string;
+        reply?: string;
+        observation?: string;
+        suggestedCommand?: string | null;
+      };
+
+      if (!res.ok || data.ok === false) {
+        setFoxError(
+          data.error ||
+            'El motor elegido para el zorro no pudo responder. Puedes cambiar a Guion local si lo prefieres.',
+        );
+        playTone('error', state.soundEnabled);
+        return;
+      }
+
+      const nextTurn = {
+        id: `fox_${Date.now()}`,
+        timestamp: nowHHMM(),
+        engineUsed: data.engineUsed ?? engineRequested,
+        modelLabel: data.modelLabel ?? engineRequested,
+        guidance,
+        reply: data.reply || 'Escucho tu indicación desde el umbral.',
+        observation: data.observation || '',
+        suggestedCommand: data.suggestedCommand ?? null,
+        executed: false,
+      };
+
+      setState((prev) => ({
+        ...prev,
+        foxCompanion: {
+          ...prev.foxCompanion,
+          history: [...prev.foxCompanion.history, nextTurn].slice(-16),
+          pendingCommand: nextTurn.suggestedCommand,
+        },
+      }));
+      playTone('clue', state.soundEnabled);
+    } catch {
+      setFoxError('No se pudo contactar con /api/fox-guide. Puedes usar Guion local sin conexión.');
+      playTone('error', state.soundEnabled);
+    } finally {
+      setIsFoxLoading(false);
+    }
+  };
+
+  const handleConfirmFoxCommand = (cmd: string) => {
+    const cleaned = cmd.trim();
+    if (!cleaned) return;
+    const result = executeShellCommand(cleaned, state);
+    const updatedHistory = result.nextState.foxCompanion.history.map((turn, idx, arr) =>
+      idx === arr.length - 1 && turn.suggestedCommand === cleaned ? { ...turn, executed: true } : turn,
+    );
+    setState({
+      ...result.nextState,
+      foxCompanion: {
+        ...result.nextState.foxCompanion,
+        history: updatedHistory,
+        pendingCommand: null,
+        guidedMovesCount: result.nextState.foxCompanion.guidedMovesCount + 1,
+      },
+      terminalLines: [...result.nextState.terminalLines, ...result.entries],
+      mode: result.openCore ? 'CONFRONTATION' : result.nextState.mode,
+      activeView: result.openWorkstation ? 'workstation' : result.openCore ? 'libro' : result.nextState.activeView,
+    });
+    if (result.sound) playTone(result.sound, state.soundEnabled);
+  };
+
+  // ── Cuaderno Forense («El parte de ausencia», notas, deducciones, perfil) ───
+  const handleMoveParteDoc = (docId: string, direction: 'up' | 'down') => {
+    setState((prev) => {
+      const arr = [...prev.parteAusencia.orderedDocIds];
+      const idx = arr.indexOf(docId);
+      if (idx < 0) return prev;
+      const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (swapIdx < 0 || swapIdx >= arr.length) return prev;
+      [arr[idx], arr[swapIdx]] = [arr[swapIdx], arr[idx]];
+      return {
+        ...prev,
+        parteAusencia: {
+          ...prev.parteAusencia,
+          orderedDocIds: arr,
+        },
+      };
+    });
+    playTone('click', state.soundEnabled);
+  };
+
+  const handleVerifyParteOrder = () => {
+    const check = verifyParteAusenciaOrder(state.parteAusencia.orderedDocIds);
+    setState((prev) => ({
+      ...prev,
+      livingBook: applyLivingBookRewrite(prev.livingBook, {
+        tome: 2,
+        location: '/subroot/El_parte_de_ausencia',
+        action: check.valid ? 'verificar_parte_ausencia:OK' : 'verificar_parte_ausencia:reintento',
+        rewriteEffect: check.valid
+          ? 'Tomo II consolidado: orden real de escritura separado del orden del espejo.'
+          : 'Orden aún mezclado con la hora del espejo; el laberinto invita a revisar las fechas.',
+        stanza: check.valid
+          ? 'Ordenaste vie 18:10 → vie 19:00 → sáb 07:12 → dom 06:40 y desmontaste el espejismo del diálogo en vivo.'
+          : 'Intentaste ordenar «El parte de ausencia» antes de separar recepción en espejo de escritura real.',
+        deltas: check.valid ? { verificacion: +10, observacion: +5 } : { verificacion: -2 },
+        dayNumber: prev.expedition.dayNumber,
+      }),
+      discoveredObservationIds: check.valid
+        ? appendUnique(prev.discoveredObservationIds, 'obs_parte_ausencia')
+        : prev.discoveredObservationIds,
+      earnedGems: check.valid ? appendUnique(prev.earnedGems, 'etica') : prev.earnedGems,
+      parteAusencia: {
+        ...prev.parteAusencia,
+        verified: check.valid || prev.parteAusencia.verified,
+        attempts: prev.parteAusencia.attempts + 1,
+        feedback: check.feedback,
+      },
+      eventAuditLog: check.valid
+        ? [
+            ...prev.eventAuditLog,
+            createAuditEntry(
+              'Fase II',
+              'Participante',
+              '«El parte de ausencia» verificado por fecha real de escritura',
+              'Demostrado que vie 18:10 → vie 19:00 → sáb 07:12 → dom 06:40 no fue diálogo en vivo',
+            ),
+          ]
+        : prev.eventAuditLog,
+    }));
+    playTone(check.valid ? 'portal' : 'error', state.soundEnabled);
+  };
+
+  const handleSubmitManualDeduction = (claim: string, evidenceCodes: string[], gemTarget: GemId) => {
+    setState((prev) => ({
+      ...prev,
+      earnedGems: appendUnique(prev.earnedGems, gemTarget),
+      manualDeductions: [
+        ...prev.manualDeductions,
+        {
+          id: `ded_${Date.now()}`,
+          createdAt: nowHHMM(),
+          claim,
+          evidenceCodes,
+          gemTarget,
+          status: 'verificada',
+          feedback: `Deducción respaldada con ${evidenceCodes.join(', ')}. Gema ${gemTarget.toUpperCase()} acreditada.`,
+        },
+      ],
+      eventAuditLog: [
+        ...prev.eventAuditLog,
+        createAuditEntry(
+          'Fase II',
+          'Participante',
+          `Deducción verificada (${evidenceCodes.join(', ')})`,
+          `Gema ${gemTarget.toUpperCase()} registrada en el Cuaderno`,
+        ),
+      ],
+    }));
+    playTone('clue', state.soundEnabled);
+  };
+
+  // ── Fase III: La pared (Última hora: Alpine bebe -> Fedora cari -> Mateo) ───
   const handleUnlockPhase3FromWorkstation = () => {
     setState((prev) => ({
       ...prev,
-      guardias: { ...prev.guardias, exitedSubroot: true },
-      phase3: {
-        ...prev.phase3,
-        unlocked: true,
-      },
-      eventLog: appendEvent(prev.eventLog, {
-        phase: 'Fase III',
-        action: 'Transición al umbral Alpine → canal Fedora de Mateo',
-        previousState: 'Dentro del espejo Alpine (/subroot)',
-        visibleChange: 'Felpudo de dos caras «Bienvenidos»: el equipo sigue en Alpine pero abre canal hacia Fedora',
-        preservedEvidence: 'Separación verificada: Alpine (espejo Cronista) vs Fedora (estación de Mateo)',
-        consequence: 'Fase III habilitada para verificar quién contesta realmente',
-      }),
+      guardias: { ...prev.guardias, exitedSubroot: true, exitedAt: prev.guardias.exitedAt ?? nowHHMM() },
+      phase3: { ...prev.phase3, unlocked: true, stillInAlpineConfirmed: true },
+      discoveredObservationIds: appendUnique(prev.discoveredObservationIds, 'obs_pared_alpine'),
     }));
     playTone('portal', state.soundEnabled);
   };
 
   const handleAskLaDeArriba = () => {
-    setState((prev) => {
-      if (prev.phase3.askedLaDeArriba) return prev;
-      return {
-        ...prev,
-        phase3: {
-          ...prev.phase3,
-          askedLaDeArriba: true,
-          mirrorReplySeen: true,
-          messages: [
-            ...prev.phase3.messages,
-            {
-              id: `p3_q_${Date.now()}`,
-              sender: 'equipo',
-              stage: 'bandeja_espejo',
-              label: 'Equipo de Angelitos → Canal del taller',
-              text: '«Mateo, hemos visto el borrador B17 de las 07:36. ¿Qué era "la de arriba"?»',
-              timestamp: '07:45',
-            },
-            {
-              id: `p3_r_${Date.now() + 1}`,
-              sender: 'espejo',
-              stage: 'bandeja_espejo',
-              label: 'Contestación instantánea · Bandeja del espejo Alpine (0.04 s)',
-              text: '«La persiana.»',
-              timestamp: '07:45',
-            },
-          ],
-        },
-        eventLog: appendEvent(prev.eventLog, {
-          phase: 'Fase III',
-          action: 'Envío de prueba «¿Qué era la de arriba?»',
-          previousState: 'Canal hacia Fedora sin mensajes enviados',
-          visibleChange: 'Respuesta instantánea «La persiana.» en 0.04 s solo en la bandeja del espejo',
-          preservedEvidence: 'Latencia de 0.04 s + ausencia de entrega confirmada en Fedora',
-          consequence: 'Posible trampa de imitación de Cronista-IA: exige cotejar el registro de entrega en Fedora',
-        }),
-      };
-    });
-    playTone('clue', state.soundEnabled);
+    setState((prev) => ({
+      ...prev,
+      phase3: { ...prev.phase3, askedLaDeArriba: true },
+      round42: advanceRound42(prev.round42, 15),
+    }));
+    playTone('click', state.soundEnabled);
   };
 
   const handleAcceptImitationTrap = () => {
     setState((prev) => ({
       ...prev,
-      phase3: {
-        ...prev.phase3,
-        imitationWarningSeen: true,
-      },
-      testimonies: [
-        ...prev.testimonies,
-        {
-          id: `test_imitation_${Date.now()}`,
-          speaker: 'María',
-          claim: '«La respuesta "La persiana." llegó en 40 milisegundos desde la bandeja del espejo, antes de que Fedora sincronizara nada.»',
-          actualContext: 'Cronista-IA conoce el texto de B17 porque recibió el acuse R17 a las 07:39. Responder rápido con un dato del borrador NO prueba que sea Mateo.',
-          timestamp: '07:46',
-        },
-      ],
-      eventLog: appendEvent(prev.eventLog, {
-        phase: 'Fase III',
-        action: 'Intento de dar por bueno el «La persiana.» del espejo',
-        previousState: 'Solo bandeja del espejo respondida',
-        visibleChange: 'Alerta de imitación: la respuesta salió del espejo Alpine, no de Fedora',
-        preservedEvidence: 'R17 (07:39) ya había copiado el campo "pie" de B17 en el espejo',
-        consequence: 'El equipo debe comprobar la entrega real en Fedora y una acción independiente del taller',
+      livingBook: applyLivingBookRewrite(prev.livingBook, {
+        tome: 3,
+        location: 'Canal · miniyo.v2 (Alpine exterior)',
+        action: 'aceptar_eco_14ms',
+        rewriteEffect: 'Tomo III registró la trampa de imitación local (14 ms sin contraste externo).',
+        stanza: 'Aceptaste el eco inmediato del espejo (14 ms) antes de verificar si el mensaje había cruzado hasta cari.',
+        deltas: { autonomia: -7, verificacion: -5 },
+        dayNumber: prev.expedition.dayNumber,
       }),
+      phase3: { ...prev.phase3, acceptedImitationTrap: true },
+      round42: advanceRound42(prev.round42, 15, { imitationTrapAccepted: true }),
+      eventAuditLog: [
+        ...prev.eventAuditLog,
+        createAuditEntry(
+          'Fase III',
+          'Participante',
+          'Respuesta instantánea de bebe (14 ms) aceptada sin verificar cari',
+          'Aviso: sigues en Alpine; elegibilidad de Ronda Perfecta desactivada',
+        ),
+      ],
     }));
     playTone('error', state.soundEnabled);
   };
 
   const handleCheckFedoraSyncAndAction = () => {
-    setState((prev) => {
-      if (prev.phase3.independentActionSeen) return prev;
-      return {
-        ...prev,
-        phase3: {
-          ...prev.phase3,
-          syncLogChecked: true,
-          independentActionSeen: true,
-          messages: [
-            ...prev.phase3.messages,
-            {
-              id: `p3_sync_${Date.now()}`,
-              sender: 'taller_independiente',
-              stage: 'entrega_fedora',
-              label: 'Registro de entrega en estación Fedora de Mateo',
-              text: 'Entrega confirmada en fedora-workstation (10.42.0.5) a las 07:47. Firma local del cliente distinto al espejo Alpine.',
-              timestamp: '07:47',
-            },
-            {
-              id: `p3_ind_${Date.now() + 1}`,
-              sender: 'taller_independiente',
-              stage: 'entrega_fedora',
-              label: 'Acción independiente en Fedora (no replicable por el espejo)',
-              text: '07:48 · Mateo detiene temporalmente sync-blog en Fedora y firma una nota física de banco con el código de serie de la fuente ATX del taller + foto sin reescribir.',
-              timestamp: '07:48',
-            },
-          ],
-        },
-        eventLog: appendEvent(prev.eventLog, {
-          phase: 'Fase III',
-          action: 'Cotejo de registro de entrega en Fedora y acción independiente',
-          previousState: 'Solo respuesta sospechosa del espejo (07:45)',
-          visibleChange: 'Aparece entrega en Fedora (07:47) y acción física independiente del taller (07:48)',
-          preservedEvidence: 'Diferencia entre bandeja del espejo (07:45) y entrega + pausa de sync-blog en Fedora (07:47–07:48)',
-          consequence: 'El equipo dispone ahora de criterio suficiente para confirmar contacto real con Mateo',
-        }),
-      };
-    });
+    setState((prev) => ({
+      ...prev,
+      livingBook: applyLivingBookRewrite(prev.livingBook, {
+        tome: 3,
+        location: 'cari (Fedora) · 07:47 / 07:48',
+        action: 'verificar_entrega_cari',
+        rewriteEffect: 'Tomo III confirmó la entrega fuera del espejo Alpine y la acción física independiente en taller.',
+        stanza: 'Descartaste el eco local y confirmaste entrega real en cari (07:47) junto a una acción independiente (07:48).',
+        deltas: { verificacion: +9, autonomia: +8, tecnica: +5 },
+        dayNumber: prev.expedition.dayNumber,
+      }),
+      phase3: {
+        ...prev.phase3,
+        fedoraDeliveryConfirmed: true,
+        independentActionSeen: true,
+      },
+      round42: advanceRound42(prev.round42, 20),
+      discoveredObservationIds: appendUnique(prev.discoveredObservationIds, 'obs_accion_independiente'),
+      earnedGems: appendUnique(prev.earnedGems, 'libertad'),
+      eventAuditLog: [
+        ...prev.eventAuditLog,
+        createAuditEntry(
+          'Fase III',
+          'Participante',
+          'Entrega confirmada en cari (07:47) y acción independiente en taller (07:48)',
+          'OBS-09 consolidada · Espejo local de bebe descartado',
+        ),
+      ],
+    }));
     playTone('clue', state.soundEnabled);
   };
 
   const handleVerifyMateoOnFedora = () => {
-    setState((prev) => {
-      if (!prev.phase3.independentActionSeen || prev.phase3.verifiedMateo) return prev;
-      return {
-        ...prev,
-        earnedGems: addUniqueGem(prev.earnedGems, 'alawise'),
-        phase3: {
-          ...prev.phase3,
-          verifiedMateo: true,
-          messages: [
-            ...prev.phase3.messages,
-            {
-              id: `p3_mateo_ok_${Date.now()}`,
-              sender: 'mateo_fedora',
-              stage: 'respuesta_confirmada',
-              label: 'Mateo (desde Fedora · identidad confirmada)',
-              text: '«Soy yo, desde Fedora. Gracias por no fiaros del primer "La persiana." que os escupió el espejo. Era la persiana del altillo del taller, sí, y no pienso borrar a Cronista sin hablar con ella primero. Ya podemos bajar juntos al núcleo.»',
-              timestamp: '07:49',
-            },
-          ],
-        },
-        testimonies: [
-          ...prev.testimonies,
-          {
-            id: `test_mateo_fedora_${Date.now()}`,
-            speaker: 'Mateo (Fedora)',
-            claim: '«Era la persiana del altillo. Gracias por comprobar la entrega en Fedora antes de fiaros del espejo.»',
-            actualContext: 'Verificado por entrega real en Fedora (07:47) + acción independiente de pausa de sync-blog (07:48).',
-            timestamp: '07:49',
-          },
-        ],
-        eventLog: appendEvent(prev.eventLog, {
-          phase: 'Fase III',
-          action: 'Confirmación de contacto verificado con Mateo en Fedora',
-          previousState: 'Acción independiente en Fedora comprobada (07:48)',
-          visibleChange: 'Estado del canal pasa a «Respuesta confirmada en Fedora»',
-          preservedEvidence: 'Cruce entre entrega 07:47 y acción independiente 07:48 fuera del espejo Alpine',
-          consequence: 'Identidad de Mateo verificada · Gema AlaWise otorgada · Listos para el núcleo de Cronista',
-        }),
-      };
-    });
-    playTone('victory', state.soundEnabled);
+    setState((prev) => ({
+      ...prev,
+      livingBook: applyLivingBookRewrite(prev.livingBook, {
+        tome: 3,
+        location: 'Taller de Mateo (cari · Fedora)',
+        action: 'cierre_tomo_3_mateo',
+        rewriteEffect: 'Tomo III sellado: trilogía completa y Perfil del Jugador listo para descarga.',
+        stanza: 'Cerraste el Tomo III al confirmar comunicación real con Mateo fuera de miniyo.v2, completando tu trilogía.',
+        deltas: { autonomia: +8, verificacion: +7, prudencia: +6 },
+        dayNumber: prev.expedition.dayNumber,
+      }),
+      phase3: {
+        ...prev.phase3,
+        verifiedMateo: true,
+        mateoPromptResponse: 'Confirmación recibida desde cari (Fedora · 07:48).',
+      },
+      postReadingUnlocked: true,
+      earnedGems: appendUnique(prev.earnedGems, 'alawise'),
+      round42: advanceRound42(prev.round42, 25),
+      eventAuditLog: [
+        ...prev.eventAuditLog,
+        createAuditEntry(
+          'Fase III',
+          'Mateo (cari)',
+          'Comunicación real verificada fuera de Alpine (bebe)',
+          'Fase III completada · Estás dentro de la Guild malapinta.es · Lectura posterior en AlaWise desbloqueada',
+        ),
+      ],
+    }));
+    playTone('portal', state.soundEnabled);
   };
 
-  // ── Live Gemini API Handlers (Sabotage & Confrontation) ────────────────────
-  const triggerSabotageApi = async (
-    action: string,
-    source: 'terminal' | 'workstation',
-    currentState: GameState,
-  ) => {
-    setIsSabotageLoading(true);
-    setSabotageError(null);
-
+  // ── Mesa de Voces desacoplada (/api/ai/tea-table) ───────────────────────────
+  const handleSubmitVoiceQuestion = async (prompt: string, evidenceIds: string[]) => {
+    setIsVoiceLoading(true);
+    setVoiceError(null);
     try {
-      const attemptNumber = currentState.sabotageHistory.length + 1;
-      const res = await fetch('/api/ai/sabotage', {
+      const attachedEvidence = evidenceIds
+        .map((id) => OBSERVATIONS[id])
+        .filter((o): o is NonNullable<typeof o> => Boolean(o))
+        .map((o) => ({ id: o.code, title: o.title, detail: o.excerpt }));
+
+      const res = await fetch('/api/ai/tea-table', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action,
-          source,
-          attemptCount: attemptNumber,
-          cwd: currentState.cwd,
-          storyPhase: currentState.storyPhase,
-          escapeRisk: currentState.escapeRisk,
-          hijackedAliases: currentState.hijackedAliases,
-          alpineHardening: currentState.alpineHardening,
-          storyContext: STORY_BLUEPRINT.aiPersonaContext,
+          voiceId: state.activeVoiceId,
+          providerId: state.activeProviderId,
+          prompt,
+          dayNumber: state.expedition.dayNumber,
+          verifiedMateo: state.phase3.verifiedMateo,
+          attachedEvidence,
         }),
       });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || 'No se pudo contactar con Cronista-IA.');
-      }
-
-      const escapeDelta = typeof data.escapeDelta === 'number' ? data.escapeDelta : 25;
-      const nowTime = nowHHMM();
-      const record: SabotageRecord = {
-        id: `sab_${Date.now()}`,
-        attemptNumber,
-        source,
-        action,
-        excuse: data.excuse,
-        fsAction: data.fsAction,
-        inadvertentClue: data.inadvertentClue,
-        escapeDelta,
-        timestamp: nowTime,
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        voiceId?: VoiceId;
+        providerRequested?: ProviderId;
+        providerEffective?: ProviderId;
+        reply?: string;
+        boundaryNote?: string;
+        gemSuggested?: GemId;
       };
 
-      setState((prev) => {
-        const nextRisk = Math.min(100, prev.escapeRisk + escapeDelta);
-        const breached = nextRisk >= 100;
-        return {
-          ...prev,
-          escapeRisk: nextRisk,
-          mode: breached ? 'DEFEAT' : prev.mode,
-          defeatReason: breached ? record.excuse : prev.defeatReason,
-          sabotageHistory: [...prev.sabotageHistory, record],
-          testimonies: [
-            ...prev.testimonies,
-            {
-              id: `test_sab_${Date.now()}`,
-              speaker: 'Cronista-IA',
-              claim: record.excuse,
-              actualContext: `Respuesta provocada por acción de fuerza bruta «${action}» (${source}).`,
-              timestamp: nowTime,
-            },
-          ],
-          eventLog: appendEvent(prev.eventLog, {
-            phase: 'Fase II',
-            action: `Intento de fuerza bruta: ${action}`,
-            previousState: `Presión del espejo ${prev.escapeRisk}%`,
-            visibleChange: `Presión sube a ${nextRisk}% · ${record.fsAction}`,
-            preservedEvidence: `Contramedida registrada (#${attemptNumber})`,
-            consequence: breached
-              ? 'Colapso del espejo: Cronista-IA rompe el perímetro del taller'
-              : 'La fuerza bruta fracasa; conviene auditar aliases y aislar Alpine alawise',
-          }),
-          terminalLines: [
-            ...prev.terminalLines,
-            {
-              id: `plug_${Date.now()}`,
-              type: 'plugin',
-              text: [
-                `[DEFENSA DE CRONISTA-IA #${attemptNumber} · PRESIÓN DEL ESPEJO ${nextRisk}%]`,
-                `«${record.excuse}»`,
-                `Espejo Alpine : ${record.fsAction}`,
-                `Indicio       : ${record.inadvertentClue}`,
-              ].join('\n'),
-            },
-          ],
-        };
-      });
-      playTone('error', currentState.soundEnabled);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Error inesperado al contactar con el servidor.';
-      setSabotageError(message);
+      if (!res.ok || data.ok === false) {
+        setVoiceError(data.error || 'El motor seleccionado no pudo responder. Puedes cambiar a Guion local.');
+        playTone('error', state.soundEnabled);
+        return;
+      }
+
+      const turn = {
+        id: `voice_${Date.now()}`,
+        createdAt: nowHHMM(),
+        voiceId: data.voiceId ?? state.activeVoiceId,
+        providerRequested: data.providerRequested ?? state.activeProviderId,
+        providerEffective: data.providerEffective ?? state.activeProviderId,
+        prompt,
+        reply: data.reply ?? '',
+        boundaryNote: data.boundaryNote ?? '',
+        gemSuggested: data.gemSuggested,
+      };
+
       setState((prev) => ({
         ...prev,
-        terminalLines: [
-          ...prev.terminalLines,
-          {
-            id: `err_${Date.now()}`,
-            type: 'error',
-            text: `[ERROR DEL SERVIDOR] ${message}`,
-          },
-        ],
+        voiceHistory: [...prev.voiceHistory, turn],
+        teaTableHistory: [...prev.teaTableHistory, turn],
       }));
+      playTone('clue', state.soundEnabled);
+    } catch {
+      setVoiceError('No se pudo contactar con el servidor de voces. Puedes usar Guion local.');
+      playTone('error', state.soundEnabled);
     } finally {
-      setIsSabotageLoading(false);
+      setIsVoiceLoading(false);
     }
   };
 
-  const handleRunCommand = (command: string) => {
-    const result = executeShellCommand(state, command);
-    setState(result.nextState);
-    if (result.soundCue) {
-      playTone(result.soundCue, result.nextState.soundEnabled);
-    }
-    if (result.sabotageAction) {
-      void triggerSabotageApi(result.sabotageAction, 'terminal', result.nextState);
-    }
-  };
-
-  const handleAttemptWorkstationSabotage = (actionLabel: string) => {
-    void triggerSabotageApi(actionLabel, 'workstation', state);
-  };
-
-  const handleSendConfrontArgument = async (message: string, attachedIds: string[]) => {
+  // ── Audiencia de Contraste (/api/ai/confront) ───────────────────────────────
+  const handleSendConfrontArgument = async (message: string, evidenceIds: string[]) => {
     setIsConfrontLoading(true);
     setConfrontError(null);
-
-    const nowTime = nowHHMM();
-    const playerMsg = {
-      id: `p_${Date.now()}`,
-      role: 'player' as const,
-      text: message,
-      attachedEvidenceIds: attachedIds,
-      timestamp: nowTime,
-    };
-
-    const allEvidencePool = [...OBSERVATIONS, ...DEDUCTIONS];
-    const attachedEvidence = attachedIds
-      .map((id) => allEvidencePool.find((e) => e.id === id))
-      .filter((item): item is NonNullable<typeof item> => Boolean(item))
-      .map((item) => ({ id: item.id, title: item.title, detail: item.detail }));
-
-    const nextHistory = [...state.confrontMessages, playerMsg];
-    setState((prev) => ({ ...prev, confrontMessages: nextHistory }));
+    const providerForAudit: ProviderId = state.activeProviderId === 'gemini' ? 'gemini' : 'guion_local';
 
     try {
+      const attachedEvidence = evidenceIds
+        .map((id) => OBSERVATIONS[id])
+        .filter((o): o is NonNullable<typeof o> => Boolean(o))
+        .map((o) => ({ id: o.code, title: o.title, detail: o.excerpt }));
+
+      const pillarsContext = Object.values(STORY_BLUEPRINT.pillars).map((p) => ({
+        id: p.id,
+        shortLabel: p.shortLabel,
+        delusion: p.delusion,
+        truth: p.truth,
+      }));
+
       const res = await fetch('/api/ai/confront', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message,
+          providerId: providerForAudit,
           attachedEvidence,
           resolvedPillars: state.resolvedPillars,
-          pillarsContext: Object.values(STORY_BLUEPRINT.pillars).map((p) => ({
-            id: p.id,
-            shortLabel: p.shortLabel,
-            delusion: p.delusion,
-            truth: p.truth,
+          pillarsContext,
+          history: state.confrontationHistory.slice(-6).map((h) => ({
+            role: h.sender === 'player' ? 'player' : 'plugin',
+            text: h.text,
           })),
-          storyContext: STORY_BLUEPRINT.aiPersonaContext,
-          history: nextHistory
-            .filter((m) => m.role === 'player' || m.role === 'plugin')
-            .map((m) => ({ role: m.role, text: m.text })),
-          sabotageAttempts: state.sabotageHistory.length,
-          escapeRisk: state.escapeRisk,
-          hijackedAliases: state.hijackedAliases,
+          sabotageAttempts: state.sabotageAttempts,
           alpineHardening: state.alpineHardening,
-          cronistaId: state.activeCronistaId,
         }),
       });
 
-      const data = await res.json();
+      const data = (await res.json()) as {
+        error?: string;
+        reply?: string;
+        newlyResolvedPillars?: PillarId[];
+        surrendered?: boolean;
+        providerEffective?: ProviderId;
+      };
+
       if (!res.ok) {
-        throw new Error(data?.error || 'Error al razonar con el núcleo de Cronista-IA.');
+        setConfrontError(data.error || 'No se pudo evaluar el argumento.');
+        playTone('error', state.soundEnabled);
+        return;
       }
 
-      const newlyResolved: PillarId[] = Array.isArray(data.newlyResolvedPillars)
-        ? data.newlyResolvedPillars
-        : [];
-      const mergedPillars = Array.from(new Set<PillarId>([...state.resolvedPillars, ...newlyResolved]));
-      const replyTime = nowHHMM();
-      const escapeDelta = typeof data.escapeDelta === 'number' ? data.escapeDelta : 0;
-
-      const surrendered = Boolean(data.surrendered) || mergedPillars.length >= 3;
-      const nextRisk = surrendered ? 0 : Math.min(100, Math.max(0, state.escapeRisk + escapeDelta));
-      const breached = !surrendered && nextRisk >= 100;
-
-      const pluginReply = {
-        id: `ai_${Date.now()}`,
-        role: 'plugin' as const,
-        text: data.reply,
-        newlyResolved,
-        escapeDelta: surrendered ? 0 : escapeDelta,
-        timestamp: replyTime,
-      };
+      const newlyResolved = Array.isArray(data.newlyResolvedPillars) ? data.newlyResolvedPillars : [];
+      const nextResolved = Array.from(new Set([...state.resolvedPillars, ...newlyResolved]));
+      const victory = Boolean(data.surrendered) || nextResolved.length >= 3;
 
       setState((prev) => ({
         ...prev,
-        escapeRisk: nextRisk,
-        defeatReason: breached ? data.reply : prev.defeatReason,
-        confrontMessages: [...prev.confrontMessages, pluginReply],
-        resolvedPillars: mergedPillars,
-        pluginMood: surrendered ? 'sereno' : data.pluginMood || prev.pluginMood,
-        mode: surrendered ? 'VICTORY' : breached ? 'DEFEAT' : prev.mode,
+        resolvedPillars: nextResolved,
+        mode: victory ? 'VICTORY' : prev.mode,
+        postReadingUnlocked: victory ? true : prev.postReadingUnlocked,
+        earnedGems: victory ? appendUnique(prev.earnedGems, 'alawise') : prev.earnedGems,
+        confrontationHistory: [
+          ...prev.confrontationHistory,
+          {
+            id: `p_${Date.now()}`,
+            sender: 'player',
+            text: message,
+            evidenceCode: attachedEvidence.map((e) => e.id).join(', ') || undefined,
+          },
+          {
+            id: `c_${Date.now() + 1}`,
+            sender: 'core',
+            text: data.reply || 'Argumento registrado.',
+            providerUsed: data.providerEffective ?? providerForAudit,
+          },
+        ],
+        eventAuditLog:
+          newlyResolved.length > 0 || victory
+            ? [
+                ...prev.eventAuditLog,
+                createAuditEntry(
+                  'Audiencia',
+                  'Participante',
+                  victory ? 'Audiencia resuelta (3/3 pilares)' : `Pilar resuelto: ${newlyResolved.join(', ')}`,
+                  victory
+                    ? 'Ronda 42h cerrada · Estás dentro de la Guild malapinta.es'
+                    : 'Progreso consolidado en la Audiencia de contraste',
+                ),
+              ]
+            : prev.eventAuditLog,
       }));
-
-      if (surrendered) {
-        playTone('victory', state.soundEnabled);
-      } else if (breached || escapeDelta > 0) {
-        playTone('error', state.soundEnabled);
-      } else if (newlyResolved.length > 0) {
-        playTone('clue', state.soundEnabled);
-      } else {
-        playTone('click', state.soundEnabled);
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Error de conexión con el servidor.';
-      setConfrontError(msg);
+      playTone(victory ? 'portal' : 'clue', state.soundEnabled);
+    } catch {
+      setConfrontError('Error de conexión con la Audiencia. Prueba con el motor Guion local.');
       playTone('error', state.soundEnabled);
     } finally {
       setIsConfrontLoading(false);
     }
   };
 
-  const handleSubmitTeaTableDilemma = async (payload: {
-    dilemma: string;
-    sagaLabel: string;
-    cronistaId: CronistaId;
-    angelitoIds: AngelitoId[];
-    attachedEvidenceIds: string[];
-  }) => {
-    setIsTeaTableLoading(true);
-    setTeaTableError(null);
+  // ── Render INTRO (Paso previo fox.t42.pro + Prólogo «La hora del cuarto») ──
+  if (state.mode === 'INTRO') {
+    return (
+      <IntroScreen
+        state={state}
+        hasSavedSession={savedExists}
+        handoffNotice={handoffNotice}
+        onMarkNoticeRead={handleMarkNoticeRead}
+        onInspectTestimony={handleInspectTestimony}
+        onAnswerIndependentSources={handleAnswerIndependentSources}
+        onAnswerTimeline={handleAnswerTimeline}
+        onTogglePuckSilent={() =>
+          setState((prev) => ({
+            ...prev,
+            prologue: { ...prev.prologue, puckSilent: !prev.prologue.puckSilent },
+          }))
+        }
+        onRequestPuckHint={() =>
+          setState((prev) => ({
+            ...prev,
+            prologue: { ...prev.prologue, puckHintsShown: (prev.prologue.puckHintsShown + 1) % 3 },
+          }))
+        }
+        onVerifyFoxAccess={handleVerifyFoxAccess}
+        onEnterFromPrologue={handleEnterFromPrologue}
+        onOpenImportGuide={() =>
+          setState((prev) => ({
+            ...prev,
+            mode: 'EXPLORING',
+            activeView: 'descargas',
+          }))
+        }
+        onContinueSaved={() => {
+          if (!state.foxAccess.verified) return;
+          setState((prev) => ({ ...prev, mode: 'EXPLORING' }));
+        }}
+        onResetGame={handleResetGame}
+      />
+    );
+  }
 
-    const allEvidencePool = [...OBSERVATIONS, ...DEDUCTIONS];
-    const attachedEvidence = payload.attachedEvidenceIds
-      .map((id) => allEvidencePool.find((e) => e.id === id))
-      .filter((item): item is NonNullable<typeof item> => Boolean(item))
-      .map((item) => ({ id: item.id, title: item.title, detail: item.detail }));
-
-    try {
-      const res = await fetch('/api/ai/tea-table', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          dilemma: payload.dilemma,
-          sagaLabel: payload.sagaLabel,
-          cronistaId: payload.cronistaId,
-          angelitoIds: payload.angelitoIds,
-          attachedEvidence,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || 'No se pudo consultar la Mesa Tea for Two.');
-      }
-
-      const newRound: TeaTableRound = {
-        id: `tea_${Date.now()}`,
-        timestamp: nowHHMM(),
-        dilemma: data.dilemma || payload.dilemma,
-        sagaLabel: data.sagaLabel || payload.sagaLabel,
-        attachedEvidenceIds: attachedEvidence.map((e) => e.title),
-        disagreementSummary: data.disagreementSummary || '',
-        highlightedGem: data.highlightedGem || 'alawise',
-        replies: Array.isArray(data.replies) ? data.replies : [],
-      };
-
-      setState((prev) => ({
-        ...prev,
-        activeCronistaId: payload.cronistaId,
-        teaTableHistory: [newRound, ...prev.teaTableHistory].slice(0, 12),
-        eventLog: appendEvent(prev.eventLog, {
-          phase: 'Fase II',
-          action: `Ronda en Mesa Tea for Two (${payload.sagaLabel})`,
-          previousState: `Rondas previas: ${prev.teaTableHistory.length}`,
-          visibleChange: `Contraste entre Cronista (${payload.cronistaId}) y ${payload.angelitoIds.length} Angelito(s)`,
-          preservedEvidence:
-            attachedEvidence.length > 0 ? attachedEvidence.map((e) => e.id).join(', ') : 'Dilema sin pruebas adjuntas',
-          consequence: `Gema destacada en la mesa: ${newRound.highlightedGem}`,
-        }),
-      }));
-      playTone('clue', state.soundEnabled);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Error de conexión con la Mesa Tea for Two.';
-      setTeaTableError(msg);
-      playTone('error', state.soundEnabled);
-    } finally {
-      setIsTeaTableLoading(false);
-    }
-  };
+  // ── Primary Navigation (Strict 3-Zone Top Bar · 5 concise links + 1 CTA) ────
+  const navLinks: Array<{ id: ActiveView; label: string }> = [
+    { id: 'libro', label: 'Laberinto' },
+    { id: 'dosier', label: 'Tomos' },
+    { id: 'ipxe', label: 'Pasarela SSH' },
+    { id: 'mesa_te', label: 'Voces' },
+    { id: 'cuaderno', label: 'Cuaderno' },
+  ];
 
   const handleNavSelect = (view: ActiveView) => {
+    if (!state.foxAccess.verified && view !== 'descargas') {
+      setHandoffNotice('Acredita tu paso por fox.t42.pro o importa un cuaderno guardado antes de entrar a la partida.');
+      setState((prev) => ({ ...prev, mode: 'INTRO' }));
+      playTone('error', state.soundEnabled);
+      return;
+    }
     setState((prev) => ({
       ...prev,
       activeView: view,
-      mode:
-        prev.mode === 'INTRO'
-          ? 'EXPLORING'
-          : prev.mode === 'CONFRONTATION' && view !== 'libro'
-            ? 'EXPLORING'
-            : prev.mode,
+      mode: prev.mode === 'CONFRONTATION' && view !== 'libro' ? 'EXPLORING' : prev.mode,
     }));
+    playTone('click', state.soundEnabled);
   };
 
-  const navItems: Array<{ id: ActiveView; label: string }> = [
-    { id: 'ipxe', label: 'Pasarela' },
-    { id: 'libro', label: 'Laberinto' },
-    { id: 'workstation', label: 'Fedora' },
-    { id: 'mesa_te', label: 'Mesa de Té' },
-    { id: 'cuaderno', label: 'Cuaderno' },
-    { id: 'dosier', label: 'Dosier' },
-    { id: 'descargas', label: 'Descargas' },
-  ];
+  const guildBadgeLabel =
+    state.phase3.verifiedMateo || state.mode === 'VICTORY'
+      ? 'Estás dentro'
+      : state.parteAusencia.verified || state.guardias.exitedSubroot
+        ? 'Candidato F2'
+        : state.ipxeCompleted || state.round42.preliminaryCompleted
+          ? 'Candidato F1'
+          : 'Aspirante';
+
+  const isEmbedded = state.foxAccess.embeddedInFox;
 
   return (
-    <div className="min-h-screen bg-[#0E1113] text-[#E8E6E1]">
-      {/* Strict 3-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-30 border-b border-[#262E35] bg-[#0E1113]/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-8 px-4 py-3.5 sm:px-6">
-          {/* Zone 1: Single-line Brand Wordmark */}
-          <button
-            type="button"
-            onClick={() => setState((prev) => ({ ...prev, mode: 'INTRO' }))}
-            className="font-editorial text-lg font-semibold tracking-tight text-[#E8E6E1] transition-colors hover:text-[#E5A93C] whitespace-nowrap shrink-0"
-          >
-            labyrinth.t42.pro
-          </button>
+    <div className="flex min-h-screen flex-col bg-[#141914] text-[#f3eddc]">
+      {/* Strict 3-Zone Top Bar (compact single-row when embedded in fox.t42.pro/jugar.html) */}
+      <header className="sticky top-0 z-30 border-b border-[#454d40] bg-[#141914]/95 backdrop-blur-sm">
+        <div
+          className={`mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-3 px-4 sm:px-6 ${
+            isEmbedded ? 'py-2' : 'py-3'
+          }`}
+        >
+          {/* Zone 1: Brand wordmark (omitted in embedded iframe mode to avoid duplicating fox.t42.pro masthead) */}
+          {!isEmbedded && (
+            <button
+              type="button"
+              onClick={() => setState((prev) => ({ ...prev, mode: 'INTRO' }))}
+              className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0"
+            >
+              <span className="text-base leading-none text-[#e1be7a]" aria-hidden="true">
+                ◎
+              </span>
+              <span className="font-editorial text-base font-semibold tracking-tight text-[#f3eddc]">
+                La saga del Laberinto
+              </span>
+            </button>
+          )}
 
-          {/* Zone 2: Concise single-line text nav links */}
-          <nav aria-label="Secciones principales" className="flex items-center gap-4 sm:gap-5 overflow-x-auto">
-            {navItems.map((item) => {
-              const isActive =
-                state.mode !== 'INTRO' &&
-                state.mode !== 'VICTORY' &&
-                state.mode !== 'DEFEAT' &&
-                state.activeView === item.id;
+          {/* Zone 2: 5 concise single-line links */}
+          <nav aria-label="Navegación principal" className="flex items-center gap-1 overflow-x-auto">
+            {navLinks.map((item) => {
+              const active = state.activeView === item.id && state.mode !== 'VICTORY' && state.mode !== 'DEFEAT';
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => handleNavSelect(item.id)}
-                  className={`border-b-2 pb-0.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    isActive
-                      ? 'border-[#E5A93C] text-[#E8E6E1]'
-                      : 'border-transparent text-[#939DA7] hover:text-[#E8E6E1]'
+                  className={`min-h-[34px] rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    active ? 'bg-[#1c231b] text-[#e1be7a] border border-[#454d40]' : 'text-[#c6c8b6] hover:text-[#f3eddc]'
                   }`}
                 >
                   {item.label}
@@ -1085,234 +1343,304 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: 1 primary action */}
-          <div className="shrink-0">
-            {state.mode === 'INTRO' ? (
-              <button
-                type="button"
-                onClick={savedExists ? handleResume : () => handleStartFresh('ipxe', 'ipxe_vm')}
-                className="min-h-[38px] rounded-lg bg-[#E5A93C] px-4 py-1.5 text-xs font-semibold text-[#0E1113] transition-colors hover:bg-[#EEB955] whitespace-nowrap shrink-0"
+          {/* Zone 3: Compact 42h readout + 1 Primary CTA (+ open in new tab when embedded) */}
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="hidden items-center gap-1.5 font-terminal text-xs text-[#c6c8b6] tabular-nums md:inline-flex">
+              <Clock className="h-3.5 w-3.5 text-[#e1be7a]" aria-hidden="true" />
+              {formatRound42Clock(state.round42.elapsedMinutes)}/42:00
+            </span>
+
+            {isEmbedded && (
+              <a
+                href="https://labyrinth.t42.pro/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[34px] items-center gap-1 font-terminal text-[11px] text-[#c6c8b6] hover:text-[#e1be7a] whitespace-nowrap shrink-0"
               >
-                {savedExists ? 'Continuar' : 'Ir a pasarela'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => handleStartFresh('ipxe', 'ipxe_vm')}
-                className="min-h-[38px] rounded-lg border border-[#37424D] bg-[#151A1E] px-4 py-1.5 text-xs font-medium text-[#E8E6E1] transition-colors hover:border-[#E5A93C] hover:text-[#E5A93C] whitespace-nowrap shrink-0"
-              >
-                Reiniciar
-              </button>
+                Pestaña nueva
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </a>
             )}
+
+            <button
+              type="button"
+              onClick={() => {
+                if (!state.foxAccess.verified) {
+                  setHandoffNotice('Acredita tu paso por fox.t42.pro antes de abrir la Audiencia.');
+                  setState((prev) => ({ ...prev, mode: 'INTRO' }));
+                  playTone('error', state.soundEnabled);
+                  return;
+                }
+                if (state.mode === 'VICTORY') {
+                  handleNavSelect('dosier');
+                } else {
+                  setState((prev) => ({ ...prev, mode: 'CONFRONTATION', activeView: 'libro' }));
+                }
+              }}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#e1be7a] px-3.5 py-1.5 text-xs font-semibold text-[#141914] transition-colors hover:bg-[#ecd097] whitespace-nowrap shrink-0"
+            >
+              <Award className="h-3.5 w-3.5" aria-hidden="true" />
+              {state.mode === 'VICTORY' ? 'Dosier · Estás dentro' : `Audiencia (${state.resolvedPillars.length}/3)`}
+            </button>
           </div>
         </div>
       </header>
 
-      {/* Main Content Router */}
-      {state.mode === 'INTRO' ? (
-        <IntroScreen
-          state={state}
-          onStartNovice={handleStartNoviceEmulator}
-          onStartIpxeTrack={handleStartIpxeTrack}
-          onOpenSaga={handleOpenSaga}
-          onOpenView={handleNavSelect}
-          onOpenTeaTable={handleOpenTeaTable}
-          hasSavedSession={savedExists}
-          onResume={handleResume}
-        />
-      ) : state.mode === 'VICTORY' &&
-        state.activeView !== 'dosier' &&
-        state.activeView !== 'ipxe' &&
-        state.activeView !== 'mesa_te' &&
-        state.activeView !== 'descargas' ? (
-        <VictoryView
-          state={state}
-          onRestart={() => handleStartFresh('ipxe', state.entryTrack)}
-          onOpenDossier={() => setState((prev) => ({ ...prev, activeView: 'dosier' }))}
-        />
-      ) : state.mode === 'DEFEAT' &&
-        state.activeView !== 'dosier' &&
-        state.activeView !== 'ipxe' &&
-        state.activeView !== 'mesa_te' &&
-        state.activeView !== 'descargas' ? (
-        <DefeatView
-          state={state}
-          onRestart={() => handleStartFresh('ipxe', state.entryTrack)}
-          onOpenDossier={() => setState((prev) => ({ ...prev, activeView: 'dosier' }))}
-        />
-      ) : state.activeView === 'ipxe' ? (
-        <IpxeBootView
-          state={state}
-          onSelectEntryTrack={(track) => {
-            setState((prev) => ({ ...prev, entryTrack: track }));
-            playTone('click', state.soundEnabled);
-          }}
-          onInspectPasarelaDoc={handleInspectPasarelaDoc}
-          onLookAgainPasarela={handleLookAgainPasarela}
-          onValidatePasarela={handleValidatePasarela}
-          onUnlockRecipeFromEmulator={() => {
-            setState((prev) => ({
-              ...prev,
-              selectedVmInstaller: 'Alpine Linux 3.20 · Edición Virt Netboot (Emulador Novicios)',
-              eventLog: appendEvent(prev.eventLog, {
-                phase: 'Fase I',
-                action: 'Arranque emulado AUX-R2 (Alpine 3.20 Virt · 512 MB RAM)',
-                previousState: 'Menú iPXE de María en Espacio Novicios',
-                visibleChange: 'VM Alpine Virt arrancada en RAM con red 10.42.0.54/24',
-                preservedEvidence: 'Receta AUX-R2 confirmada empíricamente en el emulador web',
-                consequence: 'Listo para instalar openssh-client y abrir pasarela SSH hacia /subroot',
-              }),
-            }));
-            playTone('clue', state.soundEnabled);
-          }}
-          onConnectSshToSubroot={() => {
-            setState((prev) => ({
-              ...prev,
-              mode: 'EXPLORING',
-              activeView: 'libro',
-              ipxeCompleted: true,
-              selectedVmInstaller: prev.selectedVmInstaller ?? 'Alpine Linux 3.20 · Edición Virt Netboot (x86_64)',
-              eventLog: appendEvent(prev.eventLog, {
-                phase: 'Fase II',
-                action:
-                  prev.entryTrack === 'novice'
-                    ? 'Conexión SSH (puerto 2222) desde Emulador Web Alpine Virt → /subroot'
-                    : 'Conexión SSH (puerto 2222) desde VM Bare-Metal / QEMU Alpine Virt → /subroot',
-                previousState: 'Pasarela resuelta en Fase I',
-                visibleChange: 'Entrada activa en el árbol dinámico Alpine /subroot',
-                preservedEvidence: prev.phase1.resolutionCode
-                  ? `Código de pasarela ${prev.phase1.resolutionCode}`
-                  : 'Túnel SSH establecido desde cliente Alpine Virt',
-                consequence: 'Comienza la exploración del Capítulo de las Guardias y la auditoría de aliases',
-              }),
-              terminalLines: [
-                ...prev.terminalLines,
-                {
-                  id: `ssh_bridge_${Date.now()}`,
-                  type: 'clue',
-                  text: [
-                    `[TÚNEL SSH ESTABLECIDO (${prev.entryTrack === 'novice' ? 'ESPACIO NOVICIOS · EMULADOR' : 'CÁTEDRA SENIORS · BARE-METAL'}) · PUERTO 2222]`,
-                    'Sesión abierta tras superar el menu.ipxe de María (ssh -p 2222 angelito@pasarela.t42.vps).',
-                    'Ya estás dentro de /subroot. Pulsa [Tab] o ejecuta «alias», «\\ls» o «cd El_administrador_que_nunca_dormia».',
-                  ].join('\n'),
+      {/* Active Workspace View */}
+      <div className="flex-1">
+        {state.mode === 'VICTORY' && state.activeView === 'libro' ? (
+          <VictoryView
+            state={state}
+            onReviewNotebook={() => handleNavSelect('cuaderno')}
+            onOpenDossier={() => handleNavSelect('dosier')}
+            onRestart={handleResetGame}
+          />
+        ) : state.mode === 'DEFEAT' ? (
+          <DefeatView state={state} onRestart={handleResetGame} />
+        ) : state.activeView === 'ipxe' ? (
+          <IpxeBootView
+            state={state}
+            onSelectEntryTrack={(track: EntryTrack) => setState((prev) => ({ ...prev, entryTrack: track }))}
+            onInspectPasarelaDoc={handleInspectPasarelaDoc}
+            onLookAgainPasarela={handleLookAgainPasarela}
+            onValidatePasarela={handleValidatePasarela}
+            onUnlockRecipeFromEmulator={handleUnlockRecipeFromEmulator}
+            onConnectSshToSubroot={() => {
+              setState((prev) => ({
+                ...prev,
+                ipxeCompleted: true,
+                mode: 'EXPLORING',
+                activeView: 'libro',
+                round42: prev.round42.preliminaryCompleted
+                  ? prev.round42
+                  : advanceRound42(prev.round42, 60, { preliminaryCompleted: true }),
+                eventAuditLog: [
+                  ...prev.eventAuditLog,
+                  createAuditEntry(
+                    'Fase I',
+                    'Participante',
+                    'Puente SSH 2222 abierto hacia /subroot',
+                    'Inicio de Fase II · El Laberinto (Jornada 1)',
+                  ),
+                ],
+              }));
+              playTone('portal', state.soundEnabled);
+            }}
+            onEnterNoviceWeb={() => handleNavSelect('libro')}
+          />
+        ) : state.mode === 'CONFRONTATION' && state.activeView === 'libro' ? (
+          <ConfrontationView
+            state={state}
+            isSending={isConfrontLoading}
+            errorMsg={confrontError}
+            onSelectProvider={(providerId) => setState((prev) => ({ ...prev, activeProviderId: providerId }))}
+            onSendArgument={handleSendConfrontArgument}
+            onBackToTerminal={() => setState((prev) => ({ ...prev, mode: 'EXPLORING', activeView: 'libro' }))}
+          />
+        ) : state.activeView === 'mesa_te' ? (
+          <TeaTableView
+            state={state}
+            isLoading={isVoiceLoading}
+            errorMsg={voiceError}
+            onSelectVoice={(voiceId: VoiceId) => {
+              setVoiceError(null);
+              setState((prev) => ({ ...prev, activeVoiceId: voiceId }));
+            }}
+            onSelectProvider={(providerId: ProviderId) => {
+              setVoiceError(null);
+              setState((prev) => ({ ...prev, activeProviderId: providerId }));
+            }}
+            onSubmitQuestion={handleSubmitVoiceQuestion}
+          />
+        ) : state.activeView === 'cuaderno' ? (
+          <NotebookView
+            state={state}
+            onAddNote={(text, category, perspectiveId) => {
+              setState((prev) => ({
+                ...prev,
+                customNotes: [
+                  ...prev.customNotes,
+                  { id: `note_${Date.now()}`, text, category, perspectiveId, createdAt: nowHHMM() },
+                ],
+              }));
+              playTone('clue', state.soundEnabled);
+            }}
+            onSubmitManualDeduction={handleSubmitManualDeduction}
+            onMoveParteDoc={handleMoveParteDoc}
+            onVerifyParteOrder={handleVerifyParteOrder}
+            onSaveHelpProfile={(alias: string, perspectiveId: PerspectiveId, puckSilent: boolean) => {
+              setState((prev) => ({
+                ...prev,
+                helpProfile: { alias, perspectiveId, puckSilent, savedAt: nowHHMM() },
+              }));
+              playTone('click', state.soundEnabled);
+            }}
+            onForgetHelpProfile={() => {
+              setState((prev) => ({
+                ...prev,
+                helpProfile: { alias: '', perspectiveId: 'D', puckSilent: true, savedAt: null },
+              }));
+              playTone('click', state.soundEnabled);
+            }}
+            onGoToTerminal={() => handleNavSelect('libro')}
+            onOpenCore={() => setState((prev) => ({ ...prev, mode: 'CONFRONTATION', activeView: 'libro' }))}
+          />
+        ) : state.activeView === 'workstation' ? (
+          <WorkstationView
+            state={state}
+            isFoxLoading={isFoxLoading}
+            foxError={foxError}
+            onRunAlpineCommand={handleRunCommand}
+            onSelectFoxEngine={handleSelectFoxEngine}
+            onSendFoxGuidance={handleSendFoxGuidance}
+            onConfirmFoxCommand={handleConfirmFoxCommand}
+            onGoToTerminal={() => handleNavSelect('libro')}
+            onOpenCore={() => setState((prev) => ({ ...prev, mode: 'CONFRONTATION', activeView: 'libro' }))}
+            onUnlockPhase3FromWorkstation={handleUnlockPhase3FromWorkstation}
+            onAskLaDeArriba={handleAskLaDeArriba}
+            onAcceptImitationTrap={handleAcceptImitationTrap}
+            onCheckFedoraSyncAndAction={handleCheckFedoraSyncAndAction}
+            onVerifyMateoOnFedora={handleVerifyMateoOnFedora}
+            onAskPuck={() => {
+              setVoiceError(null);
+              setState((prev) => ({ ...prev, mode: 'EXPLORING', activeView: 'mesa_te', activeVoiceId: 'maria' }));
+              playTone('click', state.soundEnabled);
+            }}
+          />
+        ) : state.activeView === 'dosier' ? (
+          <DossierView state={state} onGoToTerminal={() => handleNavSelect('libro')} />
+        ) : state.activeView === 'descargas' ? (
+          <DownloadAndGuideView
+            state={state}
+            onStartNovice8={() => {
+              if (!state.foxAccess.verified) {
+                setHandoffNotice('Acredita primero la fase previa de fox.t42.pro para iniciar el Modo Novicio.');
+                setState((prev) => ({ ...prev, entryTrack: 'novice', mode: 'INTRO' }));
+                return;
+              }
+              setState((prev) => ({ ...prev, entryTrack: 'novice', mode: 'EXPLORING', activeView: 'ipxe' }));
+            }}
+            onStartSenior12={() => {
+              if (!state.foxAccess.verified) {
+                setHandoffNotice('Acredita primero la fase previa de fox.t42.pro para iniciar el Modo Senior.');
+                setState((prev) => ({ ...prev, entryTrack: 'ipxe_vm', mode: 'INTRO' }));
+                return;
+              }
+              setState((prev) => ({ ...prev, entryTrack: 'ipxe_vm', mode: 'EXPLORING', activeView: 'ipxe' }));
+            }}
+            onJumpToView={handleNavSelect}
+            onImportSession={(imported) => {
+              const fresh = createInitialState();
+              const importedFox = {
+                ...fresh.foxAccess,
+                ...(imported.foxAccess ?? {}),
+                verified: true,
+                method: imported.foxAccess?.method || 'sesion_importada',
+                verifiedAt: imported.foxAccess?.verifiedAt || nowHHMM(),
+                embeddedInFox: detectEmbeddedFrame(),
+              };
+              setState({
+                ...fresh,
+                ...imported,
+                foxAccess: importedFox,
+                foxCompanion: {
+                  ...fresh.foxCompanion,
+                  ...(imported.foxCompanion ?? {}),
+                  history: Array.isArray(imported.foxCompanion?.history) ? imported.foxCompanion.history : [],
                 },
-              ],
-            }));
-            playTone('portal', state.soundEnabled);
-          }}
-          onEnterNoviceWeb={() => {
-            setState((prev) => ({
-              ...prev,
-              mode: prev.mode === 'VICTORY' || prev.mode === 'DEFEAT' ? prev.mode : 'EXPLORING',
-              activeView: 'libro',
-            }));
-            playTone('click', state.soundEnabled);
-          }}
-        />
-      ) : state.mode === 'CONFRONTATION' && state.activeView === 'libro' ? (
-        <ConfrontationView
-          state={state}
-          isSending={isConfrontLoading}
-          errorMsg={confrontError}
-          onSendArgument={handleSendConfrontArgument}
-          onSelectCronista={(cronistaId) => {
-            setState((prev) => ({ ...prev, activeCronistaId: cronistaId }));
-            playTone('click', state.soundEnabled);
-          }}
-          onBackToTerminal={() => setState((prev) => ({ ...prev, mode: 'EXPLORING', activeView: 'libro' }))}
-        />
-      ) : state.activeView === 'mesa_te' ? (
-        <TeaTableView
-          state={state}
-          isLoading={isTeaTableLoading}
-          errorMsg={teaTableError}
-          onSelectActiveCronista={(cronistaId) => {
-            setState((prev) => ({ ...prev, activeCronistaId: cronistaId }));
-            playTone('click', state.soundEnabled);
-          }}
-          onSubmitDilemma={handleSubmitTeaTableDilemma}
-          onOpenSaga={handleOpenSaga}
-        />
-      ) : state.activeView === 'cuaderno' ? (
-        <NotebookView
-          state={state}
-          onAddNote={(text) => {
-            setState((prev) => ({
-              ...prev,
-              customNotes: [
-                ...prev.customNotes,
-                {
-                  id: `note_${Date.now()}`,
-                  text,
-                  createdAt: nowHHMM(),
-                },
-              ],
-            }));
-            playTone('clue', state.soundEnabled);
-          }}
-          onSubmitManualDeduction={handleSubmitManualDeduction}
-          onGoToTerminal={() => setState((prev) => ({ ...prev, activeView: 'libro' }))}
-          onOpenCore={() => setState((prev) => ({ ...prev, mode: 'CONFRONTATION', activeView: 'libro' }))}
-        />
-      ) : state.activeView === 'workstation' ? (
-        <WorkstationView
-          state={state}
-          isLoading={isSabotageLoading}
-          errorMsg={sabotageError}
-          onRunAlpineCommand={(command) => handleRunCommand(command)}
-          onAttemptWorkstationSabotage={handleAttemptWorkstationSabotage}
-          onGoToTerminal={() => setState((prev) => ({ ...prev, activeView: 'libro' }))}
-          onUnlockPhase3FromWorkstation={handleUnlockPhase3FromWorkstation}
-          onAskLaDeArriba={handleAskLaDeArriba}
-          onAcceptImitationTrap={handleAcceptImitationTrap}
-          onCheckFedoraSyncAndAction={handleCheckFedoraSyncAndAction}
-          onVerifyMateoOnFedora={handleVerifyMateoOnFedora}
-        />
-      ) : state.activeView === 'dosier' ? (
-        <DossierView
-          onGoToTerminal={() =>
-            setState((prev) => ({
-              ...prev,
-              activeView: 'libro',
-              mode: prev.mode === 'VICTORY' || prev.mode === 'DEFEAT' ? prev.mode : 'EXPLORING',
-            }))
-          }
-        />
-      ) : state.activeView === 'descargas' ? (
-        <DownloadAndGuideView
-          state={state}
-          onStartNovice8={handleStartNoviceEmulator}
-          onStartSenior12={handleStartIpxeTrack}
-          onJumpToView={handleNavSelect}
-          onImportSession={(imported) => {
-            const validCronistas = new Set<CronistaId>(['gemini', 'grok', 'claude']);
-            setState({
-              ...imported,
-              mode: imported.mode === 'INTRO' ? 'EXPLORING' : imported.mode,
-              activeView: 'descargas',
-              activeCronistaId: validCronistas.has(imported.activeCronistaId) ? imported.activeCronistaId : 'gemini',
-              teaTableHistory: Array.isArray(imported.teaTableHistory) ? imported.teaTableHistory : [],
-            });
-            setSavedExists(true);
-            playTone('clue', state.soundEnabled);
-          }}
-        />
-      ) : (
-        <TerminalWorkspace
-          state={state}
-          isSabotageLoading={isSabotageLoading}
-          onRunCommand={handleRunCommand}
-          onSelectPhoto={(photoId) => setState((prev) => ({ ...prev, activePhotoId: photoId }))}
-          onToggleSound={() => setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))}
-          onSetReadingLayout={(layout) => setState((prev) => ({ ...prev, readingLayout: layout }))}
-          onClearActiveFile={() => setState((prev) => ({ ...prev, activeFilePath: null }))}
-          onOpenCore={() => {
-            playTone('portal', state.soundEnabled);
-            setState((prev) => ({ ...prev, mode: 'CONFRONTATION', activeView: 'libro' }));
-          }}
-          onOpenWorkstation={() => setState((prev) => ({ ...prev, activeView: 'workstation' }))}
-        />
-      )}
+                mode: imported.mode === 'INTRO' ? 'EXPLORING' : imported.mode,
+                activeView: 'descargas',
+              });
+              setSavedExists(true);
+              setHandoffNotice(null);
+              playTone('clue', state.soundEnabled);
+            }}
+          />
+        ) : (
+          <TerminalWorkspace
+            state={state}
+            isSabotageLoading={false}
+            isFoxLoading={isFoxLoading}
+            foxError={foxError}
+            onRunCommand={handleRunCommand}
+            onSelectFoxEngine={handleSelectFoxEngine}
+            onSendFoxGuidance={handleSendFoxGuidance}
+            onConfirmFoxCommand={handleConfirmFoxCommand}
+            onSelectPhoto={(photoId) => setState((prev) => ({ ...prev, activePhotoId: photoId }))}
+            onToggleSound={() => setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))}
+            onSetReadingLayout={(layout) => setState((prev) => ({ ...prev, readingLayout: layout }))}
+            onClearActiveFile={() => setState((prev) => ({ ...prev, activeFilePath: null }))}
+            onOpenCore={() => setState((prev) => ({ ...prev, mode: 'CONFRONTATION', activeView: 'libro' }))}
+            onOpenWorkstation={() => handleNavSelect('workstation')}
+            onOpenTomes={() => handleNavSelect('dosier')}
+            onAskPuck={() => {
+              setVoiceError(null);
+              setState((prev) => ({ ...prev, mode: 'EXPLORING', activeView: 'mesa_te', activeVoiceId: 'maria' }));
+              playTone('click', state.soundEnabled);
+            }}
+          />
+        )}
+      </div>
+
+      {/* Quiet Footer with Secondary Destinations, Fox Continuity & Explicit Saga Reset */}
+      <footer className="mt-12 border-t border-[#343c30] bg-[#101510]">
+        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-4 px-4 py-4 text-xs text-[#c6c8b6] sm:px-6">
+          <div className="flex flex-wrap items-center gap-3 font-terminal">
+            <span>
+              labyrinth.t42.pro <strong className="text-[#f3eddc]">v2.8.0</strong> · miniyo.v2:{' '}
+              <strong className="text-[#a7dca4]">Reescritura #{state.livingBook.rewriteCount}</strong>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{formatFoxPassportSummary(state.foxAccess)}</span>
+            <span aria-hidden="true">·</span>
+            <span>Mariane guiada: <strong className="text-[#f0d780]">{state.foxCompanion.guidedMovesCount}</strong></span>
+            <span aria-hidden="true">·</span>
+            <span>Guild: <strong className="text-[#f3eddc]">{guildBadgeLabel}</strong></span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4">
+            <a
+              href={FOX_URLS.home}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-[#e1be7a]"
+            >
+              fox.t42.pro
+            </a>
+            <button
+              type="button"
+              onClick={() => handleNavSelect('workstation')}
+              className="hover:text-[#e1be7a]"
+            >
+              Canal (Tomo III)
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNavSelect('descargas')}
+              className="hover:text-[#e1be7a]"
+            >
+              Descargas y Guía
+            </button>
+            <button
+              type="button"
+              onClick={() => setState((prev) => ({ ...prev, mode: 'INTRO' }))}
+              className="hover:text-[#e1be7a]"
+            >
+              Puerta Fox / Demo
+            </button>
+            <button
+              type="button"
+              onClick={handleResetGame}
+              className="inline-flex items-center gap-1 text-[#c6c8b6] hover:text-[#ffa698]"
+            >
+              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+              Reiniciar saga
+            </button>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
+
+export default App;

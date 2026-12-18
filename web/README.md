@@ -1,9 +1,9 @@
-# t42.pro · Tea for Two (Proyecto AlaWise)
+# labyrinth.t42.pro · v2.7.0 (t42.pro · Tea for Two)
 
 > **t42 · Tea for Two**  
 > *«Hay tiempo para una taza de té antes de decidir.»*
 
-**t42** es una mesa compartida donde personas y diferentes inteligencias artificiales pueden conversar, estudiar un asunto, contrastar sus razonamientos —incluso aprovechando el valor pedagógico del desacuerdo entre IAs— y concederse tiempo antes de tomar una decisión. En t42 pueden convivir mesas de estudio, gabinetes de consulta, laboratorios técnicos, debates filosóficos, cazas del tesoro y laberintos.
+**labyrinth.t42.pro (v2.7.0)** es la pasarela SSH al laberinto vivo en **`miniyo.v2` (`/subroot`)**, donde cada jugada reescribe el libro (`/subroot/folio_vivo.txt`) e inscribe **Tomo I, Tomo II y Tomo III** para construir el **Perfil del Jugador**. El recorrido está calibrado en ~40 horas: ~2 h para salir del laberinto `/subroot` y el resto entrando y saliendo en ciclos hasta dominar la salida del contenedor Alpine (`bebe` → `cari`), siempre con la guía constante de **Puck** y acceso rápido opcional mediante clave de demo (`1423142 3142`).
 
 ### La filosofía del té y las cinco gemas de AlaWise
 
@@ -15,20 +15,16 @@
 | **Libertad** | Preservar la independencia de criterio. |
 | **AlaWise** | Integrar las cuatro anteriores con sabiduría y cautela. |
 
-**LSDLaberinto** es una de las primeras aplicaciones de **t42** y plantea una paradoja deliberada: Cronista genera constantemente situaciones de urgencia que invitan a precipitarse, y el equipo aprende a administrar esa presión sin perder la capacidad de reflexionar.
-
 ---
 
-## Arquitectura por subdominios bajo `t42.pro`
+## Arquitectura por subdominios y repositorios bajo `t42.pro`
 
-El dominio raíz **`t42.pro`** engloba varios proyectos hermanos que comparten la filosofía del té:
-
-| Subdominio | Proyecto | Plataforma / Servidor |
+| Subdominio | Proyecto | Repositorio Git / Servidor |
 | --- | --- | --- |
-| **`labyrinth.t42.pro`** | **El Laberinto** · Tres sagas (caza iPXE, `/subroot`, Escritorio de Mateo) + Mesa Tea for Two (Cronistas vs. Angelitos) | **Excalibur** (`excalibur_web` · `127.0.10.1:3000`, 8+ años) |
+| **`fox.t42.pro`** | **Tomo I · La caza del zorro** (fase previa obligatoria: libro, tablero del 4.3, billete de La Marmota y `zorro.ipxe`) | **Repositorio Git independiente** (`1wise/fox.t42.pro`) · Enlazado vía `t42-fox-handoff-v1` |
+| **`labyrinth.t42.pro`** | **Tomos II y III · Laberinto vivo `miniyo.v2`** (pasarela SSH/iPXE, `/subroot`, salida de Alpine, guía Puck y Perfil del Jugador) | **`1wise/labyrinth.t42.pro`** (`web/` en `integration/labyrinth-t42d`) · Excalibur (`127.0.10.1:3000`) |
 | **`go.t42.pro`** | **Plataforma de Go** (también en `go.1wise.es`) integrada bajo la filosofía del té | **Excalibur** (subdominio hermano) |
-| **`baremetal.t42.pro`** | **Cátedra Seniors Bare-Metal** · Arranque PXE real `/t42.ipxe` por HTTP plano + SSH `2222` | **VPS OVH Francia** (`ovh_baremetal`, 12+ años, próxima fase) |
-| **`*.t42.pro`** | Nuevos gabinetes de consulta, mesas de estudio y laboratorios técnicos afines | Escalable por subdominios |
+| **`baremetal.t42.pro`** | **Cátedra Seniors Bare-Metal** · Arranque PXE real `/t42.ipxe` por HTTP plano + SSH `2222` | **VPS OVH Francia** (`ovh_baremetal`, próxima fase) |
 
 ---
 
@@ -95,18 +91,17 @@ npm run build   # Compila el frontend de producción en dist/
 
 ---
 
-## Subida inicial al repositorio GitHub (`1wise/labyrinth.t42.pro`)
+## Actualización en el repositorio GitHub (`1wise/labyrinth.t42.pro`)
 
-El archivo `.gitignore` ya protege `.env`, `config.local.json`, `node_modules/`, `dist/` y los borradores privados internos para que nunca se publiquen secretos ni notas de trabajo.
+El archivo `.gitignore` protege `.env`, `config.local.json`, `node_modules/`, `dist/` y cualquier borrador privado. `fox.t42.pro` mantiene su propio repositorio Git independiente.
 
 ```bash
-git init
-git branch -M main
-git add .
-git status   # Comprueba que NO aparece .env ni ningún archivo privado
-git commit -m "feat: lanzamiento inicial labyrinth.t42.pro (plataforma web Excalibur + base OVH bare-metal)"
-git remote add origin git@github.com:1wise/labyrinth.t42.pro.git
-git push -u origin main
+git checkout integration/labyrinth-t42d && git pull origin integration/labyrinth-t42d
+unzip -o labyrinth.t42.pro-web.zip
+git status   # Comprueba que solo cambia web/ y NO aparece .env ni ningún archivo privado
+git add web/
+git commit -m "release(web): v2.7.0 laberinto vivo miniyo.v2, Tres Tomos, clave demo y guia Puck"
+git push origin integration/labyrinth-t42d
 ```
 
 ---

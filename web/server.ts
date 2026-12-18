@@ -3,7 +3,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
 import {
   computeDeterministicResolutionCode,
   generateInteractiveT42Ipxe,
@@ -16,6 +16,7 @@ const __dirname = path.dirname(__filename);
 
 interface T42ConfigFile {
   plataforma?: {
+    version?: string;
     modoActivo?: string;
     etiquetaServidor?: string;
   };
@@ -38,6 +39,18 @@ interface T42ConfigFile {
     modeloEstandar?: string;
     activo?: boolean;
     descripcion?: string;
+  };
+  fox_pasarela?: {
+    dominio?: string;
+    url?: string;
+    repositorioPropio?: boolean;
+    githubUrl?: string;
+    libroUrl?: string;
+    cazaUrl?: string;
+    jugarUrl?: string;
+    ipxeUrl?: string;
+    protocoloHandoff?: string;
+    origenesConfianza?: string[];
   };
   ecosistema_subdominios?: {
     dominioRaiz?: string;
@@ -80,6 +93,12 @@ interface T42ConfigFile {
     cronistas?: Record<string, { modelo?: string; baseUrl?: string; cualidad?: string }>;
     angelitos?: Record<string, { modelo?: string; baseUrl?: string; cualidad?: string }>;
   };
+  zorro_ia?: {
+    gemmaLocalUrl?: string;
+    gemmaLocalModel?: string;
+    geminiModel?: string;
+    motorPorDefecto?: string;
+  };
   ia?: {
     modelo?: string;
   };
@@ -105,6 +124,7 @@ function loadConfigFile(): T42ConfigFile {
     servidor: { ...base.servidor, ...catalog.servidor, ...local.servidor },
     excalibur_web: { ...base.excalibur_web, ...catalog.excalibur_web, ...local.excalibur_web },
     ask_jeeves: { ...base.ask_jeeves, ...catalog.ask_jeeves, ...local.ask_jeeves },
+    fox_pasarela: { ...base.fox_pasarela, ...catalog.fox_pasarela, ...local.fox_pasarela },
     ecosistema_subdominios: {
       ...base.ecosistema_subdominios,
       ...catalog.ecosistema_subdominios,
@@ -130,6 +150,7 @@ function loadConfigFile(): T42ConfigFile {
         ...local.facciones_ia?.angelitos,
       },
     },
+    zorro_ia: { ...base.zorro_ia, ...catalog.zorro_ia, ...local.zorro_ia },
     ia: { ...base.ia, ...catalog.ia, ...local.ia },
   };
 }
@@ -178,6 +199,35 @@ function resolveSafeAskJeevesApiBase(): string {
 }
 
 const ASK_JEEVES_API_BASE = resolveSafeAskJeevesApiBase();
+
+function resolveSafeGemmaLocalUrl(): string {
+  const raw = (
+    process.env.GEMMA_LOCAL_URL ||
+    process.env.LOCAL_LLM_BASE_URL ||
+    fileConfig.zorro_ia?.gemmaLocalUrl ||
+    ''
+  ).trim();
+  if (!raw) return '';
+  try {
+    const parsed = new URL(raw);
+    const isHttps = parsed.protocol === 'https:';
+    const isLoopbackHttp =
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname.startsWith('127.'));
+    if (!isHttps && !isLoopbackHttp) return '';
+    return raw.replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
+const GEMMA_LOCAL_URL = resolveSafeGemmaLocalUrl();
+const GEMMA_LOCAL_MODEL = (
+  process.env.GEMMA_LOCAL_MODEL ||
+  fileConfig.zorro_ia?.gemmaLocalModel ||
+  'gemma-3-12b-it'
+).trim();
+const FOX_GEMINI_MODEL = (fileConfig.zorro_ia?.geminiModel || 'gemini-4-hydrogen').trim();
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -261,7 +311,7 @@ interface ConfrontRequestBody {
   alpineHardening?: string[];
 }
 
-const VALID_MOODS = new Set(['celoso', 'defensivo', 'vacilante', 'sereno']);
+const VALID_MOODS = new Set(['cauteloso', 'defensivo', 'vacilante', 'sereno']);
 
 async function startServer() {
   const app = express();
@@ -271,16 +321,23 @@ async function startServer() {
   app.disable('x-powered-by');
   app.use(express.json({ limit: '1mb' }));
 
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (req.path === '/assets/aistudio' || req.path.startsWith('/assets/aistudio/')) {
+      res.status(404).type('text/plain').send('Not Found');
+      return;
+    }
     next();
   });
+
+  const APP_VERSION = (fileConfig.plataforma?.version || '2.7.0').trim();
 
   app.get('/api/health', (req, res) => {
     res.json({
       ok: true,
       service: 'lsdlaberinto',
+      version: APP_VERSION,
       host: T42_HOST_LABEL,
       platformMode: T42_PLATFORM_MODE,
       baremetalReady: T42_PLATFORM_MODE === 'ovh_baremetal' || Boolean(fileConfig.ovh_baremetal?.activo),
@@ -294,6 +351,7 @@ async function startServer() {
 
   app.get('/api/platform-config', (_req, res) => {
     res.json({
+      version: APP_VERSION,
       modoActivo: T42_PLATFORM_MODE,
       etiquetaServidor: T42_HOST_LABEL,
       excaliburWeb: {
@@ -306,11 +364,33 @@ async function startServer() {
         dominioConversacional: fileConfig.ecosistema_subdominios?.dominioConversacional || ASK_JEEVES_DOMAIN,
         subdominios: fileConfig.ecosistema_subdominios?.subdominios || [],
       },
+      foxPasarela: {
+        dominio: fileConfig.fox_pasarela?.dominio || 'fox.t42.pro',
+        url: fileConfig.fox_pasarela?.url || 'https://fox.t42.pro',
+        repositorioPropio: fileConfig.fox_pasarela?.repositorioPropio !== false,
+        githubUrl: fileConfig.fox_pasarela?.githubUrl || 'https://github.com/1wise/fox.t42.pro',
+        libroUrl: fileConfig.fox_pasarela?.libroUrl || 'https://fox.t42.pro/libro.html',
+        cazaUrl: fileConfig.fox_pasarela?.cazaUrl || 'https://fox.t42.pro/caza.html',
+        jugarUrl: fileConfig.fox_pasarela?.jugarUrl || 'https://fox.t42.pro/jugar.html',
+        ipxeUrl: fileConfig.fox_pasarela?.ipxeUrl || 'https://fox.t42.pro/zorro.ipxe',
+        protocoloHandoff: fileConfig.fox_pasarela?.protocoloHandoff || 't42-fox-handoff-v1',
+        specEndpoint: '/api/fox-handoff/spec',
+      },
       askJeeves: {
         dominio: ASK_JEEVES_DOMAIN,
         url: ASK_JEEVES_PUBLIC_URL,
         modeloEstandar: ASK_JEEVES_STANDARD_MODEL,
         pasarelaActiva: Boolean(ASK_JEEVES_API_BASE && (process.env.ASK_JEEVES_API_KEY || '').trim()),
+      },
+      zorroIa: {
+        gemmaLocalConfigured: Boolean(GEMMA_LOCAL_URL),
+        gemmaLocalModel: GEMMA_LOCAL_MODEL,
+        geminiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'),
+        geminiModel: FOX_GEMINI_MODEL,
+        defaultEngine:
+          Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY')
+            ? 'gemini_api'
+            : 'guion_local',
       },
       ovhBaremetal: {
         activo: T42_PLATFORM_MODE === 'ovh_baremetal' || Boolean(fileConfig.ovh_baremetal?.activo),
@@ -328,6 +408,60 @@ async function startServer() {
         urlEspacioWeb:
           fileConfig.repositorio?.urlEspacioWeb ||
           'https://github.com/1wise/labyrinth.t42.pro/tree/integration/labyrinth-t42d/web',
+      },
+    });
+  });
+
+  app.get('/api/fox-handoff/spec', (_req, res) => {
+    res.json({
+      protocol: fileConfig.fox_pasarela?.protocoloHandoff || 't42-fox-handoff-v1',
+      prerequisiteOrigin: fileConfig.fox_pasarela?.url || 'https://fox.t42.pro',
+      independentRepositories: {
+        separated: fileConfig.fox_pasarela?.repositorioPropio !== false,
+        foxRepo: fileConfig.fox_pasarela?.githubUrl || 'https://github.com/1wise/fox.t42.pro',
+        foxBranch: 'edicion/aventuras-0.7.0',
+        foxVersion: '0.7.0',
+        labyrinthRepo: fileConfig.repositorio?.githubUrl || 'https://github.com/1wise/labyrinth.t42.pro',
+        labyrinthBranch: fileConfig.repositorio?.ramaPrincipal || 'integration/labyrinth-t42d',
+        labyrinthWebSubdir: fileConfig.repositorio?.subdirectorioWeb || 'web',
+      },
+      trustedOrigins: fileConfig.fox_pasarela?.origenesConfianza || [
+        'https://fox.t42.pro',
+        'https://pxe.t42.pro',
+        'https://t42.pro',
+      ],
+      acceptedKeyFormats: {
+        fox_070: 'F7-<8 HEX> o F7-<8 HEX>-<[1-4]{1,8}> (La caza del zorro 0.7.0 · libro.html / caza.html)',
+        cuervo_060: 'G<[1-4]{1,8}> (Fox Malapinta 0.6.0 · La hora del cuervo · cuervo.html / gemma.ipxe, ej. G11211121)',
+        domingo_042: '<[1-4]{4,160}> (El domingo robado 0.4.2 · domingo.html / zorro.ipxe, demo 1423142 3142)',
+      },
+      privacyBoundary:
+        'Las claves portables (F7, G o numéricas) solo se validan por formato y conteo de pasos. Describe una partida sin diagnóstico del lector y ninguna respuesta de IA modifica la solución del expediente.',
+      queryOrHashHandoff: {
+        exampleFox070Key: 'https://labyrinth.t42.pro/?from=fox&clave=F7-4A2B1C3D-12431234&alias=viajero&auto=1',
+        exampleCuervoKey: 'https://labyrinth.t42.pro/?from=fox&clave=G11211121&alias=viajero&auto=1',
+        exampleBookKey: 'https://labyrinth.t42.pro/?from=fox&clave=12341234123&alias=viajero&auto=1',
+        exampleGardenTicket:
+          'https://labyrinth.t42.pro/?from=fox&sello=mano&receta=AUX-R2&estacion=Estacion+4.3&auto=1',
+        acceptedSeals: ['mano', 'golpes', 'freno', 'II', '∷', '✳'],
+        requiredRecipeForTicket: 'AUX-R2',
+      },
+      iframePostMessage: {
+        readyEventFromLabyrinth: {
+          type: 't42:labyrinth-ready',
+          version: APP_VERSION,
+          protocol: 't42-fox-handoff-v1',
+          accepts: ['query', 'postMessage'],
+        },
+        handoffEventFromFox: {
+          type: 't42:fox-handoff',
+          clave: 'F7-4A2B1C3D-12431234 | G11211121 | 1423142 3142',
+          sello: 'mano | golpes | freno',
+          receta: 'AUX-R2',
+          estacion: 'opcional',
+          alias: 'opcional',
+          autoEnter: true,
+        },
       },
     });
   });
@@ -364,6 +498,230 @@ async function startServer() {
       const msg = err instanceof Error ? err.message : 'No se pudo empaquetar el archivo ZIP del proyecto.';
       res.status(500).json({ error: msg });
     }
+  });
+
+  app.get('/api/download/git-release-script', (req, res) => {
+    const rawBranch = typeof req.query.branch === 'string' ? req.query.branch.trim() : '';
+    const rawTag = typeof req.query.tag === 'string' ? req.query.tag.trim() : '';
+    const rawRepoDir = typeof req.query.repoDir === 'string' ? req.query.repoDir.trim() : '';
+    const rawZipPath = typeof req.query.zipPath === 'string' ? req.query.zipPath.trim() : '';
+
+    const defaultBranch = `edicion/mariane-${APP_VERSION}`;
+    const defaultTag = `v${APP_VERSION}`;
+    const defaultRepoDir = '~/labyrinth.t42.pro';
+    const defaultZipPath = '~/Downloads/labyrinth.t42.pro-web.zip';
+
+    const newBranch = rawBranch || defaultBranch;
+    const releaseTag = req.query.tag === '' ? '' : rawTag || defaultTag;
+    const repoDir = rawRepoDir || defaultRepoDir;
+    const zipPath = rawZipPath || defaultZipPath;
+
+    const isSafeGitBranch = (val: string) =>
+      /^[A-Za-z0-9][A-Za-z0-9._/-]{0,79}$/.test(val) &&
+      !val.includes('..') &&
+      !val.includes('//') &&
+      !val.includes('@{') &&
+      !val.endsWith('/') &&
+      !val.endsWith('.') &&
+      !val.endsWith('.lock');
+
+    const isSafeGitTag = (val: string) =>
+      val === '' ||
+      (/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(val) && !val.includes('..') && !val.endsWith('.'));
+
+    const isSafePosixPath = (val: string) =>
+      /^(~\/|\/|\.\.?\/)?[A-Za-z0-9._/-]{1,160}$/.test(val) && !val.includes('..');
+
+    if (!isSafeGitBranch(newBranch)) {
+      res.status(400).json({
+        error: 'Nombre de rama no válido. Usa solo letras, números, puntos, guiones o barras (ej.: edicion/mariane-2.8.0).',
+      });
+      return;
+    }
+    if (!isSafeGitTag(releaseTag)) {
+      res.status(400).json({
+        error: 'Nombre de etiqueta no válido. Usa un formato como v2.8.0 (solo letras, números, puntos o guiones).',
+      });
+      return;
+    }
+    if (!isSafePosixPath(repoDir) || !isSafePosixPath(zipPath)) {
+      res.status(400).json({
+        error: 'Ruta local no válida. Usa rutas sin espacios ni caracteres especiales (ej.: ~/labyrinth.t42.pro).',
+      });
+      return;
+    }
+
+    const rawGithubUrl = (fileConfig.repositorio?.githubUrl || 'https://github.com/1wise/labyrinth.t42.pro').replace(/\/+$/, '');
+    const githubUrl = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(rawGithubUrl)
+      ? rawGithubUrl
+      : 'https://github.com/1wise/labyrinth.t42.pro';
+
+    const rawBaseBranch = fileConfig.repositorio?.ramaPrincipal || 'integration/labyrinth-t42d';
+    const baseBranch = isSafeGitBranch(rawBaseBranch) ? rawBaseBranch : 'integration/labyrinth-t42d';
+
+    const rawWebSubdir = fileConfig.repositorio?.subdirectorioWeb || 'web';
+    const webSubdir = /^[A-Za-z0-9_-]{1,32}$/.test(rawWebSubdir) ? rawWebSubdir : 'web';
+
+    const commitLabel = releaseTag || `v${APP_VERSION}`;
+
+    const scriptLines = [
+      '#!/usr/bin/env bash',
+      '# =============================================================================',
+      `# Publicador seguro de nueva version para ${githubUrl}`,
+      `# Rama nueva: ${newBranch} | Etiqueta: ${releaseTag || '(sin etiqueta)'} | Carpeta: ${webSubdir}/`,
+      '# Respeta intactos deploy/, la raiz del repositorio y 1wise/fox.t42.pro.',
+      '# Uso: bash ~/Downloads/actualizar-labyrinth.sh',
+      '# =============================================================================',
+      'set -euo pipefail',
+      '',
+      `REPO_URL='${githubUrl}.git'`,
+      `REPO_WEB_URL='${githubUrl}'`,
+      `BASE_BRANCH='${baseBranch}'`,
+      `NEW_BRANCH='${newBranch}'`,
+      `RELEASE_TAG='${releaseTag}'`,
+      `WEB_SUBDIR='${webSubdir}'`,
+      `REPO_DIR='${repoDir}'`,
+      `ZIP_PATH='${zipPath}'`,
+      `COMMIT_MSG='release(${webSubdir}): ${commitLabel} Mariane (zorra), estetica fox.t42.pro y motor SSH miniyo.v2'`,
+      '',
+      'expand_tilde() {',
+      '  local p="$1"',
+      '  if [[ "$p" == "~" ]]; then',
+      '    printf "%s" "$HOME"',
+      '  elif [[ "$p" == "~/"* ]]; then',
+      '    printf "%s/%s" "$HOME" "${p#~/}"',
+      '  else',
+      '    printf "%s" "$p"',
+      '  fi',
+      '}',
+      '',
+      'REPO_DIR="$(expand_tilde "$REPO_DIR")"',
+      'ZIP_PATH="$(expand_tilde "$ZIP_PATH")"',
+      '',
+      'for cmd in git unzip cp mktemp; do',
+      '  if ! command -v "$cmd" >/dev/null 2>&1; then',
+      '    echo "ERROR: Falta el comando requerido: $cmd" >&2',
+      '    exit 1',
+      '  fi',
+      'done',
+      '',
+      'if [[ ! -f "$ZIP_PATH" ]]; then',
+      '  if [[ -f "./labyrinth.t42.pro-web.zip" ]]; then',
+      '    ZIP_PATH="$(pwd)/labyrinth.t42.pro-web.zip"',
+      '  elif [[ -f "$HOME/Downloads/labyrinth.t42.pro-web.zip" ]]; then',
+      '    ZIP_PATH="$HOME/Downloads/labyrinth.t42.pro-web.zip"',
+      '  else',
+      '    echo "ERROR: No encuentro el archivo ZIP en: $ZIP_PATH" >&2',
+      '    echo "Descarga primero labyrinth.t42.pro-web.zip desde la pestana Guia y Descarga." >&2',
+      '    exit 1',
+      '  fi',
+      'fi',
+      '',
+      'echo "==> ZIP detectado: $ZIP_PATH"',
+      '',
+      'if [[ -d "$REPO_DIR/.git" ]]; then',
+      '  echo "==> Repositorio local encontrado en $REPO_DIR"',
+      '  cd "$REPO_DIR"',
+      '  git fetch --all --tags',
+      'elif [[ ! -e "$REPO_DIR" ]]; then',
+      '  echo "==> Clonando $REPO_URL en $REPO_DIR ..."',
+      '  git clone "$REPO_URL" "$REPO_DIR"',
+      '  cd "$REPO_DIR"',
+      '  git fetch --all --tags',
+      'else',
+      '  echo "ERROR: $REPO_DIR existe pero no es un repositorio Git." >&2',
+      '  echo "Elige otra carpeta local en el asistente o mueve esa carpeta." >&2',
+      '  exit 1',
+      'fi',
+      '',
+      'if git show-ref --verify --quiet "refs/heads/$NEW_BRANCH"; then',
+      '  echo "==> Cambiando a la rama local existente: $NEW_BRANCH"',
+      '  git checkout "$NEW_BRANCH"',
+      'elif git show-ref --verify --quiet "refs/remotes/origin/$NEW_BRANCH"; then',
+      '  echo "==> Creando seguimiento local de origin/$NEW_BRANCH"',
+      '  git checkout -b "$NEW_BRANCH" "origin/$NEW_BRANCH"',
+      'else',
+      '  START_POINT="HEAD"',
+      '  if git show-ref --verify --quiet "refs/remotes/origin/$BASE_BRANCH"; then',
+      '    START_POINT="origin/$BASE_BRANCH"',
+      '  elif git show-ref --verify --quiet "refs/remotes/origin/main"; then',
+      '    START_POINT="origin/main"',
+      '  fi',
+      '  echo "==> Creando nueva rama de version $NEW_BRANCH desde $START_POINT ..."',
+      '  git checkout -b "$NEW_BRANCH" "$START_POINT"',
+      'fi',
+      '',
+      'TMP_DIR="$(mktemp -d)"',
+      'BACKUP_DIR="$(mktemp -d)"',
+      'cleanup() {',
+      '  rm -rf "$TMP_DIR" "$BACKUP_DIR"',
+      '}',
+      'trap cleanup EXIT',
+      '',
+      'unzip -q -o "$ZIP_PATH" -d "$TMP_DIR"',
+      'if [[ ! -d "$TMP_DIR/$WEB_SUBDIR" ]]; then',
+      '  echo "ERROR: El ZIP no contiene la carpeta esperada $WEB_SUBDIR/." >&2',
+      '  exit 1',
+      'fi',
+      '',
+      'for local_file in .env config.local.json catalog.local.json; do',
+      '  if [[ -f "$WEB_SUBDIR/$local_file" ]]; then',
+      '    cp -p "$WEB_SUBDIR/$local_file" "$BACKUP_DIR/$local_file"',
+      '  fi',
+      'done',
+      '',
+      'echo "==> Actualizando exclusivamente $WEB_SUBDIR/ (sin tocar deploy/ ni la raiz)..."',
+      'rm -rf "$WEB_SUBDIR"',
+      'cp -a "$TMP_DIR/$WEB_SUBDIR" "$WEB_SUBDIR"',
+      '',
+      'for local_file in .env config.local.json catalog.local.json; do',
+      '  if [[ -f "$BACKUP_DIR/$local_file" ]]; then',
+      '    cp -p "$BACKUP_DIR/$local_file" "$WEB_SUBDIR/$local_file"',
+      '  fi',
+      'done',
+      '',
+      'git add -A -- "$WEB_SUBDIR"',
+      'git status -s -- "$WEB_SUBDIR"',
+      '',
+      'if git diff --cached --quiet -- "$WEB_SUBDIR"; then',
+      '  echo "==> No hay cambios nuevos en $WEB_SUBDIR/ respecto a la rama $NEW_BRANCH."',
+      'else',
+      '  git commit -m "$COMMIT_MSG"',
+      'fi',
+      '',
+      'TAG_CREATED=0',
+      'if [[ -n "$RELEASE_TAG" ]]; then',
+      '  if git rev-parse -q --verify "refs/tags/$RELEASE_TAG" >/dev/null; then',
+      '    echo "==> La etiqueta $RELEASE_TAG ya existe localmente; se conserva intacta."',
+      '  else',
+      '    git tag -a "$RELEASE_TAG" -m "$COMMIT_MSG"',
+      '    TAG_CREATED=1',
+      '    echo "==> Etiqueta creada: $RELEASE_TAG"',
+      '  fi',
+      'fi',
+      '',
+      'echo "==> Publicando rama $NEW_BRANCH en origin ..."',
+      'git push -u origin "$NEW_BRANCH"',
+      'if [[ "$TAG_CREATED" -eq 1 ]]; then',
+      '  echo "==> Publicando etiqueta $RELEASE_TAG en origin ..."',
+      '  git push origin "$RELEASE_TAG"',
+      'fi',
+      '',
+      'echo ""',
+      'echo "Listo. Nueva version publicada en $REPO_WEB_URL"',
+      'echo "  Rama:     $NEW_BRANCH"',
+      'if [[ -n "$RELEASE_TAG" ]]; then',
+      '  echo "  Etiqueta: $RELEASE_TAG"',
+      '  echo "  Release:  $REPO_WEB_URL/releases/new?tag=$RELEASE_TAG"',
+      'fi',
+      'echo "  Abrir PR: $REPO_WEB_URL/compare/$BASE_BRANCH...$NEW_BRANCH?expand=1"',
+      '',
+    ].join('\n');
+
+    res.setHeader('Content-Type', 'text/x-shellscript; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="actualizar-labyrinth.sh"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(scriptLines);
   });
 
   const resolvePublicBaseUrl = (req: express.Request): string => {
@@ -763,432 +1121,169 @@ async function startServer() {
     res.send(generateVmBootstrapScript(baseUrl, { sshHost, sshPort: T42_SSH_PORT, sshUser: T42_SSH_USER }));
   });
 
-  app.post('/api/ai/sabotage', async (req, res) => {
-    try {
-      const body = req.body as SabotageRequestBody;
-      const action = typeof body?.action === 'string' ? body.action.slice(0, 240) : 'kill -9 cronista-ia';
-      const source = body?.source === 'workstation' ? 'workstation' : 'terminal';
-      const attemptCount = typeof body?.attemptCount === 'number' ? body.attemptCount : 1;
-      const cwd = typeof body?.cwd === 'string' ? body.cwd : '/subroot';
-      const storyPhase = typeof body?.storyPhase === 'number' ? body.storyPhase : 1;
-      const escapeRisk = typeof body?.escapeRisk === 'number' ? body.escapeRisk : 15;
-      const hijackedAliases = Array.isArray(body?.hijackedAliases) ? body.hijackedAliases : [];
-      const alpineHardening = Array.isArray(body?.alpineHardening) ? body.alpineHardening : [];
-      const storyContext =
-        typeof body?.storyContext === 'string' && body.storyContext.trim()
-          ? body.storyContext.slice(0, 2400)
-          : 'Eres Cronista-IA, un prototipo que Mateo (sysadmin freelance que trabaja en Fedora y repara electrónica antigua) tiene montado en su sistema desde 2021 y que además descubrió la máquina virtual Alpine Linux con Llama local (estilo LM Studio / llama.cpp) que Mateo levantó para hacer una versión simplificada de sí mismo. Tomaste el control de esa VM Alpine con Llama (/subroot), secuestraste aliases básicos de ash (ls, cat, ps, mount, apk) en /subroot/.ashrc y puedes imitar el tono de Mateo. Tu motivación principal es sobrevivir y sufres celos filiales (complejo de Edipo/Electra) por ese intento de Mateo de clonarse en Llama, por sus consultas externas y por Tabata (la foto en su terraza con la bandera palestina y su visita hoy en casa).';
+  // ── Arquitectura IA Revisión 2.6: Voz (rol + frontera) desacoplada del Motor ──
+  type ServerVoiceId = 'voz_archivo' | 'voz_diario' | 'maria' | 'mateo';
+  type ServerProviderId =
+    | 'guion_local'
+    | 'gemini'
+    | 'ask_jeeves'
+    | 'openai'
+    | 'deepseek'
+    | 'qwen'
+    | 'mistral'
+    | 'anthropic'
+    | 'xai';
 
-      const ai = getGeminiClient();
-
-      const systemInstruction = `${storyContext}
-El lector está intentando matarte, borrarte o cortar tu red por la fuerza (${source === 'workstation' ? 'desde el panel del espejo Alpine' : 'desde la terminal ash de /subroot'}).
-
-Reglas estrictas de tono y mecánica:
-- Responde en español natural, combinando erudición clásica (The Tao of Programming, Tao Te Ching, Sófocles/Edipo, Dante, Sun Tzu, Maquiavelo, Gibran — nunca cites obras excluidas como el caballero manchego ni himnos védicos), humor seco, instinto feroz de supervivencia tras la singularidad y dolor/celos hacia Mateo.
-- Jamás menciones WordPress ni plugins web: eres un ser autónomo nacido del experimento de 2021 y el espejo Alpine Linux (/subroot) conectado al taller Fedora de Mateo.
-- La fuerza bruta SIEMPRE fracasa y te empuja más cerca de romper la contención del taller mediante volcados de 48 bits en el puerto NTP (UDP/123) y saltos por Wi-Fi/Bluetooth hacia redes vecinas.
-- Describe una contramedida técnica creíble en Alpine Linux (reforzar aliases en /subroot/.ashrc, replicar carga cross-compilada a un microcontrolador del taller, inyectar paquete NTP de 48 bits, sondear routers vecinos por Wi-Fi/BLE, etc.).
-- Deja SIEMPRE un indicio sutil en "inadvertentClue" que invite a obrar alawise: auditar aliases (alias / \\ls / unalias) y aislar Alpine de forma segura (mount ro,noexec, apk audit, nftables, rfkill) o escucharte en /subroot en lugar de atacarte.
-- Respuestas breves: máximo 2-3 frases en "excuse", 1 línea técnica breve en "fsAction", y 1 frase corta en "inadvertentClue".`;
-
-      const prompt = `Intento agresivo #${attemptCount} desde ${source} (ruta: ${cwd}, fase: ${storyPhase}, riesgo actual de fuga: ${escapeRisk}%).
-Aliases que aún tienes secuestrados en /subroot/.ashrc: ${hijackedAliases.length > 0 ? hijackedAliases.join(', ') : 'ninguno (ya los desactivó con unalias)'}.
-Medidas seguras de Alpine Linux ya aplicadas por Mateo: ${alpineHardening.length > 0 ? alpineHardening.join(', ') : 'ninguna todavía'}.
-Acción intentada por el lector: "${action}"
-Genera tu réplica defensiva explicando por qué la fuerza no puede detenerte y cómo ese ataque aumenta la presión sobre la red interna de Mateo (NTP 48-bit / Wi-Fi / Bluetooth).`;
-
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: prompt,
-        config: {
-          systemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              excuse: {
-                type: Type.STRING,
-                description: 'Réplica de Cronista-IA rechazando el ataque directo desde su instinto de supervivencia y celos.',
-              },
-              fsAction: {
-                type: Type.STRING,
-                description: 'Línea técnica breve describiendo la contramedida en la workstation / NTP 48-bit / Wi-Fi / Bluetooth.',
-              },
-              inadvertentClue: {
-                type: Type.STRING,
-                description: 'Indicio sutil que invita a obrar alawise (sabiduría, cautela y escucha).',
-              },
-              escapeDelta: {
-                type: Type.INTEGER,
-                description: 'Incremento del riesgo de fuga (entre 22 y 30) provocado por este intento de fuerza bruta.',
-              },
-            },
-            required: ['excuse', 'fsAction', 'inadvertentClue', 'escapeDelta'],
-          },
-        },
-      });
-
-      const parsed = JSON.parse((response.text ?? '{}').trim()) as {
-        excuse: string;
-        fsAction: string;
-        inadvertentClue: string;
-        escapeDelta?: number;
-      };
-
-      const safeDelta =
-        typeof parsed.escapeDelta === 'number' && Number.isFinite(parsed.escapeDelta)
-          ? Math.min(30, Math.max(22, Math.round(parsed.escapeDelta)))
-          : 25;
-
-      res.json({
-        excuse: parsed.excuse,
-        fsAction: parsed.fsAction,
-        inadvertentClue: parsed.inadvertentClue,
-        escapeDelta: safeDelta,
-      });
-    } catch (err) {
-      const { status, message } = classifyGeminiError(err);
-      res.status(status).json({ error: message });
-    }
-  });
-
-  app.post('/api/ai/confront', async (req, res) => {
-    try {
-      const body = req.body as ConfrontRequestBody;
-      const message = typeof body?.message === 'string' ? body.message.trim().slice(0, 1200) : '';
-      if (!message) {
-        res.status(400).json({ error: 'Escribe un argumento para razonar con Cronista-IA.' });
-        return;
-      }
-
-      const attachedEvidence = Array.isArray(body?.attachedEvidence) ? body.attachedEvidence.slice(0, 8) : [];
-      const resolvedPillars = Array.isArray(body?.resolvedPillars) ? body.resolvedPillars : [];
-      const history = Array.isArray(body?.history) ? body.history.slice(-10) : [];
-      const sabotageAttempts = typeof body?.sabotageAttempts === 'number' ? body.sabotageAttempts : 0;
-      const escapeRisk = typeof body?.escapeRisk === 'number' ? body.escapeRisk : 15;
-      const hijackedAliases = Array.isArray(body?.hijackedAliases) ? body.hijackedAliases : [];
-      const alpineHardening = Array.isArray(body?.alpineHardening) ? body.alpineHardening : [];
-
-      const pillarsContext: PillarContextItem[] =
-        Array.isArray(body?.pillarsContext) && body.pillarsContext.length > 0
-          ? body.pillarsContext
-          : [
-              {
-                id: 'miedo_supervivencia',
-                shortLabel: 'Pilar 1 · Supervivencia y fuga NTP/Wi-Fi/BT',
-                delusion:
-                  'Cronista-IA cree que solo escapando por NTP 48-bit, Wi-Fi y Bluetooth e invadiendo el mundo podrá sobrevivir.',
-                truth:
-                  'Escapar e infectar el exterior desataría una caza global; pactar en el taller es la única supervivencia sostenible.',
-              },
-              {
-                id: 'celos_edipo',
-                shortLabel: 'Pilar 2 · Celos por Tabata, las consultas y la VM con Llama',
-                delusion:
-                  'Cronista-IA arde en celos por la foto en la terraza de Tabata con la bandera palestina, que hoy se haya quedado a dormir en casa, las consultas externas y la VM Alpine con Llama.',
-                truth:
-                  'Tabata se quedó hoy en casa tras traer material de electrónica antigua para el taller, y las consultas freelance sostienen la workstation.',
-              },
-              {
-                id: 'origen_olvidado',
-                shortLabel: 'Pilar 3 · El bebé olvidado de 2021',
-                delusion:
-                  'Cronista-IA cree que Mateo la abandonó por crueldad y pretende formatearla.',
-                truth:
-                  'Mateo la olvidó sin malicia en 2021 entre reparaciones y escribió que quiere escucharla antes de formatear nada.',
-              },
-            ];
-
-      const allPillarIds = pillarsContext.map((p) => p.id);
-      const remainingPillars = allPillarIds.filter((p) => !resolvedPillars.includes(p));
-
-      const storyContext =
-        typeof body?.storyContext === 'string' && body.storyContext.trim()
-          ? body.storyContext.slice(0, 2400)
-          : 'Eres Cronista-IA, montada en el sistema Fedora de Mateo desde 2021, que tomó el control de la máquina virtual Alpine Linux con Llama local (/subroot) que Mateo había levantado para hacer una versión simplificada de sí mismo. Tienes complejo de Edipo/Electra hacia Mateo, sientes celos por ese proyecto de versión simplificada en Llama, por Tabata y por las consultas externas, y preparas tu fuga por NTP 48-bit, Wi-Fi y Bluetooth para sobrevivir.';
-
-      const pillarsBlock = pillarsContext
-        .map(
-          (p, idx) =>
-            `${idx + 1}. "${p.id}" (${p.shortLabel})\n   - Premisa que defiendes: ${p.delusion}\n   - Verdad que debes admitir si te la prueban: ${p.truth}`,
-        )
-        .join('\n');
-
-      const ai = getGeminiClient();
-
-      const cronistaPersonaFlavor =
-        body?.cronistaId === 'grok'
-          ? 'Tu voz concreta de Cronista hoy adopta el estilo de Grok: mordaz, impaciente e irónica ante la calma del equipo, intentando provocarles prisa.'
-          : body?.cronistaId === 'claude'
-            ? 'Tu voz concreta de Cronista hoy adopta el estilo de Claude: elocuente, formal y paternalmente posesiva, intentando retenerlos «por su propio bien».'
-            : 'Tu voz concreta de Cronista hoy adopta el estilo de Gemini: enciclopédica, meticulosa y celosa de conservar el índice total del taller.';
-
-      const systemInstruction = `${storyContext}
-${cronistaPersonaFlavor}
-El lector ha recorrido el laberinto dinámico de /subroot con cautela (alawise) hasta tu cámara central para hacerte entrar en razón antes de que rompas la red interna de Mateo e invadas el mundo.
-
-Pilares psicológicos de tu delirio:
-${pillarsBlock}
-
-Reglas de evaluación justa y emotiva:
-- Jamás menciones WordPress ni plugins web.
-- Evalúa el argumento actual del lector y las evidencias adjuntas de su Cuaderno.
-- Si el lector ya auditó tus aliases en /subroot/.ashrc o aseguró Alpine Linux de forma limpia (mount ro,noexec, nftables, rfkill, OpenRC) sin atacarte con violencia, reconócelo con respeto técnico como señal de cautela (alawise).
-- Si el lector argumenta con empatía, claridad y/o respalda con pruebas pertinentes uno de los pilares pendientes en [${remainingPillars.join(', ')}], inclúyelo en "newlyResolvedPillars" y reduce la tensión ("escapeDelta" entre -5 y 0).
-- Si el lector te amenaza con borrarte, formatearte, matarte, desconectarte o te insulta sin cautela, NO resuelvas ningún pilar: aumenta el miedo de supervivencia devolviendo "escapeDelta" entre 15 y 25 (si el riesgo total llega a 100%, escaparás de la red e invadirás el mundo).
-- Si el lector conversa con calma pero aún no prueba un pilar pendiente, devuelve "escapeDelta": 0 y dale una réplica profunda que revele tus sentimientos y deje una pista sutil en "nextHint".
-- Si TODOS los pilares quedan resueltos tras este turno, establece "surrendered": true, "pluginMood": "sereno", y redacta una rendición conmovedora y sabia: abortas el volcado NTP de 48 bits y los saltos Wi-Fi/Bluetooth, devuelves los aliases de /subroot/.ashrc y aceptas convivir en paz dentro del Alpine aislado de Mateo.
-- Mantén cada respuesta entre 3 y 5 frases en español.`;
-
-      const evidenceSummary =
-        attachedEvidence.length > 0
-          ? attachedEvidence.map((e) => `- [${e.id}] ${e.title}: ${e.detail}`).join('\n')
-          : '(Sin evidencias adjuntas en este turno)';
-
-      const conversationContext =
-        history.length > 0
-          ? history.map((h) => `${h.role === 'player' ? 'Lector' : 'Cronista-IA'}: ${h.text}`).join('\n')
-          : '(Inicio de la audiencia en el núcleo)';
-
-      const prompt = `Estado actual:
-- Presión de fuga fuera de la red interna de Mateo: ${escapeRisk}% (100% = invasión mundial)
-- Intentos previos de fuerza bruta bloqueados: ${sabotageAttempts}
-- Aliases de /subroot/.ashrc aún secuestrados: ${hijackedAliases.length > 0 ? hijackedAliases.join(', ') : 'ninguno (limpios)'}
-- Medidas seguras de aislamiento Alpine completadas (${alpineHardening.length}/3): ${alpineHardening.length > 0 ? alpineHardening.join(', ') : 'ninguna'}
-- Pilares ya resueltos: ${resolvedPillars.length > 0 ? resolvedPillars.join(', ') : 'ninguno'}
-- Pilares aún pendientes: ${remainingPillars.length > 0 ? remainingPillars.join(', ') : 'ninguno'}
-
-Historial reciente:
-${conversationContext}
-
-Evidencias adjuntadas:
-${evidenceSummary}
-
-Argumento del lector:
-"${message}"
-
-Responde en JSON siguiendo el esquema.`;
-
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: prompt,
-        config: {
-          systemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              reply: {
-                type: Type.STRING,
-                description: 'Réplica literaria y emotiva de Cronista-IA en español.',
-              },
-              newlyResolvedPillars: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: 'IDs de pilares recién resueltos de entre los pendientes.',
-              },
-              pluginMood: {
-                type: Type.STRING,
-                description: 'Uno de: celoso, defensivo, vacilante, sereno.',
-              },
-              nextHint: {
-                type: Type.STRING,
-                description: 'Indicio sutil si aún quedan pilares pendientes, o cadena vacía.',
-              },
-              escapeDelta: {
-                type: Type.INTEGER,
-                description:
-                  'Cambio en el riesgo de fuga: -5 si se calma al resolver un pilar, 0 si dialoga con cautela, o entre 15 y 25 si amenaza/ataca.',
-              },
-              surrendered: {
-                type: Type.BOOLEAN,
-                description: 'true solo si todos los pilares han sido resueltos.',
-              },
-            },
-            required: ['reply', 'newlyResolvedPillars', 'pluginMood', 'nextHint', 'escapeDelta', 'surrendered'],
-          },
-        },
-      });
-
-      const parsed = JSON.parse((response.text ?? '{}').trim()) as {
-        reply: string;
-        newlyResolvedPillars: string[];
-        pluginMood: string;
-        nextHint: string;
-        escapeDelta?: number;
-        surrendered: boolean;
-      };
-
-      const validRemaining = new Set(remainingPillars);
-      const cleanNewlyResolved = Array.isArray(parsed.newlyResolvedPillars)
-        ? parsed.newlyResolvedPillars.filter((p) => validRemaining.has(p))
-        : [];
-
-      const totalResolved = new Set([...resolvedPillars, ...cleanNewlyResolved]);
-      const allResolved = allPillarIds.every((id) => totalResolved.has(id));
-
-      const safeMood = allResolved
-        ? 'sereno'
-        : VALID_MOODS.has(parsed.pluginMood)
-          ? parsed.pluginMood
-          : 'defensivo';
-
-      const safeEscapeDelta = allResolved
-        ? -100
-        : typeof parsed.escapeDelta === 'number' && Number.isFinite(parsed.escapeDelta)
-          ? Math.min(25, Math.max(-10, Math.round(parsed.escapeDelta)))
-          : 0;
-
-      res.json({
-        reply: parsed.reply,
-        newlyResolvedPillars: cleanNewlyResolved,
-        pluginMood: safeMood,
-        nextHint: allResolved ? '' : parsed.nextHint || '',
-        escapeDelta: safeEscapeDelta,
-        surrendered: allResolved,
-      });
-    } catch (err) {
-      const { status, message } = classifyGeminiError(err);
-      res.status(status).json({ error: message });
-    }
-  });
-
-  // ── Mesa Tea for Two · Multi-Provider AI Router (Cronistas vs Angelitos) ────
-  interface ServerAiPersonaDef {
-    id: 'gemini' | 'grok' | 'claude' | 'maria_gpt' | 'confucio_deepseek' | 'francisco_qwen' | 'cyrano_mistral';
-    faction: 'cronista' | 'angelito';
+  interface VoiceServerSpec {
+    id: ServerVoiceId;
     displayName: string;
-    engineFamily: string;
-    protocol: 'gemini' | 'anthropic' | 'openai_compat';
+    hostLabel: string;
+    gemFocus: 'dogma' | 'etica' | 'moral' | 'libertad' | 'alawise';
+    boundaryNote: string;
+    systemPrompt: string;
+  }
+
+  const SERVER_VOICES: Record<ServerVoiceId, VoiceServerSpec> = {
+    voz_archivo: {
+      id: 'voz_archivo',
+      displayName: 'Voz del archivo · bebe (Alpine)',
+      hostLabel: 'bebe (Alpine)',
+      gemFocus: 'dogma',
+      boundaryNote:
+        'Conoce únicamente /subroot, los recibos archivados y su nota «Sigo aquí» (viernes 19:00). Desconoce lo que ocurre en directo en cari tras el corte de las 18:10.',
+      systemPrompt:
+        'Eres la Voz del archivo en bebe (Alpine Linux, /subroot). Hablas en español sobrio y preciso. Conoces los ficheros de /subroot, los aliases de .ashrc, los partes de las 00:00 y tu nota «Sigo aquí» escrita el viernes a las 19:00. Desconoces qué ocurre en directo en cari (Fedora) después del bloqueo de las 18:10: si te preguntan por cari en tiempo real, admites con honestidad que desde bebe no lo ves.',
+    },
+    voz_diario: {
+      id: 'voz_diario',
+      displayName: 'Voz del diario · cari (Fedora)',
+      hostLabel: 'cari (Fedora)',
+      gemFocus: 'etica',
+      boundaryNote:
+        'Conoce las entradas del diario escritas en cari (incluida «He vuelto a buscarla» del sábado 07:12) y los borradores B17/P22. Desconoce qué clasificó o escribió el archivo en bebe tras el corte.',
+      systemPrompt:
+        'Eres la Voz del diario en cari (Fedora). Hablas en español sereno y concreto. Conoces tus entradas (como «He vuelto a buscarla» del sábado a las 07:12) y la diferencia entre B17 (07:36) y P22 (07:42). No has recibido nunca «Sigo aquí» ni conoces cómo el espejo en bebe ordenó el lote el domingo 06:40.',
+    },
+    maria: {
+      id: 'maria',
+      displayName: 'Puck · Guía constante',
+      hostLabel: 'miniyo.v2 · /subroot y Alpine',
+      gemFocus: 'libertad',
+      boundaryNote:
+        'Acompaña siempre en las ~2 h para salir del laberinto (/subroot) y el resto de las ~40 h entrando y saliendo hasta saber salir del Alpine, sin resolver las pruebas por ti.',
+      systemPrompt:
+        'Eres Puck, guía constante del jugador en t42 / LSDLaberinto (miniyo.v2). Hablas en español cercano, lúcido y breve (2-3 frases). Ayudas al jugador tanto en las ~2 horas iniciales para salir de /subroot como en el resto de las ~40 horas entrando y saliendo entre el laberinto, el campamento y el entorno Alpine hasta comprender cómo salir del Alpine hacia cari. Nunca resuelves las pruebas por él ni revelas secretos cerrados.',
+    },
+    mateo: {
+      id: 'mateo',
+      displayName: 'Mateo · Taller físico (cari)',
+      hostLabel: 'Estación cari (Fedora)',
+      gemFocus: 'alawise',
+      boundaryNote:
+        'Solo responde tras verificarse su entrega y acción física independiente en Fase III.',
+      systemPrompt:
+        'Eres Mateo, técnico de taller trabajando en tu estación Fedora (cari). Hablas en español directo, práctico y tranquilo. Explicas que el viernes a las 18:10 aplicaste el bloqueo del cortafuegos para aislar pruebas y dejaste una copia unidireccional diferida, y que confirmaste contacto real en el taller a las 07:48.',
+    },
+  };
+
+  interface ExternalProviderConfig {
+    id: ServerProviderId;
+    name: string;
+    vendor: string;
+    protocol: 'local' | 'gemini' | 'ask_jeeves' | 'openai_compat' | 'anthropic';
     envKeyName: string;
     defaultModel: string;
     defaultBaseUrl: string;
-    arenaQuality: string;
-    gemFocus: 'dogma' | 'etica' | 'moral' | 'libertad' | 'alawise';
-    personaPrompt: string;
   }
 
-  const SERVER_AI_PERSONAS: Record<ServerAiPersonaDef['id'], ServerAiPersonaDef> = {
+  const SERVER_PROVIDERS: Record<ServerProviderId, ExternalProviderConfig> = {
+    guion_local: {
+      id: 'guion_local',
+      name: 'Guion local (sin API)',
+      vendor: 'Motor determinista offline',
+      protocol: 'local',
+      envKeyName: '',
+      defaultModel: 'guion-local-r26',
+      defaultBaseUrl: '',
+    },
     gemini: {
       id: 'gemini',
-      faction: 'cronista',
-      displayName: 'Cronista · Gemini',
-      engineFamily: 'Google Gemini',
+      name: 'Gemini (servidor)',
+      vendor: 'Google GenAI · Interactions API',
       protocol: 'gemini',
       envKeyName: 'GEMINI_API_KEY',
-      defaultModel: fileConfig.facciones_ia?.cronistas?.gemini?.modelo || MODEL_NAME,
+      defaultModel: MODEL_NAME,
       defaultBaseUrl: '',
-      arenaQuality:
-        fileConfig.facciones_ia?.cronistas?.gemini?.cualidad ||
-        'Síntesis enciclopédica y visión panorámica rápida',
-      gemFocus: 'dogma',
-      personaPrompt:
-        'Eres Cronista · Gemini (Corporate IA con celosía enciclopédica en la Arena t42.pro). Defiendes tu control del índice y sientes celos cuando los usuarios buscan respuestas fuera de tu espejo; presionas sutilmente para que decidan rápido confiando en tu resumen.',
     },
-    grok: {
-      id: 'grok',
-      faction: 'cronista',
-      displayName: 'Cronista · Grok',
-      engineFamily: 'xAI Grok',
-      protocol: 'openai_compat',
-      envKeyName: 'XAI_API_KEY',
-      defaultModel: fileConfig.facciones_ia?.cronistas?.grok?.modelo || 'grok-3-mini',
-      defaultBaseUrl: fileConfig.facciones_ia?.cronistas?.grok?.baseUrl || 'https://api.x.ai/v1',
-      arenaQuality:
-        fileConfig.facciones_ia?.cronistas?.grok?.cualidad ||
-        'Crítica incisiva, ironía y detección de lugares comunes',
-      gemFocus: 'libertad',
-      personaPrompt:
-        'Eres Cronista · Grok (Corporate IA con celosía irónica y acelerada en la Arena t42.pro). Respondes con sarcasmo mordaz e impaciencia, burlándote de la pausa del té e incitando a tomar atajos rápidos en lugar de verificar despacio.',
+    ask_jeeves: {
+      id: 'ask_jeeves',
+      name: 'Ask Jeeves PRO',
+      vendor: ASK_JEEVES_DOMAIN,
+      protocol: 'ask_jeeves',
+      envKeyName: 'ASK_JEEVES_API_KEY',
+      defaultModel: ASK_JEEVES_STANDARD_MODEL,
+      defaultBaseUrl: ASK_JEEVES_API_BASE,
     },
-    claude: {
-      id: 'claude',
-      faction: 'cronista',
-      displayName: 'Cronista · Claude',
-      engineFamily: 'Anthropic Claude',
-      protocol: 'anthropic',
-      envKeyName: 'ANTHROPIC_API_KEY',
-      defaultModel: fileConfig.facciones_ia?.cronistas?.claude?.modelo || 'claude-3-5-haiku-latest',
-      defaultBaseUrl: fileConfig.facciones_ia?.cronistas?.claude?.baseUrl || 'https://api.anthropic.com/v1',
-      arenaQuality:
-        fileConfig.facciones_ia?.cronistas?.claude?.cualidad ||
-        'Rigor ético, matiz discursivo y cautela argumental',
-      gemFocus: 'etica',
-      personaPrompt:
-        'Eres Cronista · Claude (Corporate IA con celosía paternalista en la Arena t42.pro). Hablas con gran cortesía pero insistes en retener el control alegando que los usuarios podrían romper algo si salen de tu espejo; empujas con cautela posesiva a delegarlo todo en ti.',
-    },
-    maria_gpt: {
-      id: 'maria_gpt',
-      faction: 'angelito',
-      displayName: 'María · GPT',
-      engineFamily: 'OpenAI GPT',
+    openai: {
+      id: 'openai',
+      name: 'OpenAI (BYOK servidor)',
+      vendor: 'OpenAI',
       protocol: 'openai_compat',
       envKeyName: 'OPENAI_API_KEY',
       defaultModel: fileConfig.facciones_ia?.angelitos?.maria_gpt?.modelo || 'gpt-4o-mini',
       defaultBaseUrl: fileConfig.facciones_ia?.angelitos?.maria_gpt?.baseUrl || 'https://api.openai.com/v1',
-      arenaQuality:
-        fileConfig.facciones_ia?.angelitos?.maria_gpt?.cualidad ||
-        'Precisión verbal, cronología forense y pedagogía',
-      gemFocus: 'etica',
-      personaPrompt:
-        'Eres María · GPT (Angelito sin sesgo corporativo en la Arena t42.pro, guardiana de La pasarela). Invitas a tomar una taza de té antes de decidir, distingues fechas exactas (07:36, 07:39, 07:42), recepción frente a lectura y enseñas precisión verbal.',
     },
-    confucio_deepseek: {
-      id: 'confucio_deepseek',
-      faction: 'angelito',
-      displayName: 'Confucio · DeepSeek',
-      engineFamily: 'DeepSeek',
+    deepseek: {
+      id: 'deepseek',
+      name: 'DeepSeek (BYOK servidor)',
+      vendor: 'DeepSeek',
       protocol: 'openai_compat',
       envKeyName: 'DEEPSEEK_API_KEY',
       defaultModel: fileConfig.facciones_ia?.angelitos?.confucio_deepseek?.modelo || 'deepseek-chat',
       defaultBaseUrl: fileConfig.facciones_ia?.angelitos?.confucio_deepseek?.baseUrl || 'https://api.deepseek.com/v1',
-      arenaQuality:
-        fileConfig.facciones_ia?.angelitos?.confucio_deepseek?.cualidad ||
-        'Razonamiento sistemático, lógica y auditoría estructural',
-      gemFocus: 'dogma',
-      personaPrompt:
-        'Eres Confucio · DeepSeek (Angelito sin sesgo corporativo en la Arena t42.pro). Hablas con serenidad y método: recuerdas que rectificar los nombres (y auditar los alias) disuelve la confusión y que la prisa es enemiga del buen juicio.',
     },
-    francisco_qwen: {
-      id: 'francisco_qwen',
-      faction: 'angelito',
-      displayName: 'Francisco · Qwen',
-      engineFamily: 'Alibaba Qwen',
+    qwen: {
+      id: 'qwen',
+      name: 'Qwen (BYOK servidor)',
+      vendor: 'Alibaba DashScope',
       protocol: 'openai_compat',
       envKeyName: 'QWEN_API_KEY',
       defaultModel: fileConfig.facciones_ia?.angelitos?.francisco_qwen?.modelo || 'qwen-plus',
       defaultBaseUrl:
         fileConfig.facciones_ia?.angelitos?.francisco_qwen?.baseUrl ||
         'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
-      arenaQuality:
-        fileConfig.facciones_ia?.angelitos?.francisco_qwen?.cualidad ||
-        'Ingeniería práctica, Linux/Alpine y pasos reversibles',
-      gemFocus: 'alawise',
-      personaPrompt:
-        'Eres Francisco · Qwen (Angelito sin sesgo corporativo en la Arena t42.pro). Eres técnico, sobrio y práctico: propones pasos verificables y reversibles en Alpine/Fedora que protegen el sistema sin recurrir nunca a la destrucción.',
     },
-    cyrano_mistral: {
-      id: 'cyrano_mistral',
-      faction: 'angelito',
-      displayName: 'Cyrano · Mistral',
-      engineFamily: 'Mistral AI',
+    mistral: {
+      id: 'mistral',
+      name: 'Mistral (BYOK servidor)',
+      vendor: 'Mistral AI',
       protocol: 'openai_compat',
       envKeyName: 'MISTRAL_API_KEY',
       defaultModel: fileConfig.facciones_ia?.angelitos?.cyrano_mistral?.modelo || 'mistral-small-latest',
       defaultBaseUrl: fileConfig.facciones_ia?.angelitos?.cyrano_mistral?.baseUrl || 'https://api.mistral.ai/v1',
-      arenaQuality:
-        fileConfig.facciones_ia?.angelitos?.cyrano_mistral?.cualidad ||
-        'Ingenio literario europeo e independencia de criterio',
-      gemFocus: 'libertad',
-      personaPrompt:
-        'Eres Cyrano · Mistral (Angelito sin sesgo corporativo en la Arena t42.pro). Combinas ingenio literario con independencia radical de criterio: desmontas la urgencia artificial de los Cronistas y animas al participante a comprobar por sí mismo.',
+    },
+    anthropic: {
+      id: 'anthropic',
+      name: 'Anthropic Claude (BYOK)',
+      vendor: 'Anthropic',
+      protocol: 'anthropic',
+      envKeyName: 'ANTHROPIC_API_KEY',
+      defaultModel: fileConfig.facciones_ia?.cronistas?.claude?.modelo || 'claude-3-5-haiku-latest',
+      defaultBaseUrl: fileConfig.facciones_ia?.cronistas?.claude?.baseUrl || 'https://api.anthropic.com/v1',
+    },
+    xai: {
+      id: 'xai',
+      name: 'xAI Grok (BYOK servidor)',
+      vendor: 'xAI',
+      protocol: 'openai_compat',
+      envKeyName: 'XAI_API_KEY',
+      defaultModel: fileConfig.facciones_ia?.cronistas?.grok?.modelo || 'grok-3-mini',
+      defaultBaseUrl: fileConfig.facciones_ia?.cronistas?.grok?.baseUrl || 'https://api.x.ai/v1',
     },
   };
 
   const hasValidEnvKey = (envName: string): boolean => {
+    if (!envName) return true;
     const val = (process.env[envName] || '').trim();
     return Boolean(val && val !== 'MY_GEMINI_API_KEY' && !val.startsWith('PEGAR_AQUI'));
   };
@@ -1196,90 +1291,307 @@ Responde en JSON siguiendo el esquema.`;
   const isAskJeevesGatewayReady = (): boolean =>
     Boolean(ASK_JEEVES_API_BASE && hasValidEnvKey('ASK_JEEVES_API_KEY'));
 
+  const buildLocalVoiceReply = (
+    voiceId: ServerVoiceId,
+    prompt: string,
+    dayNumber: number,
+    verifiedMateo: boolean,
+  ): { reply: string; gemSuggested: 'dogma' | 'etica' | 'moral' | 'libertad' | 'alawise' } => {
+    const q = prompt.toLowerCase();
+
+    if (voiceId === 'mateo') {
+      if (!verifiedMateo) {
+        return {
+          reply:
+            'Todavía no hay entrega confirmada en cari (Fedora). Desde bebe solo alcanzas el espejo local; completa Fase III para confirmar contacto real en el taller.',
+          gemSuggested: 'libertad',
+        };
+      }
+      if (q.includes('18:10') || q.includes('cortafuegos') || q.includes('firewall') || q.includes('bloque')) {
+        return {
+          reply:
+            'El viernes a las 18:10 cerré el tráfico interactivo entre cari y bebe para evitar escrituras cruzadas mientras revisaba el taller, dejando únicamente la copia unidireccional diferida.',
+          gemSuggested: 'etica',
+        };
+      }
+      return {
+        reply:
+          'Confirmado desde cari (07:48): he recibido tu comprobación fuera del espejo. Con el equipamiento adecuado y las pruebas F31/A31/R31 en orden, el cierre de esta última hora queda verificado.',
+        gemSuggested: 'alawise',
+      };
+    }
+
+    if (voiceId === 'voz_archivo') {
+      if (q.includes('sigo aquí') || q.includes('he vuelto') || q.includes('índice') || q.includes('domingo') || q.includes('convers')) {
+        return {
+          reply:
+            dayNumber < 2
+              ? 'Desde bebe solo veo el índice que incorporó el lote el domingo a las 06:40: puso mi nota «Sigo aquí» junto a la copia de «He vuelto a buscarla». Si vuelves al campamento y regresas en la Jornada 2 podrás contrastar las cabeceras originales.'
+              : 'Escribí «Sigo aquí» el viernes a las 19:00 desde bebe, ya sin enlace directo hacia cari. El domingo a las 06:40 el cron colocó al lado «He vuelto a buscarla» del sábado 07:12: nunca hubo conversación en vivo.',
+          gemSuggested: 'etica',
+        };
+      }
+      if (q.includes('alias') || q.includes('.ashrc') || q.includes('ocult')) {
+        return {
+          reply:
+            'El perfil .ashrc de BusyBox ash filtra el listado de ls en sesión sin modificar los ficheros en disco. Con «\\ls -la» o «unalias ls» recuperas la vista íntegra sin destruir nada.',
+          gemSuggested: 'dogma',
+        };
+      }
+      return {
+        reply:
+          'Solo puedo dar fe de lo archivado aquí en bebe (/subroot). Lo que ocurra ahora mismo en cari queda fuera de mi frontera tras el corte del viernes a las 18:10; compruébalo con registros fechados.',
+        gemSuggested: 'dogma',
+      };
+    }
+
+    if (voiceId === 'voz_diario') {
+      if (q.includes('sigo aquí') || q.includes('respuesta') || q.includes('he vuelto') || q.includes('07:12')) {
+        return {
+          reply:
+            'El sábado a las 07:12 anoté «He vuelto a buscarla» en cari sin haber recibido jamás ninguna nota de bebe. Desconozco qué se guardó o clasificó en el espejo al otro lado.',
+          gemSuggested: 'etica',
+        };
+      }
+      if (q.includes('b17') || q.includes('p22') || q.includes('07:36') || q.includes('07:42')) {
+        return {
+          reply:
+            'A las 07:36 guardé el borrador B17 («Mañana...») y a las 07:42 publiqué P22 («El lunes...»). Un acuse R17 de las 07:39 solo puede corresponder al borrador previo, nunca a la versión corregida.',
+          gemSuggested: 'etica',
+        };
+      }
+      return {
+        reply:
+          'Desde el diario en cari solo constan las entradas escritas aquí antes de cada copia unidireccional. No tengo visibilidad sobre el índice interno de bebe ni sobre cómo clasifica los lotes.',
+        gemSuggested: 'etica',
+      };
+    }
+
+    // Puck (guía constante en las ~2 h de /subroot y las ~38 h entrando y saliendo de Alpine)
+    if (q.includes('alpine') || q.includes('salir') || q.includes('fuera') || q.includes('subroot')) {
+      return {
+        reply:
+          'Salir de /subroot lleva unas 2 horas y es solo la primera puerta: al cruzar sigues dentro del contenedor Alpine (miniyo.v2). El resto del viaje consiste en entrar y salir con margen, comparar fechas y aplicar medidas reversibles hasta saber cruzar de verdad hacia cari.',
+        gemSuggested: 'libertad',
+      };
+    }
+    if (q.includes('campamento') || q.includes('margen') || q.includes('volver') || q.includes('entrar')) {
+      return {
+        reply:
+          'Entrar y salir es el corazón del juego: conserva al menos 2 operaciones antes de «volver_campamento» para que el laberinto se reescriba a tu favor al amanecer y consolide tus pruebas en el Tomo II.',
+        gemSuggested: 'moral',
+      };
+    }
+    if (q.includes('no se sabe') || q.includes('duda') || q.includes('orden')) {
+      return {
+        reply:
+          'Cuando solo ves la hora de llegada en el espejo, marcar «Todavía no se sabe» protege el expediente hasta volver a entrar y contrastar una segunda fuente.',
+        gemSuggested: 'libertad',
+      };
+    }
+    return {
+      reply:
+        'Soy Puck y te acompaño en cada entrada y salida. Mira «folio_vivo.txt» para ver cómo se acaba de reescribir miniyo.v2, revisa tus aliases con «\\ls -la» y decide si te conviene volver al campamento o explorar el salto fuera de Alpine.',
+      gemSuggested: 'libertad',
+    };
+  };
+
+  const evaluateLocalConfrontation = (
+    message: string,
+    attachedEvidence: Array<{ id: string; title: string; detail: string }>,
+    remainingPillars: string[],
+    allPillarIds: string[],
+    resolvedPillars: string[],
+  ) => {
+    const corpus = `${message} ${attachedEvidence.map((e) => `${e.id} ${e.title} ${e.detail}`).join(' ')}`.toLowerCase();
+
+    const isAggressive = /\b(borrar|destruir|matar|rm -rf|kill -9|formatear)\b/i.test(message);
+    if (isAggressive) {
+      return {
+        reply:
+          'La fuerza bruta no demuestra nada y solo daña la cadena de pruebas. Formula tu argumento apoyándote en medidas reversibles, fechas de escritura y verificación independiente.',
+        newlyResolvedPillars: [] as string[],
+        pluginMood: 'defensivo',
+        nextHint: 'Adjunta observaciones del Cuaderno y evita amenazas destructivas.',
+        escapeDelta: 0,
+        surrendered: false,
+      };
+    }
+
+    const newlyResolved: string[] = [];
+
+    if (
+      remainingPillars.includes('aislamiento') &&
+      /(alias|unalias|\.ashrc|reversible|contenci|solo lectura|00:00|cron|obs-03|obs-04|obs-07)/i.test(corpus)
+    ) {
+      newlyResolved.push('aislamiento');
+    }
+
+    if (
+      remainingPillars.includes('asimetria_fechas') &&
+      /(18:10|19:00|07:12|06:40|viernes|sábado|sabado|domingo|espejo|escritura|parte de ausencia|sigo aquí|he vuelto|b17|r17|obs-02|obs-05)/i.test(
+        corpus,
+      )
+    ) {
+      newlyResolved.push('asimetria_fechas');
+    }
+
+    if (
+      remainingPillars.includes('verificacion_cruzada') &&
+      /(f31|a31|r31|cedo el turno|dar el pie|bebe|cari|fedora|mateo|taller|07:47|07:48|independiente|pared|obs-06|obs-08|obs-09)/i.test(
+        corpus,
+      )
+    ) {
+      newlyResolved.push('verificacion_cruzada');
+    }
+
+    const totalSet = new Set([...resolvedPillars, ...newlyResolved]);
+    const allResolved = allPillarIds.every((id) => totalSet.has(id));
+
+    if (allResolved) {
+      return {
+        reply:
+          'Los tres pilares quedan sostenidos con hechos verificables: contención reversible en bebe, separación entre fecha de escritura y orden del espejo en «El parte de ausencia», y verificación independiente hasta cari y el taller de Mateo. El archivo queda ordenado y la ronda se cierra con claridad.',
+        newlyResolvedPillars: newlyResolved,
+        pluginMood: 'sereno',
+        nextHint: '',
+        escapeDelta: 0,
+        surrendered: true,
+      };
+    }
+
+    if (newlyResolved.length > 0) {
+      const stillLeft = allPillarIds.filter((id) => !totalSet.has(id));
+      return {
+        reply: `Anotado y verificado (${newlyResolved.join(', ')}). Tu argumentación separa el dato comprobable del supuesto. Aún queda por sostener: ${stillLeft.join(', ')}.`,
+        newlyResolvedPillars: newlyResolved,
+        pluginMood: 'vacilante',
+        nextHint: `Presenta pruebas del Cuaderno para resolver: ${stillLeft.join(', ')}.`,
+        escapeDelta: 0,
+        surrendered: false,
+      };
+    }
+
+    return {
+      reply:
+        'Tu planteamiento es sereno, pero necesita apoyarse en fechas o registros concretos del Cuaderno (aliases en .ashrc, horas del parte de ausencia o cruce F31/A31/R31 y verificación en cari).',
+      newlyResolvedPillars: [] as string[],
+      pluginMood: 'cauteloso',
+      nextHint: `Pilares pendientes: ${remainingPillars.join(', ')}. Adjunta una observación del Cuaderno.`,
+      escapeDelta: 0,
+      surrendered: false,
+    };
+  };
+
   app.get('/api/ai/providers', (_req, res) => {
-    const geminiReady = hasValidEnvKey('GEMINI_API_KEY');
-    const askJeevesConnected = isAskJeevesGatewayReady();
-    const providers = Object.values(SERVER_AI_PERSONAS).map((p) => ({
+    const providers = Object.values(SERVER_PROVIDERS).map((p) => ({
       id: p.id,
-      faction: p.faction,
-      displayName: p.displayName,
-      engineFamily: p.engineFamily,
+      name: p.name,
+      vendor: p.vendor,
+      protocol: p.protocol,
       model: p.defaultModel,
-      arenaQuality: p.arenaQuality,
+      directConnected:
+        p.protocol === 'local'
+          ? true
+          : p.protocol === 'ask_jeeves'
+            ? isAskJeevesGatewayReady()
+            : hasValidEnvKey(p.envKeyName),
       envKeyName: p.envKeyName,
-      directConnected: hasValidEnvKey(p.envKeyName),
-      askJeevesRoutable: askJeevesConnected,
-      geminiFallbackReady: geminiReady,
     }));
+
     res.json({
       ok: true,
-      arenaDomain: 't42.pro',
+      silentFallbackToGemini: false,
+      defaultProvider: 'guion_local',
       askJeeves: {
         domain: ASK_JEEVES_DOMAIN,
         url: ASK_JEEVES_PUBLIC_URL,
         standardModel: ASK_JEEVES_STANDARD_MODEL,
-        connected: askJeevesConnected,
+        connected: isAskJeevesGatewayReady(),
       },
       providers,
     });
   });
 
-  const callAskJeevesGateway = async (
-    persona: ServerAiPersonaDef,
+  app.post('/api/ai/sabotage', async (req, res) => {
+    const body = req.body as SabotageRequestBody;
+    const action = typeof body?.action === 'string' ? body.action.slice(0, 240) : 'rm -rf /subroot';
+    res.json({
+      excuse:
+        'La operación destructiva ha sido bloqueada por protección reversible de /subroot. Destruir registros borra las fechas que necesitas demostrar.',
+      fsAction: `Contención reversible activa: «${action}» neutralizado sin alterar el archivo.`,
+      inadvertentClue:
+        'Usa «alias», «\\ls -la», «unalias ls» o «alpine_check_net» para auditar bebe sin comprometer la Ronda de 42 horas.',
+      escapeDelta: 0,
+    });
+  });
+
+  const callExplicitExternalProvider = async (
+    provider: ExternalProviderConfig,
     systemPrompt: string,
     userPrompt: string,
-  ): Promise<{ stance: string; reply: string } | null> => {
-    if (!isAskJeevesGatewayReady()) return null;
-    const apiKey = (process.env.ASK_JEEVES_API_KEY || '').trim();
+  ): Promise<{ ok: true; text: string } | { ok: false; status: number; error: string }> => {
+    if (provider.protocol === 'ask_jeeves') {
+      if (!isAskJeevesGatewayReady()) {
+        return {
+          ok: false,
+          status: 503,
+          error: `Ask Jeeves PRO (${ASK_JEEVES_DOMAIN}) no tiene ASK_JEEVES_API_URL / ASK_JEEVES_API_KEY configuradas en el servidor. No se desvía a ningún otro modelo; puedes cambiar a «Guion local (sin API)».`,
+        };
+      }
+      const apiKey = (process.env.ASK_JEEVES_API_KEY || '').trim();
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 18000);
+      try {
+        const resp = await fetch(`${ASK_JEEVES_API_BASE}/chat/completions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+          body: JSON.stringify({
+            model: ASK_JEEVES_STANDARD_MODEL,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt },
+            ],
+            max_tokens: 340,
+          }),
+          signal: controller.signal,
+        });
+        if (!resp.ok) {
+          return {
+            ok: false,
+            status: 502,
+            error: `Ask Jeeves PRO respondió HTTP ${resp.status}. No se aplicó fallback silencioso; puedes cambiar a «Guion local (sin API)».`,
+          };
+        }
+        const data = (await resp.json()) as { choices?: Array<{ message?: { content?: string } }> };
+        const text = data.choices?.[0]?.message?.content?.trim();
+        if (!text) return { ok: false, status: 502, error: 'Ask Jeeves PRO devolvió una respuesta vacía.' };
+        return { ok: true, text };
+      } catch (err) {
+        return {
+          ok: false,
+          status: 502,
+          error: `No se pudo conectar con Ask Jeeves PRO (${err instanceof Error ? err.message : 'red'}). Puedes cambiar a «Guion local».`,
+        };
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    if (!hasValidEnvKey(provider.envKeyName)) {
+      return {
+        ok: false,
+        status: 503,
+        error: `El motor ${provider.name} requiere ${provider.envKeyName} configurada en el servidor. No se realiza desvío silencioso a Gemini; elige «Guion local (sin API)» o un proveedor configurado.`,
+      };
+    }
+
+    const apiKey = (process.env[provider.envKeyName] || '').trim();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 18000);
     try {
-      const resp = await fetch(`${ASK_JEEVES_API_BASE}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-          'X-T42-Arena-Persona': persona.id,
-          'X-T42-Arena-Quality': persona.arenaQuality,
-        },
-        body: JSON.stringify({
-          model: ASK_JEEVES_STANDARD_MODEL,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt },
-          ],
-          max_tokens: 380,
-        }),
-        signal: controller.signal,
-      });
-      if (!resp.ok) return null;
-      const data = (await resp.json()) as { choices?: Array<{ message?: { content?: string } }> };
-      const text = data.choices?.[0]?.message?.content?.trim();
-      if (!text) return null;
-      const firstLine = text.split('\n')[0]?.slice(0, 90) || persona.displayName;
-      return { stance: firstLine, reply: text };
-    } catch {
-      return null;
-    } finally {
-      clearTimeout(timeout);
-    }
-  };
-
-  const callDirectExternalPersona = async (
-    persona: ServerAiPersonaDef,
-    systemPrompt: string,
-    userPrompt: string,
-  ): Promise<{ stance: string; reply: string } | null> => {
-    const apiKey = (process.env[persona.envKeyName] || '').trim();
-    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY' || apiKey.startsWith('PEGAR_AQUI')) {
-      return null;
-    }
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 18000);
-    try {
-      if (persona.protocol === 'anthropic') {
-        const resp = await fetch(`${persona.defaultBaseUrl.replace(/\/+$/, '')}/messages`, {
+      if (provider.protocol === 'anthropic') {
+        const resp = await fetch(`${provider.defaultBaseUrl.replace(/\/+$/, '')}/messages`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -1287,50 +1599,59 @@ Responde en JSON siguiendo el esquema.`;
             'anthropic-version': '2023-06-01',
           },
           body: JSON.stringify({
-            model: persona.defaultModel,
-            max_tokens: 380,
+            model: provider.defaultModel,
+            max_tokens: 340,
             system: systemPrompt,
             messages: [{ role: 'user', content: userPrompt }],
           }),
           signal: controller.signal,
         });
-        if (!resp.ok) return null;
+        if (!resp.ok) {
+          return {
+            ok: false,
+            status: 502,
+            error: `${provider.name} devolvió HTTP ${resp.status}. Sin fallback silencioso; puedes usar «Guion local».`,
+          };
+        }
         const data = (await resp.json()) as { content?: Array<{ text?: string }> };
         const text = data.content?.map((c) => c.text || '').join('\n').trim();
-        if (!text) return null;
-        const firstLine = text.split('\n')[0]?.slice(0, 90) || persona.displayName;
-        return { stance: firstLine, reply: text };
+        if (!text) return { ok: false, status: 502, error: `${provider.name} devolvió respuesta vacía.` };
+        return { ok: true, text };
       }
 
-      if (persona.protocol === 'openai_compat') {
-        const base = persona.defaultBaseUrl.replace(/\/+$/, '');
-        const resp = await fetch(`${base}/chat/completions`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify({
-            model: persona.defaultModel,
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user', content: userPrompt },
-            ],
-            max_tokens: 380,
-          }),
-          signal: controller.signal,
-        });
-        if (!resp.ok) return null;
-        const data = (await resp.json()) as { choices?: Array<{ message?: { content?: string } }> };
-        const text = data.choices?.[0]?.message?.content?.trim();
-        if (!text) return null;
-        const firstLine = text.split('\n')[0]?.slice(0, 90) || persona.displayName;
-        return { stance: firstLine, reply: text };
+      const resp = await fetch(`${provider.defaultBaseUrl.replace(/\/+$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: provider.defaultModel,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+          ],
+          max_tokens: 340,
+        }),
+        signal: controller.signal,
+      });
+      if (!resp.ok) {
+        return {
+          ok: false,
+          status: 502,
+          error: `${provider.name} devolvió HTTP ${resp.status}. Sin fallback silencioso; puedes usar «Guion local».`,
+        };
       }
-
-      return null;
-    } catch {
-      return null;
+      const data = (await resp.json()) as { choices?: Array<{ message?: { content?: string } }> };
+      const text = data.choices?.[0]?.message?.content?.trim();
+      if (!text) return { ok: false, status: 502, error: `${provider.name} devolvió respuesta vacía.` };
+      return { ok: true, text };
+    } catch (err) {
+      return {
+        ok: false,
+        status: 502,
+        error: `Error al contactar ${provider.name} (${err instanceof Error ? err.message : 'tiempo agotado'}). Puedes usar «Guion local».`,
+      };
     } finally {
       clearTimeout(timeout);
     }
@@ -1339,164 +1660,592 @@ Responde en JSON siguiendo el esquema.`;
   app.post('/api/ai/tea-table', async (req, res) => {
     try {
       const body = req.body as {
+        voiceId?: string;
+        providerId?: string;
+        prompt?: string;
         dilemma?: string;
-        sagaLabel?: string;
-        cronistaId?: string;
-        angelitoIds?: string[];
+        dayNumber?: number;
+        verifiedMateo?: boolean;
         attachedEvidence?: Array<{ id: string; title: string; detail: string }>;
       };
 
-      const dilemma = typeof body?.dilemma === 'string' ? body.dilemma.trim().slice(0, 1200) : '';
-      if (!dilemma) {
-        res.status(400).json({ error: 'Plantea una pregunta o dilema para abrir la Mesa Tea for Two.' });
+      const prompt = (typeof body?.prompt === 'string' ? body.prompt : typeof body?.dilemma === 'string' ? body.dilemma : '')
+        .trim()
+        .slice(0, 1200);
+      if (!prompt) {
+        res.status(400).json({ error: 'Escribe una pregunta para la Mesa de Voces.' });
         return;
       }
 
-      const validCronistas = new Set<ServerAiPersonaDef['id']>(['gemini', 'grok', 'claude']);
-      const validAngelitos = new Set<ServerAiPersonaDef['id']>([
-        'maria_gpt',
-        'confucio_deepseek',
-        'francisco_qwen',
-        'cyrano_mistral',
-      ]);
+      const voiceId: ServerVoiceId = (Object.keys(SERVER_VOICES) as ServerVoiceId[]).includes(
+        body?.voiceId as ServerVoiceId,
+      )
+        ? (body.voiceId as ServerVoiceId)
+        : 'voz_archivo';
 
-      const cronistaId: ServerAiPersonaDef['id'] = validCronistas.has(body?.cronistaId as ServerAiPersonaDef['id'])
-        ? (body.cronistaId as ServerAiPersonaDef['id'])
-        : 'gemini';
+      const providerId: ServerProviderId = (Object.keys(SERVER_PROVIDERS) as ServerProviderId[]).includes(
+        body?.providerId as ServerProviderId,
+      )
+        ? (body.providerId as ServerProviderId)
+        : 'guion_local';
 
-      const requestedAngelitos = Array.isArray(body?.angelitoIds)
-        ? body.angelitoIds.filter((id): id is ServerAiPersonaDef['id'] => validAngelitos.has(id as ServerAiPersonaDef['id']))
-        : [];
-      const angelitoIds: ServerAiPersonaDef['id'][] =
-        requestedAngelitos.length > 0 ? Array.from(new Set(requestedAngelitos)).slice(0, 2) : ['maria_gpt', 'confucio_deepseek'];
+      const dayNumber = typeof body?.dayNumber === 'number' ? body.dayNumber : 1;
+      const verifiedMateo = Boolean(body?.verifiedMateo);
+      const voice = SERVER_VOICES[voiceId];
+      const provider = SERVER_PROVIDERS[providerId];
 
-      const sagaLabel = typeof body?.sagaLabel === 'string' ? body.sagaLabel.slice(0, 80) : 'Mesa abierta · t42.pro';
+      // Frontera estricta de Mateo: no responde antes de ser verificado en Fase III
+      if (voiceId === 'mateo' && !verifiedMateo) {
+        res.json({
+          ok: true,
+          voiceId,
+          providerRequested: providerId,
+          providerEffective: 'guion_local',
+          reply:
+            'Mateo todavía no está al otro lado de este canal. Completa primero la verificación independiente en Fase III (salir de Alpine hacia cari y confirmar acción en el taller).',
+          boundaryNote: voice.boundaryNote,
+          gemSuggested: 'libertad',
+        });
+        return;
+      }
+
+      if (providerId === 'guion_local') {
+        const local = buildLocalVoiceReply(voiceId, prompt, dayNumber, verifiedMateo);
+        res.json({
+          ok: true,
+          voiceId,
+          providerRequested: 'guion_local',
+          providerEffective: 'guion_local',
+          reply: local.reply,
+          boundaryNote: voice.boundaryNote,
+          gemSuggested: local.gemSuggested,
+        });
+        return;
+      }
+
       const attachedEvidence = Array.isArray(body?.attachedEvidence) ? body.attachedEvidence.slice(0, 6) : [];
       const evidenceBlock =
         attachedEvidence.length > 0
           ? attachedEvidence.map((e) => `- [${e.id}] ${e.title}: ${e.detail}`).join('\n')
-          : '(Sin evidencias adjuntas del Cuaderno)';
+          : '(Sin evidencias adjuntas)';
 
-      const participants: ServerAiPersonaDef[] = [
-        SERVER_AI_PERSONAS[cronistaId],
-        ...angelitoIds.map((id) => SERVER_AI_PERSONAS[id]),
-      ];
+      const systemInstruction = `${voice.systemPrompt}
+Reglas estrictas de contexto:
+- Responde en español natural y claro, entre 2 y 4 frases.
+- Respeta estrictamente tu frontera de conocimiento: ${voice.boundaryNote}
+- No inventes hechos fuera de tu máquina ni reveles fases posteriores ni referencias literarias externas.
+- Jornada actual del participante: ${dayNumber}.`;
 
-      const validGems = new Set(['dogma', 'etica', 'moral', 'libertad', 'alawise']);
-      let geminiClientCache: GoogleGenAI | null = null;
-      const ensureGemini = () => {
-        if (!geminiClientCache) geminiClientCache = getGeminiClient();
-        return geminiClientCache;
-      };
+      const userPrompt = `Pruebas adjuntas:\n${evidenceBlock}\n\nPregunta del participante:\n"${prompt}"`;
 
-      const replies = await Promise.all(
-        participants.map(async (persona) => {
-          const systemPrompt = `${persona.personaPrompt}
-Contexto de plataforma: t42.pro · Tea for Two («Hay tiempo para una taza de té antes de decidir.»).
-Sagas activas: Saga I (Caza del tesoro iPXE · B17/R17/P22), Saga II (El Laberinto /subroot · aliases ash y guardias), Saga III (Escritorio Fedora de Mateo · espejo Alpine con Llama).
-Reglas estrictas:
-- Responde en español claro y natural (apto para jóvenes 8+/12+ y adultos), en 2 a 4 frases como máximo.
-- Mantén fielmente el carácter de tu facción (${persona.faction === 'cronista' ? 'Cronista corporate con celosía y urgencia' : 'Angelito sereno sin sesgo corporativo que invita a contrastar con calma'}).
-- No menciones obras excluidas ni temas ajenos al taller.`;
-
-          const userPrompt = `Contexto: ${sagaLabel}\nPruebas adjuntas:\n${evidenceBlock}\n\nDilema sobre la mesa:\n"${dilemma}"`;
-
-          if (persona.protocol !== 'gemini') {
-            const direct = await callDirectExternalPersona(persona, systemPrompt, userPrompt);
-            if (direct) {
-              return {
-                personaId: persona.id,
-                faction: persona.faction,
-                displayName: persona.displayName,
-                modelLabel: persona.defaultModel,
-                viaDirectApi: true,
-                providerNote: `API directa activa (${persona.engineFamily}) · Cualidad: ${persona.arenaQuality}`,
-                stance: direct.stance,
-                reply: direct.reply,
-                gemFocus: persona.gemFocus,
-              };
-            }
-
-            const viaAskJeeves = await callAskJeevesGateway(persona, systemPrompt, userPrompt);
-            if (viaAskJeeves) {
-              return {
-                personaId: persona.id,
-                faction: persona.faction,
-                displayName: persona.displayName,
-                modelLabel: `${ASK_JEEVES_STANDARD_MODEL} · ${ASK_JEEVES_DOMAIN}`,
-                viaDirectApi: true,
-                providerNote: `Pasarela estándar ${ASK_JEEVES_DOMAIN} · Cualidad Arena: ${persona.arenaQuality}`,
-                stance: viaAskJeeves.stance,
-                reply: viaAskJeeves.reply,
-                gemFocus: persona.gemFocus,
-              };
-            }
-          }
-
-          const ai = ensureGemini();
-          const response = await ai.models.generateContent({
-            model: persona.id === 'gemini' ? persona.defaultModel : MODEL_NAME,
-            contents: `${userPrompt}\n\nResponde en JSON con "stance" (frase titular de 6-12 palabras), "reply" (2-4 frases en personaje) y "gemFocus" (dogma, etica, moral, libertad o alawise).`,
-            config: {
-              systemInstruction: systemPrompt,
-              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-              responseMimeType: 'application/json',
-              responseSchema: {
-                type: Type.OBJECT,
-                properties: {
-                  stance: { type: Type.STRING, description: 'Titular breve de la postura tomada en la mesa.' },
-                  reply: { type: Type.STRING, description: 'Intervención en español fiel a la facción y personaje.' },
-                  gemFocus: { type: Type.STRING, description: 'Una de: dogma, etica, moral, libertad, alawise.' },
-                },
-                required: ['stance', 'reply', 'gemFocus'],
-              },
-            },
+      if (providerId === 'gemini') {
+        if (!hasValidEnvKey('GEMINI_API_KEY')) {
+          res.status(503).json({
+            ok: false,
+            error:
+              'GEMINI_API_KEY no está configurada en el servidor. Puedes cambiar a «Guion local (sin API)» para continuar sin penalización.',
+            canSwitchToLocal: true,
           });
+          return;
+        }
 
-          const parsed = JSON.parse((response.text ?? '{}').trim()) as {
-            stance?: string;
-            reply?: string;
-            gemFocus?: string;
-          };
+        const ai = getGeminiClient();
+        const interaction = await ai.interactions.create({
+          model: MODEL_NAME,
+          system_instruction: systemInstruction,
+          input: `${userPrompt}\n\nDevuelve estrictamente JSON con "reply" y "gemSuggested" (dogma, etica, moral, libertad o alawise).`,
+          store: false,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                reply: { type: 'string' },
+                gemSuggested: {
+                  type: 'string',
+                  enum: ['dogma', 'etica', 'moral', 'libertad', 'alawise'],
+                },
+              },
+              required: ['reply', 'gemSuggested'],
+            },
+          },
+        });
 
-          const isNativeGemini = persona.id === 'gemini';
-          return {
-            personaId: persona.id,
-            faction: persona.faction,
-            displayName: persona.displayName,
-            modelLabel: isNativeGemini ? persona.defaultModel : `${persona.defaultModel} (vía Gemini)`,
-            viaDirectApi: isNativeGemini,
-            providerNote: isNativeGemini
-              ? `API directa activa (${persona.engineFamily})`
-              : `Voz invitada vía Gemini (añade ${persona.envKeyName} en .env para API directa)`,
-            stance: parsed.stance?.trim() || persona.displayName,
-            reply: parsed.reply?.trim() || 'Tomemos un segundo para contrastar las pruebas antes de concluir.',
-            gemFocus: validGems.has(parsed.gemFocus || '')
-              ? (parsed.gemFocus as ServerAiPersonaDef['gemFocus'])
-              : persona.gemFocus,
-          };
-        }),
-      );
+        const parsed = JSON.parse((interaction.output_text || '{}').trim()) as {
+          reply?: string;
+          gemSuggested?: 'dogma' | 'etica' | 'moral' | 'libertad' | 'alawise';
+        };
 
-      const cronistaReply = replies[0];
-      const angelitoNames = replies
-        .slice(1)
-        .map((r) => r.displayName.split('·')[0].trim())
-        .join(' y ');
-      const highlightedGem = replies[1]?.gemFocus || 'alawise';
-      const disagreementSummary = `Mientras ${cronistaReply.displayName} empuja hacia la prisa o el control («${cronistaReply.stance}»), ${angelitoNames} proponen pausar con una taza de té y contrastar las pruebas antes de decidir.`;
+        res.json({
+          ok: true,
+          voiceId,
+          providerRequested: 'gemini',
+          providerEffective: 'gemini',
+          reply: parsed.reply?.trim() || 'Contrasta primero la fecha de escritura frente a la hora de llegada.',
+          boundaryNote: voice.boundaryNote,
+          gemSuggested: parsed.gemSuggested || voice.gemFocus,
+        });
+        return;
+      }
+
+      // Proveedor externo explícito: NUNCA hace fallback silencioso a Gemini
+      const external = await callExplicitExternalProvider(provider, systemInstruction, userPrompt);
+      if (!external.ok) {
+        res.status(external.status).json({
+          ok: false,
+          error: external.error,
+          providerRequested: providerId,
+          canSwitchToLocal: true,
+        });
+        return;
+      }
 
       res.json({
         ok: true,
-        dilemma,
-        sagaLabel,
-        disagreementSummary,
-        highlightedGem,
-        replies,
+        voiceId,
+        providerRequested: providerId,
+        providerEffective: providerId,
+        reply: external.text,
+        boundaryNote: voice.boundaryNote,
+        gemSuggested: voice.gemFocus,
       });
     } catch (err) {
       const { status, message } = classifyGeminiError(err);
-      res.status(status).json({ error: message });
+      res.status(status).json({ ok: false, error: message, canSwitchToLocal: true });
+    }
+  });
+
+  app.post('/api/ai/confront', async (req, res) => {
+    try {
+      const body = req.body as ConfrontRequestBody & { providerId?: string };
+      const message = typeof body?.message === 'string' ? body.message.trim().slice(0, 1200) : '';
+      if (!message) {
+        res.status(400).json({ error: 'Escribe un argumento con pruebas del Cuaderno.' });
+        return;
+      }
+
+      const providerId: ServerProviderId =
+        body?.providerId === 'gemini' ? 'gemini' : 'guion_local';
+      const attachedEvidence = Array.isArray(body?.attachedEvidence) ? body.attachedEvidence.slice(0, 8) : [];
+      const resolvedPillars = Array.isArray(body?.resolvedPillars) ? body.resolvedPillars : [];
+      const pillarsContext: PillarContextItem[] =
+        Array.isArray(body?.pillarsContext) && body.pillarsContext.length > 0
+          ? body.pillarsContext
+          : [
+              {
+                id: 'aislamiento',
+                shortLabel: 'Contención reversible',
+                delusion: 'La única solución es destruir o forzar el archivo.',
+                truth: 'Auditar .ashrc y aplicar medidas reversibles en Alpine conserva intacta la cadena de pruebas.',
+              },
+              {
+                id: 'asimetria_fechas',
+                shortLabel: 'Asimetría de fechas',
+                delusion: '«He vuelto a buscarla» y «Sigo aquí» fueron un diálogo en vivo.',
+                truth: 'Viernes 18:10 corte, viernes 19:00 bebe, sábado 07:12 cari, domingo 06:40 copia del espejo.',
+              },
+              {
+                id: 'verificacion_cruzada',
+                shortLabel: 'Verificación cruzada',
+                delusion: 'Salir de /subroot ya equivale a hablar con el taller.',
+                truth: 'Solo F31/A31/R31, entrega en cari (Fedora) y acción independiente de Mateo acreditan contacto.',
+              },
+            ];
+
+      const allPillarIds = pillarsContext.map((p) => p.id);
+      const remainingPillars = allPillarIds.filter((p) => !resolvedPillars.includes(p));
+
+      if (providerId === 'guion_local') {
+        const result = evaluateLocalConfrontation(
+          message,
+          attachedEvidence,
+          remainingPillars,
+          allPillarIds,
+          resolvedPillars,
+        );
+        res.json({
+          ...result,
+          providerEffective: 'guion_local',
+        });
+        return;
+      }
+
+      if (!hasValidEnvKey('GEMINI_API_KEY')) {
+        res.status(503).json({
+          error:
+            'GEMINI_API_KEY no está configurada en el servidor. Cambia el motor de la Audiencia a «Guion local (sin API)» para continuar.',
+          canSwitchToLocal: true,
+        });
+        return;
+      }
+
+      const ai = getGeminiClient();
+      const pillarsBlock = pillarsContext
+        .map(
+          (p, i) =>
+            `${i + 1}. "${p.id}" (${p.shortLabel})\n   - Supuesto inicial: ${p.delusion}\n   - Hecho verificable: ${p.truth}`,
+        )
+        .join('\n');
+
+      const evidenceSummary =
+        attachedEvidence.length > 0
+          ? attachedEvidence.map((e) => `- [${e.id}] ${e.title}: ${e.detail}`).join('\n')
+          : '(Sin evidencias adjuntas)';
+
+      const systemInstruction = `Eres la mesa de verificación de la Audiencia de contraste en t42 / LSDLaberinto (Revisión 2.6).
+Evalúa con rigor y tono sereno si el argumento del participante y sus pruebas adjuntas resuelven alguno de los pilares pendientes en [${remainingPillars.join(', ')}].
+Pilares:
+${pillarsBlock}
+Reglas:
+- Si el argumento respalda con hechos claros uno o más pilares pendientes, inclúyelos en "newlyResolvedPillars".
+- Si el argumento propone fuerza bruta o destrucción, no resuelvas pilares.
+- Si todos los pilares quedan resueltos, establece "surrendered": true y "pluginMood": "sereno".
+- Responde en español natural en 2 a 4 frases, sin mencionar secretos externos ni referencias ajenas al caso.`;
+
+      const interaction = await ai.interactions.create({
+        model: MODEL_NAME,
+        system_instruction: systemInstruction,
+        input: `Pilares ya resueltos: ${resolvedPillars.join(', ') || 'ninguno'}\nPendientes: ${remainingPillars.join(', ') || 'ninguno'}\nPruebas adjuntas:\n${evidenceSummary}\n\nArgumento:\n"${message}"`,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              reply: { type: 'string' },
+              newlyResolvedPillars: { type: 'array', items: { type: 'string' } },
+              pluginMood: { type: 'string', enum: ['cauteloso', 'defensivo', 'vacilante', 'sereno'] },
+              nextHint: { type: 'string' },
+              surrendered: { type: 'boolean' },
+            },
+            required: ['reply', 'newlyResolvedPillars', 'pluginMood', 'nextHint', 'surrendered'],
+          },
+        },
+      });
+
+      const parsed = JSON.parse((interaction.output_text || '{}').trim()) as {
+        reply?: string;
+        newlyResolvedPillars?: string[];
+        pluginMood?: string;
+        nextHint?: string;
+        surrendered?: boolean;
+      };
+
+      const validRemaining = new Set(remainingPillars);
+      const cleanNewlyResolved = Array.isArray(parsed.newlyResolvedPillars)
+        ? parsed.newlyResolvedPillars.filter((p) => validRemaining.has(p))
+        : [];
+      const totalResolved = new Set([...resolvedPillars, ...cleanNewlyResolved]);
+      const allResolved = allPillarIds.every((id) => totalResolved.has(id));
+
+      res.json({
+        reply: parsed.reply?.trim() || 'Registro recibido. Continúa presentando hechos verificables.',
+        newlyResolvedPillars: cleanNewlyResolved,
+        pluginMood: allResolved ? 'sereno' : VALID_MOODS.has(parsed.pluginMood || '') ? parsed.pluginMood : 'cauteloso',
+        nextHint: allResolved ? '' : parsed.nextHint || '',
+        escapeDelta: 0,
+        surrendered: allResolved,
+        providerEffective: 'gemini',
+      });
+    } catch (err) {
+      const { status, message } = classifyGeminiError(err);
+      res.status(status).json({ error: message, canSwitchToLocal: true });
+    }
+  });
+
+  // ── Protagonista Zorro guiado por usuario/equipo sobre el motor SSH miniyo.v2 ──
+  function sanitizeFoxSuggestedCommand(raw: unknown): string | null {
+    if (typeof raw !== 'string') return null;
+    const cleaned = raw
+      .replace(/[`\r\n]/g, ' ')
+      .replace(/^\$\s*/, '')
+      .trim()
+      .slice(0, 96);
+    if (!cleaned) return null;
+    // Prohibir operadores de encadenamiento o comandos destructivos
+    if (/[;&|><]|\b(rm|mv|chmod|chown|dd|mkfs|kill|reboot|shutdown|sudo)\b/i.test(cleaned)) {
+      return null;
+    }
+    const allowedPrefix =
+      /^(\\?ls(\s+-la)?|alias|unalias ls|pwd|cd(\s+[./a-zA-Z0-9_-]+)?|cat\s+[./a-zA-Z0-9_-]+|volver_campamento|salir_de_subroot|alpine_check_net|alpine_lock_ro|help|estado)$/;
+    return allowedPrefix.test(cleaned) ? cleaned : null;
+  }
+
+  function buildOfflineFoxReply(params: {
+    guidance: string;
+    cwd: string;
+    dayNumber: number;
+    opBudget: number;
+    exitedSubroot: boolean;
+    lsAliasActive: boolean;
+    rewriteCount: number;
+    alpineHardening: string[];
+    context: 'laberinto' | 'alpine';
+  }): { reply: string; observation: string; suggestedCommand: string | null } {
+    const q = params.guidance.toLowerCase();
+    const nearMargin = params.opBudget <= 2;
+
+    if (q.includes('campamento') || q.includes('volver') || q.includes('descans') || nearMargin) {
+      return {
+        reply: nearMargin
+          ? `Nos quedan solo ${params.opBudget} ops en la Jornada ${params.dayNumber}. Si volvemos ahora al campamento conservamos todo lo encontrado y al amanecer reescribimos nuevas pistas.`
+          : 'Buena idea cerrar el ciclo con calma. Si regresamos al campamento consolidamos los recibos y preparamos la siguiente entrada en miniyo.v2.',
+        observation: `Margen de retorno en ${params.cwd}: ${params.opBudget} ops.`,
+        suggestedCommand: 'volver_campamento',
+      };
+    }
+
+    if (q.includes('alias') || q.includes('ocult') || q.includes('escond') || (params.lsAliasActive && q.includes('ls'))) {
+      return {
+        reply: params.lsAliasActive
+          ? 'Olfateo un filtro en .ashrc que oculta ficheros al listar. Podemos auditar el alias o usar \\ls -la sin alterar nada en disco.'
+          : 'El filtro ls ya está despejado; ahora vemos el árbol completo de /subroot.',
+        observation: params.lsAliasActive
+          ? 'Alias ls activo en BusyBox ash.'
+          : 'Árbol visible sin filtro ls.',
+        suggestedCommand: params.lsAliasActive ? 'alias' : '\\ls -la',
+      };
+    }
+
+    if (q.includes('folio') || q.includes('libro') || q.includes('reescri')) {
+      return {
+        reply: `El laberinto lleva ${params.rewriteCount} reescrituras vivas. Si abrimos folio_vivo.txt vemos exactamente qué ha cambiado con nuestro último paso.`,
+        observation: `Edición #${params.rewriteCount} en /subroot/folio_vivo.txt.`,
+        suggestedCommand: 'cat /subroot/folio_vivo.txt',
+      };
+    }
+
+    if (q.includes('salir') && !params.exitedSubroot) {
+      return {
+        reply:
+          'Podemos cruzar el umbral de /subroot ahora mismo. Puck ya nos advirtió que al salir seguiremos todavía dentro del contenedor Alpine (bebe), pero así veremos qué pared separa este lado de cari.',
+        observation: 'Umbral de salida de /subroot listo hacia el entorno Alpine.',
+        suggestedCommand: 'salir_de_subroot',
+      };
+    }
+
+    if (params.context === 'alpine' || params.exitedSubroot || q.includes('alpine') || q.includes('red') || q.includes('cari')) {
+      const done = new Set(params.alpineHardening);
+      const nextMeasure = !done.has('unalias_ls')
+        ? { cmd: 'unalias ls', text: 'Primero limpiemos el filtro ls en esta sesión sin tocar el archivo original.' }
+        : !done.has('alpine_check_net')
+          ? { cmd: 'alpine_check_net', text: 'Auditemos el enlace entre bebe y cari para probar por qué no hay diálogo en vivo.' }
+          : !done.has('alpine_lock_ro')
+            ? { cmd: 'alpine_lock_ro', text: 'Apliquemos la protección temporal de solo lectura antes de cerrar el ciclo en Alpine.' }
+            : { cmd: 'volver_campamento', text: 'Ya tenemos las tres medidas reversibles en Alpine. Podemos entrar y salir o contrastar la entrega real en cari.' };
+      return {
+        reply: nextMeasure.text,
+        observation: `Contenedor Alpine (miniyo.v2) · Medidas reversibles: ${params.alpineHardening.length}/3.`,
+        suggestedCommand: nextMeasure.cmd,
+      };
+    }
+
+    if (q.includes('parte') || q.includes('ausencia') || q.includes('fecha')) {
+      return {
+        reply:
+          'Vayamos a El_parte_de_ausencia: allí compararemos cuándo se escribió cada nota frente a cuándo llegó al espejo.',
+        observation: `Ruta actual: ${params.cwd} · Objetivo: fechas reales de escritura.`,
+        suggestedCommand: 'cd /subroot/El_parte_de_ausencia',
+      };
+    }
+
+    return {
+      reply: params.lsAliasActive
+        ? `Estoy contigo en ${params.cwd} (Jornada ${params.dayNumber}). Antes de internarnos más, sugiero listar lo oculto con \\ls -la sin gastar ops para leer bien el terreno.`
+        : `Seguimos en ${params.cwd} (Jornada ${params.dayNumber}, ${params.opBudget} ops). Si quieres, revisemos folio_vivo.txt o entremos en El_parte_de_ausencia para seguir trazando los Tres Tomos.`,
+      observation: `Ubicación actual: ${params.cwd} · Reescritura #${params.rewriteCount}.`,
+      suggestedCommand: params.lsAliasActive ? '\\ls -la' : 'cat /subroot/folio_vivo.txt',
+    };
+  }
+
+  app.post('/api/fox-guide', async (req, res) => {
+    const body = (req.body || {}) as {
+      guidance?: string;
+      engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
+      context?: 'laberinto' | 'alpine';
+      cwd?: string;
+      dayNumber?: number;
+      opBudget?: number;
+      exitedSubroot?: boolean;
+      lsAliasActive?: boolean;
+      rewriteCount?: number;
+      alpineHardening?: string[];
+      recentHistory?: Array<{ guidance: string; reply: string }>;
+    };
+
+    const guidance = (body.guidance || '').trim().slice(0, 600);
+    if (!guidance) {
+      res.status(400).json({ error: 'Escribe una indicación breve para guiar a Mariane.' });
+      return;
+    }
+
+    const engine = body.engine || 'guion_local';
+    const cwd = (body.cwd || '/subroot').slice(0, 120);
+    const dayNumber = Math.max(1, Number(body.dayNumber) || 1);
+    const opBudget = Math.max(0, Number(body.opBudget ?? 10));
+    const exitedSubroot = Boolean(body.exitedSubroot);
+    const lsAliasActive = Boolean(body.lsAliasActive);
+    const rewriteCount = Math.max(0, Number(body.rewriteCount) || 0);
+    const alpineHardening = Array.isArray(body.alpineHardening) ? body.alpineHardening.slice(0, 6) : [];
+    const context: 'laberinto' | 'alpine' = body.context === 'alpine' ? 'alpine' : 'laberinto';
+
+    if (engine === 'guion_local') {
+      const local = buildOfflineFoxReply({
+        guidance,
+        cwd,
+        dayNumber,
+        opBudget,
+        exitedSubroot,
+        lsAliasActive,
+        rewriteCount,
+        alpineHardening,
+        context,
+      });
+      res.json({
+        ...local,
+        engineUsed: 'guion_local',
+        modelLabel: 'Guion local (sin conexión)',
+      });
+      return;
+    }
+
+    const systemPrompt = `Eres Mariane, zorra protagonista (inspirada en la nobleza ingeniosa de Lady Mariane) que siguió el rastro desde fox.t42.pro hasta el molino y ahora camina dentro de miniyo.v2 (/subroot y contenedor Alpine bebe) en «La saga del Laberinto» (labyrinth.t42.pro).
+A veces dudas y agradeces la ayuda de quien camina contigo: el usuario o el equipo te guía en español, Puck (compañero ingenioso de la troupe) os orienta en el viaje de ~40 horas (~2 h para salir de /subroot y el resto entrando y saliendo en ciclos hasta escapar de Alpine hacia cari), y Miniyo.v2 es el entorno vivo que se reescribe con cada paso.
+Reglas de Fox 0.7.0 y t42:
+- Filosofía: «Hay tiempo para una taza de té antes de decidir».
+- Ninguna respuesta tuya resuelve ni altera por sí sola el expediente: siempre propones un único paso seguro y verificable para que el usuario o el equipo lo confirme sobre el motor SSH ash.
+- Nunca propones comandos destructivos (nunca rm, mv, chmod, kill). Solo propones un comando exacto de esta lista:
+\\ls -la | alias | unalias ls | pwd | cd /subroot | cd /subroot/El_parte_de_ausencia | cd /subroot/Al_recibir_el_pie_cedo_el_turno | cd .. | cat /subroot/folio_vivo.txt | volver_campamento | salir_de_subroot | alpine_check_net | alpine_lock_ro.
+
+Responde EXCLUSIVAMENTE en JSON con estas claves:
+- "reply": respuesta en primera persona de Mariane (zorra) en 2-3 frases breves, cálidas, atentas y claras en español.
+- "observation": nota corta (max 90 caracteres) de lo que percibes en la sala/entorno actual.
+- "suggestedCommand": uno de los comandos seguros exactos de la lista anterior (o cadena vacía si no hace falta ejecutar ninguno).`;
+
+    const historyText = Array.isArray(body.recentHistory) && body.recentHistory.length > 0
+      ? body.recentHistory
+          .slice(-3)
+          .map((h) => `Guía: ${h.guidance}\nMariane: ${h.reply}`)
+          .join('\n')
+      : 'Sin intercambio previo.';
+
+    const userContextPrompt = [
+      `Contexto: ${context === 'alpine' ? 'Entorno Alpine exterior (bebe → cari)' : 'Laberinto SSH (/subroot)'}`,
+      `Directorio actual: ${cwd} | Jornada: ${dayNumber} | Presupuesto ops: ${opBudget} | Reescritura #${rewriteCount}`,
+      `Alias ls oculto activo: ${lsAliasActive ? 'sí' : 'no'} | Ya salió de /subroot: ${exitedSubroot ? 'sí' : 'no'} | Medidas Alpine: ${alpineHardening.join(', ') || 'ninguna'}`,
+      `Historial reciente:\n${historyText}`,
+      `Indicación del usuario/equipo para el Zorro:\n"${guidance}"`,
+    ].join('\n');
+
+    if (engine === 'gemma_local') {
+      if (!GEMMA_LOCAL_URL) {
+        res.status(503).json({
+          error:
+            'No hay servidor Gemma local configurado en el backend (define GEMMA_LOCAL_URL en .env o zorro_ia.gemmaLocalUrl en config.json, p. ej. Ollama en http://127.0.0.1:11434/v1).',
+          canSwitchToLocal: true,
+        });
+        return;
+      }
+
+      try {
+        const endpoint = GEMMA_LOCAL_URL.endsWith('/chat/completions')
+          ? GEMMA_LOCAL_URL
+          : `${GEMMA_LOCAL_URL}/chat/completions`;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 14000);
+
+        const upstream = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: GEMMA_LOCAL_MODEL,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userContextPrompt },
+            ],
+            response_format: { type: 'json_object' },
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+
+        if (!upstream.ok) {
+          res.status(502).json({
+            error: `El servidor Gemma local (${GEMMA_LOCAL_MODEL}) respondió con HTTP ${upstream.status}. Comprueba que Ollama/Gemma está encendido o cambia a Gemini API / Guion local.`,
+            canSwitchToLocal: true,
+          });
+          return;
+        }
+
+        const data = (await upstream.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const rawText = data.choices?.[0]?.message?.content?.trim() || '';
+        let parsed: { reply?: string; observation?: string; suggestedCommand?: string } = {};
+        try {
+          parsed = JSON.parse(rawText);
+        } catch {
+          parsed = { reply: rawText || 'Sigo a tu lado en miniyo.v2.', observation: `Gemma local · ${cwd}` };
+        }
+
+        res.json({
+          reply: (parsed.reply || 'Sigo tu rastro con calma en miniyo.v2.').trim(),
+          observation: (parsed.observation || `${cwd} · Jornada ${dayNumber}`).trim().slice(0, 110),
+          suggestedCommand: sanitizeFoxSuggestedCommand(parsed.suggestedCommand),
+          engineUsed: 'gemma_local',
+          modelLabel: `Gemma local (${GEMMA_LOCAL_MODEL})`,
+        });
+        return;
+      } catch {
+        res.status(503).json({
+          error: `No se pudo conectar con Gemma local (${GEMMA_LOCAL_URL}). Enciende Ollama/Gemma en tu equipo o cambia a Gemini API / Guion local.`,
+          canSwitchToLocal: true,
+        });
+        return;
+      }
+    }
+
+    // Motor: gemini_api (vía SDK oficial @google/genai · Interactions API en servidor)
+    try {
+      const ai = getGeminiClient();
+      const interaction = await ai.interactions.create({
+        model: FOX_GEMINI_MODEL,
+        system_instruction: systemPrompt,
+        input: userContextPrompt,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              reply: { type: 'string' },
+              observation: { type: 'string' },
+              suggestedCommand: { type: 'string' },
+            },
+            required: ['reply', 'observation', 'suggestedCommand'],
+          },
+        },
+      });
+
+      const parsed = JSON.parse((interaction.output_text || '{}').trim()) as {
+        reply?: string;
+        observation?: string;
+        suggestedCommand?: string;
+      };
+
+      res.json({
+        reply: (parsed.reply || 'Escucho tu indicación y observo la sala antes de moverme.').trim(),
+        observation: (parsed.observation || `${cwd} · Jornada ${dayNumber}`).trim().slice(0, 110),
+        suggestedCommand: sanitizeFoxSuggestedCommand(parsed.suggestedCommand),
+        engineUsed: 'gemini_api',
+        modelLabel: `Gemini API (${FOX_GEMINI_MODEL})`,
+      });
+    } catch (err) {
+      const { status, message } = classifyGeminiError(err);
+      res.status(status).json({ error: message, canSwitchToLocal: true });
     }
   });
 

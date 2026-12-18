@@ -1,459 +1,834 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
-  AlertTriangle,
-  BookOpen,
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  BookMarked,
   CheckCircle2,
-  Compass,
-  ExternalLink,
+  Clock,
+  Eye,
+  FileCheck2,
   Gem,
   History,
-  MessageSquareQuote,
   Plus,
-  Users,
+  Scale,
+  Trash2,
 } from 'lucide-react';
-import { OBSERVATIONS } from '../data/narrative';
-import {
-  ANGELITO_ROLES,
-  FIVE_GEMS,
-  MANUAL_CONCLUSION_OPTIONS,
-} from '../data/t42Catalog';
-import type { GameState } from '../types/game';
+import { ALAWISE_GEMS, OBSERVATIONS } from '../data/narrative';
+import { SIX_PERSPECTIVES, getPerspectiveById } from '../data/prologueData';
+import { ROUND42_MILESTONES } from '../data/t42Catalog';
+import { PARTE_AUSENCIA_DOCS, formatRound42Clock } from '../engine/mateo';
+import type { GameState, GemId, PerspectiveId } from '../types/game';
 
 interface NotebookViewProps {
   state: GameState;
-  onAddNote: (text: string) => void;
-  onSubmitManualDeduction: (obsA: string, obsB: string, conclusionId: string) => void;
+  onAddNote: (text: string, category: 'observacion' | 'testimonio' | 'hipotesis', perspectiveId: PerspectiveId) => void;
+  onSubmitManualDeduction: (claim: string, evidenceCodes: string[], gemTarget: GemId) => void;
+  onMoveParteDoc: (docId: string, direction: 'up' | 'down') => void;
+  onVerifyParteOrder: () => void;
+  onSaveHelpProfile: (alias: string, perspectiveId: PerspectiveId, puckSilent: boolean) => void;
+  onForgetHelpProfile: () => void;
   onGoToTerminal: () => void;
   onOpenCore: () => void;
 }
+
+type NotebookTab = 'parte' | 'registros' | 'gemas' | 'auditoria';
 
 export function NotebookView({
   state,
   onAddNote,
   onSubmitManualDeduction,
+  onMoveParteDoc,
+  onVerifyParteOrder,
+  onSaveHelpProfile,
+  onForgetHelpProfile,
   onGoToTerminal,
   onOpenCore,
 }: NotebookViewProps) {
-  const [noteInput, setNoteInput] = useState('');
-  const [selectedObsIds, setSelectedObsIds] = useState<string[]>([]);
-  const [selectedConclusionId, setSelectedConclusionId] = useState<string>(MANUAL_CONCLUSION_OPTIONS[0].id);
-  const [activeRoleId, setActiveRoleId] = useState<string>(ANGELITO_ROLES[0].id);
+  const [activeTab, setActiveTab] = useState<NotebookTab>('parte');
+  const [sortMode, setSortMode] = useState<'espejo' | 'escritura'>('espejo');
+  const [selectedPerspective, setSelectedPerspective] = useState<PerspectiveId>(state.helpProfile.perspectiveId);
 
-  const unlockedObsList = OBSERVATIONS.filter((o) => state.unlockedObservations.includes(o.id));
-  const activeRole = ANGELITO_ROLES.find((r) => r.id === activeRoleId) ?? ANGELITO_ROLES[0];
+  // Notas del cuaderno
+  const [noteText, setNoteText] = useState('');
+  const [noteCategory, setNoteCategory] = useState<'observacion' | 'testimonio' | 'hipotesis'>('hipotesis');
 
-  const handleToggleObs = (obsId: string) => {
-    setSelectedObsIds((prev) => {
-      if (prev.includes(obsId)) return prev.filter((id) => id !== obsId);
-      if (prev.length >= 2) return [prev[1], obsId];
-      return [...prev, obsId];
-    });
+  // Deducción manual verificable
+  const [deductionClaim, setDeductionClaim] = useState('');
+  const [deductionEvidence, setDeductionEvidence] = useState<string[]>([]);
+  const [deductionGem, setDeductionGem] = useState<GemId>('alawise');
+
+  // Perfil de ayuda opcional ("Ver lo guardado" / "Olvidar")
+  const [profileAlias, setProfileAlias] = useState(state.helpProfile.alias);
+  const [showSavedProfile, setShowSavedProfile] = useState(false);
+
+  const discoveredObs = useMemo(
+    () =>
+      state.discoveredObservationIds
+        .map((id) => OBSERVATIONS[id])
+        .filter((o): o is NonNullable<typeof o> => Boolean(o)),
+    [state.discoveredObservationIds],
+  );
+
+  const sortedDiscoveredObs = useMemo(() => {
+    const copy = [...discoveredObs];
+    if (sortMode === 'espejo') {
+      return copy.sort((a, b) => (a.ingestedOrder ?? 99) - (b.ingestedOrder ?? 99));
+    }
+    return copy.sort((a, b) => (a.writtenOrder ?? 99) - (b.writtenOrder ?? 99));
+  }, [discoveredObs, sortMode]);
+
+  const observationsOnly = sortedDiscoveredObs.filter((o) => o.kind === 'observacion');
+  const testimoniesOnly = sortedDiscoveredObs.filter((o) => o.kind === 'testimonio');
+
+  const orderedParteDocs = useMemo(() => {
+    const map = new Map(PARTE_AUSENCIA_DOCS.map((d) => [d.id, d]));
+    return state.parteAusencia.orderedDocIds
+      .map((id) => map.get(id as (typeof PARTE_AUSENCIA_DOCS)[number]['id']))
+      .filter((d): d is NonNullable<typeof d> => Boolean(d));
+  }, [state.parteAusencia.orderedDocIds]);
+
+  const activePerspective = getPerspectiveById(selectedPerspective);
+
+  const handleNoteSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!noteText.trim()) return;
+    onAddNote(noteText.trim(), noteCategory, selectedPerspective);
+    setNoteText('');
   };
 
-  const handleSubmitDeduction = (e: React.FormEvent) => {
+  const handleDeductionSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (selectedObsIds.length !== 2) return;
-    onSubmitManualDeduction(selectedObsIds[0], selectedObsIds[1], selectedConclusionId);
+    if (!deductionClaim.trim() || deductionEvidence.length === 0) return;
+    onSubmitManualDeduction(deductionClaim.trim(), deductionEvidence, deductionGem);
+    setDeductionClaim('');
+    setDeductionEvidence([]);
   };
 
-  const handleSubmitNote = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!noteInput.trim()) return;
-    onAddNote(noteInput.trim());
-    setNoteInput('');
+  const toggleEvidenceCode = (code: string) => {
+    setDeductionEvidence((prev) => (prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]));
   };
 
   return (
-    <main className="mx-auto max-w-[1260px] px-6 py-8 space-y-10">
-      {/* Header */}
+    <main className="mx-auto max-w-[1360px] px-4 py-6 sm:px-6 space-y-6">
+      {/* Header Band */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#262E35] pb-5">
         <div>
           <p className="font-terminal text-xs text-[#E5A93C]">
-            Cuaderno del equipo · 3 clases de anotación · 5 gemas AlaWise · Tabla de acontecimientos
+            Cuaderno Forense · Estado persistente de la saga · Ronda 42h ({formatRound42Clock(state.round42.elapsedMinutes)} / 42:00)
           </p>
           <h1 className="mt-1.5 font-editorial text-3xl font-semibold text-[#E8E6E1]">
-            Observaciones, testimonios y deducción decisiva
+            Observaciones, fechas reales y las cinco gemas
           </h1>
         </div>
-        <div className="flex items-center gap-3">
-          {state.storyPhase === 4 && (
-            <button
-              type="button"
-              onClick={onOpenCore}
-              className="min-h-[40px] rounded-lg bg-[#E5A93C] px-4 py-2 text-xs font-semibold text-[#0E1113] transition-colors hover:bg-[#EEB955] whitespace-nowrap shrink-0"
-            >
-              Llevar pruebas al núcleo
-            </button>
-          )}
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={onGoToTerminal}
-            className="min-h-[40px] rounded-lg border border-[#37424D] bg-[#151A1E] px-4 py-2 text-xs font-medium text-[#E8E6E1] transition-colors hover:bg-[#1B2127] whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#37424D] bg-[#151A1E] px-3.5 py-1.5 text-xs font-medium text-[#E8E6E1] hover:border-[#E5A93C] hover:text-[#E5A93C] whitespace-nowrap shrink-0"
           >
-            Volver al laberinto
+            Volver a /subroot
+          </button>
+          <button
+            type="button"
+            onClick={onOpenCore}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#E5A93C] px-4 py-1.5 text-xs font-semibold text-[#0E1113] hover:bg-[#EEB955] whitespace-nowrap shrink-0"
+          >
+            Abrir Audiencia de contraste
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      {/* The Five Gems in Exact Relevance Order: Dogma, Ética, Moral, Libertad, AlaWise */}
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="flex items-center gap-2 font-editorial text-xl font-semibold text-[#E8E6E1]">
-            <Gem className="h-4 w-4 text-[#E5A93C]" aria-hidden="true" />
-            Las cinco gemas en el oficio del SysAdmin
-          </h2>
-          <span className="font-terminal text-xs text-[#939DA7] tabular-nums">
-            Orden de relevancia: Dogma → Ética → Moral → Libertad → AlaWise ({state.earnedGems.length}/5 razonadas)
+      {/* 42h Perfect Round Breakdown Bar (1h + 40h + 1h) */}
+      <section className="rounded-xl border border-[#262E35] bg-[#151A1E] p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Clock className="h-4 w-4 text-[#E5A93C]" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-[#E8E6E1]">
+              Ronda Perfecta de 42 horas (1 h menu.ipxe + 40 h Laberinto + 1 h Alpine → Mateo)
+            </h2>
+          </div>
+          <span
+            className={`font-terminal text-xs font-semibold ${
+              state.round42.perfectEligible ? 'text-[#52B788]' : 'text-[#D96B52]'
+            }`}
+          >
+            {state.round42.perfectEligible
+              ? 'Ronda Perfecta elegible'
+              : 'Ronda estándar (hubo fuerza bruta, trampa o retirada tardía)'}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {FIVE_GEMS.map((gem) => {
-            const earned = state.earnedGems.includes(gem.id);
-            return (
-              <div
-                key={gem.id}
-                className={`flex flex-col justify-between rounded-xl border p-4 ${
-                  earned ? 'border-[#52B788]/50 bg-[#141E1A]' : 'border-[#262E35] bg-[#151A1E]'
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 font-terminal text-[11px]">
-                    <span className="text-[#E5A93C]">
-                      0{gem.order}. {gem.name}
-                    </span>
-                    <span className={earned ? 'text-[#52B788]' : 'text-[#7D8892]'}>
-                      {earned ? 'Razonada' : 'Pendiente'}
-                    </span>
-                  </div>
-                  <p className="mt-2 text-xs leading-relaxed text-[#C8CFD6]">{gem.craftReading}</p>
-                  <p className="mt-2 text-[11px] leading-relaxed text-[#939DA7]">{gem.notebookProof}</p>
-                </div>
-                <a
-                  href={gem.bookUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-3 inline-flex items-center gap-1 font-terminal text-[11px] text-[#52B788] hover:underline"
-                >
-                  {gem.bookReference}
-                  <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
-                </a>
-              </div>
-            );
-          })}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          {ROUND42_MILESTONES.map((m) => (
+            <div key={m.id} className="rounded-lg border border-[#242C33] bg-[#111519] p-3">
+              <p className="font-terminal text-[11px] text-[#E5A93C]">{m.window}</p>
+              <p className="mt-1 text-xs font-semibold text-[#E8E6E1]">{m.title}</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-[#939DA7]">{m.detail}</p>
+            </div>
+          ))}
         </div>
       </section>
 
-      {/* Readable Prose Path assembled from /subroot choices */}
-      {state.guardias.prosaRecorrida.length > 0 && (
-        <section className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 font-editorial text-lg font-semibold text-[#E8E6E1]">
-              <BookOpen className="h-4 w-4 text-[#E5A93C]" aria-hidden="true" />
-              Prosa legible del recorrido en /subroot
-            </h2>
-            <span className="font-terminal text-xs text-[#939DA7] tabular-nums">
-              {state.guardias.prosaRecorrida.length} frase(s) enlazadas
-            </span>
+      {/* Notebook Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-[#262E35] bg-[#111519] p-1">
+          {(
+            [
+              { id: 'parte', label: 'El parte de ausencia (Fechas)' },
+              { id: 'registros', label: `Registros (${discoveredObs.length}) y «Todavía no se sabe»` },
+              { id: 'gemas', label: `5 Gemas (${state.earnedGems.length}/5) y Deducciones` },
+              { id: 'auditoria', label: `Auditoría (${state.eventAuditLog.length}) y Perfil` },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`rounded-md px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === tab.id ? 'bg-[#1D242B] text-[#E5A93C]' : 'text-[#939DA7] hover:text-[#E8E6E1]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Orden del espejo vs Orden real toggle */}
+        <div className="inline-flex items-center gap-2 font-terminal text-xs">
+          <span className="text-[#939DA7]">Vista cronológica:</span>
+          <div className="inline-flex rounded-lg border border-[#262E35] bg-[#111519] p-0.5">
+            <button
+              type="button"
+              onClick={() => setSortMode('espejo')}
+              className={`rounded-md px-2.5 py-1 transition-colors ${
+                sortMode === 'espejo' ? 'bg-[#1D242B] text-[#E5A93C]' : 'text-[#939DA7] hover:text-[#E8E6E1]'
+              }`}
+            >
+              Orden del espejo
+            </button>
+            <button
+              type="button"
+              onClick={() => setSortMode('escritura')}
+              className={`rounded-md px-2.5 py-1 transition-colors ${
+                sortMode === 'escritura' ? 'bg-[#1D242B] text-[#52B788]' : 'text-[#939DA7] hover:text-[#E8E6E1]'
+              }`}
+            >
+              Orden real (escritura)
+            </button>
           </div>
-          <p className="font-editorial text-base leading-relaxed text-[#E8E6E1]">
-            {state.guardias.prosaRecorrida.join(' ')}
-          </p>
-        </section>
-      )}
+        </div>
+      </div>
 
-      {/* 3-Class Notebook: Observations + Testimonies + Manual Decisive Deduction */}
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-        {/* Left: Class 1 (Observations) & Class 2 (Testimonies) */}
-        <section className="space-y-8 lg:col-span-6">
-          {/* Class 1: Verifiable Observations */}
-          <div className="space-y-3">
-            <div className="flex items-baseline justify-between border-b border-[#262E35] pb-2">
-              <h2 className="font-editorial text-xl font-semibold text-[#E8E6E1]">1. Observaciones (hechos)</h2>
-              <span className="font-terminal text-xs text-[#939DA7] tabular-nums">
-                {unlockedObsList.length} de {OBSERVATIONS.length}
-              </span>
+      {/* TAB 1: EL PARTE DE AUSENCIA */}
+      {activeTab === 'parte' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+          <section className="lg:col-span-8 rounded-xl border border-[#262E35] bg-[#151A1E] p-6 space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#222A31] pb-4">
+              <div>
+                <p className="font-terminal text-xs text-[#E5A93C]">
+                  Revisión 2.4 · Caso «El parte de ausencia» · Jornada {state.expedition.dayNumber}
+                </p>
+                <h2 className="mt-1 font-editorial text-2xl font-semibold text-[#E8E6E1]">
+                  Ordena los cuatro documentos por fecha real de escritura
+                </h2>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#B8C0C8]">
+                  En la Jornada 1 el espejo coloca «He vuelto a buscarla» junto a «Sigo aquí» como si fueran un diálogo
+                  en directo. Con las cabeceras de Jornada 2, ordena qué ocurrió realmente primero hasta la incorporación
+                  del domingo.
+                </p>
+              </div>
+              {state.parteAusencia.verified && (
+                <span className="inline-flex items-center gap-1.5 font-terminal text-xs font-semibold text-[#52B788]">
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  Orden real demostrado
+                </span>
+              )}
             </div>
-            <p className="text-xs text-[#939DA7]">
-              Haz clic sobre dos observaciones para vincularlas en el panel de deducción manual de la derecha.
-            </p>
 
-            {unlockedObsList.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-[#2A333B] p-5 text-sm text-[#939DA7]">
-                Aún no hay hechos registrados. Abre archivos en <code className="text-[#E5A93C]">/subroot</code> o
-                coteja el expediente B17/R17 en la Pasarela.
-              </p>
-            ) : (
-              <ul className="space-y-2.5">
-                {unlockedObsList.map((obs) => {
-                  const isSelected = selectedObsIds.includes(obs.id);
-                  return (
-                    <li key={obs.id}>
+            {/* Interactive Sorter List */}
+            <div className="space-y-3">
+              {orderedParteDocs.map((doc, idx) => {
+                const showRealTimestamp = state.expedition.dayNumber >= 2 || state.parteAusencia.day2AuthorshipSeen;
+                return (
+                  <div
+                    key={doc.id}
+                    className="flex items-start justify-between gap-3 rounded-xl border border-[#262E35] bg-[#111519] p-4"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-3 font-terminal text-xs">
+                        <span className="font-semibold text-[#E5A93C]">#{idx + 1}</span>
+                        <span className="text-[#E8E6E1]">{doc.code}</span>
+                        <span className="text-[#939DA7]">{doc.hostLabel}</span>
+                        <span className="text-[#52B788]">
+                          {sortMode === 'espejo'
+                            ? `Espejo: ${doc.ingestedAt}`
+                            : showRealTimestamp
+                              ? `Escritura: ${doc.writtenAt}`
+                              : 'Escritura: regresa en Jornada 2 para confirmar cabecera'}
+                        </span>
+                      </div>
+                      <h3 className="text-sm font-semibold text-[#E8E6E1]">{doc.title}</h3>
+                      <p className="text-xs leading-relaxed text-[#B8C0C8]">{doc.excerpt}</p>
+                    </div>
+
+                    <div className="flex flex-col gap-1 shrink-0">
                       <button
                         type="button"
-                        onClick={() => handleToggleObs(obs.id)}
-                        className={`block w-full rounded-xl border p-4 text-left transition-colors ${
-                          isSelected
-                            ? 'border-[#E5A93C] bg-[#1C232A]'
-                            : 'border-[#262E35] bg-[#151A1E] hover:border-[#495663]'
-                        }`}
+                        disabled={idx === 0}
+                        onClick={() => onMoveParteDoc(doc.id, 'up')}
+                        aria-label={`Subir ${doc.title}`}
+                        className="rounded-md border border-[#2E3842] bg-[#151A1E] p-1.5 text-[#C8CFD6] hover:border-[#E5A93C] hover:text-[#E5A93C] disabled:opacity-35"
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2 font-terminal text-[11px]">
-                          <span className="text-[#E5A93C]">
-                            {obs.timestamp} · Observado · {obs.sourcePath}
-                          </span>
-                          <span className={isSelected ? 'text-[#52B788]' : 'text-[#7D8892]'}>
-                            {isSelected ? 'Seleccionada para cruzar' : 'Seleccionar'}
-                          </span>
-                        </div>
-                        <h3 className="mt-1.5 text-sm font-semibold text-[#E8E6E1]">{obs.title}</h3>
-                        <p className="mt-1 text-xs leading-relaxed text-[#B6BEC6]">{obs.detail}</p>
+                        <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-
-          {/* Class 2: Testimonies (distinct from factual observations!) */}
-          <div className="space-y-3">
-            <div className="flex items-baseline justify-between border-b border-[#262E35] pb-2">
-              <h2 className="flex items-center gap-2 font-editorial text-xl font-semibold text-[#E8E6E1]">
-                <MessageSquareQuote className="h-4 w-4 text-[#E5A93C]" aria-hidden="true" />
-                2. Testimonios (versión de Cronista / personajes)
-              </h2>
-              <span className="font-terminal text-xs text-[#939DA7] tabular-nums">
-                {state.testimonies.length} registro(s)
-              </span>
-            </div>
-
-            {state.testimonies.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-[#2A333B] p-4 text-xs text-[#939DA7]">
-                Cuando Cronista explique un cambio a su manera, aquí quedará separado su testimonio respecto al hecho
-                real que ocurrió en la partida.
-              </p>
-            ) : (
-              <ul className="space-y-2.5">
-                {state.testimonies.map((t) => (
-                  <li key={t.id} className="rounded-xl border border-[#262E35] bg-[#12161A] p-4 space-y-1.5">
-                    <div className="flex items-center justify-between font-terminal text-[11px] text-[#E5A93C]">
-                      <span>Testimonio · {t.speaker}</span>
-                      <span className="text-[#7D8892]">{t.timestamp}</span>
+                      <button
+                        type="button"
+                        disabled={idx === orderedParteDocs.length - 1}
+                        onClick={() => onMoveParteDoc(doc.id, 'down')}
+                        aria-label={`Bajar ${doc.title}`}
+                        className="rounded-md border border-[#2E3842] bg-[#151A1E] p-1.5 text-[#C8CFD6] hover:border-[#E5A93C] hover:text-[#E5A93C] disabled:opacity-35"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
                     </div>
-                    <p className="font-editorial text-sm italic text-[#E8E6E1]">{t.claim}</p>
-                    <p className="text-xs leading-relaxed text-[#939DA7]">{t.actualContext}</p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </section>
+                  </div>
+                );
+              })}
+            </div>
 
-        {/* Right: Class 3 (Manual Hypothesis / Decisive Deduction) + Angelitos + Notes */}
-        <section className="space-y-8 lg:col-span-6">
-          {/* Class 3: Manual Deduction Composer */}
-          <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-4">
-            <div className="flex items-baseline justify-between gap-2 border-b border-[#262E35] pb-2.5">
-              <h2 className="font-editorial text-xl font-semibold text-[#E8E6E1]">
-                3. Hipótesis y deducción decisiva del equipo
-              </h2>
-              <span className="font-terminal text-xs text-[#52B788] tabular-nums">
-                {state.unlockedDeductions.length} confirmada(s)
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#222A31] pt-4">
+              <button
+                type="button"
+                onClick={onVerifyParteOrder}
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#E5A93C] px-4 py-2 text-xs font-semibold text-[#0E1113] hover:bg-[#EEB955]"
+              >
+                <FileCheck2 className="h-4 w-4" aria-hidden="true" />
+                Verificar orden real de escritura
+              </button>
+              <span className="font-terminal text-xs text-[#939DA7] tabular-nums">
+                Intentos: {state.parteAusencia.attempts}
               </span>
             </div>
 
-            <form onSubmit={handleSubmitDeduction} className="space-y-4">
-              <div className="rounded-lg border border-[#262E35] bg-[#111519] p-3.5 text-xs space-y-1.5">
-                <p className="font-terminal text-[#E5A93C]">
-                  Pruebas seleccionadas ({selectedObsIds.length}/2):
-                </p>
-                {selectedObsIds.length === 0 ? (
-                  <p className="text-[#939DA7]">
-                    Marca dos observaciones de la columna izquierda para vincularlas.
-                  </p>
-                ) : (
-                  <ul className="space-y-1 text-[#E8E6E1]">
-                    {selectedObsIds.map((id) => {
-                      const item = OBSERVATIONS.find((o) => o.id === id);
-                      return <li key={id}>• {item?.title ?? id}</li>;
-                    })}
-                  </ul>
-                )}
+            {state.parteAusencia.feedback && (
+              <div
+                className={`rounded-xl border p-4 text-xs leading-relaxed ${
+                  state.parteAusencia.verified
+                    ? 'border-[#52B788]/50 bg-[#13201A] text-[#C8E8D8]'
+                    : 'border-[#E5A93C]/50 bg-[#221C11] text-[#F2D7A0]'
+                }`}
+              >
+                {state.parteAusencia.feedback}
               </div>
+            )}
+          </section>
+
+          {/* Right: 6 Perspectives selector (always letter + color) */}
+          <aside className="lg:col-span-4 space-y-5">
+            <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-3.5">
+              <h2 className="font-editorial text-lg font-semibold text-[#E8E6E1]">
+                Seis perspectivas de lectura
+              </h2>
+              <p className="text-xs leading-relaxed text-[#939DA7]">
+                Cada perspectiva se identifica siempre por letra y color para revisar un mismo hecho desde otro ángulo.
+              </p>
 
               <div className="space-y-2">
-                <label htmlFor="deduction-select" className="block text-xs font-medium text-[#E8E6E1]">
-                  Elige la conclusión que sostiene vuestro equipo:
-                </label>
-                <select
-                  id="deduction-select"
-                  value={selectedConclusionId}
-                  onChange={(e) => setSelectedConclusionId(e.target.value)}
-                  className="w-full rounded-lg border border-[#2E3842] bg-[#101417] px-3 py-2.5 text-xs leading-relaxed text-[#E8E6E1] focus:border-[#E5A93C] focus:outline-none"
-                >
-                  {MANUAL_CONCLUSION_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+                {SIX_PERSPECTIVES.map((p) => {
+                  const active = selectedPerspective === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setSelectedPerspective(p.id)}
+                      className={`flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors ${
+                        active ? 'border-[#E5A93C] bg-[#1A2128]' : 'border-[#242C33] bg-[#111519] hover:border-[#3A4550]'
+                      }`}
+                    >
+                      <span
+                        className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-terminal text-xs font-bold text-[#0E1113]"
+                        style={{ backgroundColor: p.hex }}
+                      >
+                        {p.letter}
+                      </span>
+                      <div className="space-y-0.5">
+                        <p className="text-xs font-semibold text-[#E8E6E1]">{p.label}</p>
+                        <p className="text-[11px] leading-relaxed text-[#939DA7]">{p.question}</p>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* TAB 2: OBSERVACIONES, TESTIMONIOS E HIPÓTESIS («TODAVÍA NO SE SABE») */}
+      {activeTab === 'registros' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+          <section className="lg:col-span-8 space-y-6">
+            {/* Observaciones verificables */}
+            <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-editorial text-xl font-semibold text-[#E8E6E1]">
+                  Observaciones (hechos registrados)
+                </h2>
+                <span className="font-terminal text-xs text-[#52B788] tabular-nums">
+                  {observationsOnly.length} confirmadas
+                </span>
+              </div>
+              {observationsOnly.length === 0 ? (
+                <p className="text-xs text-[#939DA7]">
+                  Aún no has consolidado observaciones. Revisa el prólogo, la pasarela o /subroot.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {observationsOnly.map((obs) => (
+                    <article key={obs.id} className="rounded-lg border border-[#242C33] bg-[#111519] p-4 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-terminal text-[11px]">
+                        <span className="font-semibold text-[#E5A93C]">
+                          {obs.code} · {obs.sourcePath}
+                        </span>
+                        <span className="text-[#939DA7]">
+                          {sortMode === 'espejo'
+                            ? `Espejo: ${obs.ingestedAt ?? 's/f'}`
+                            : `Escritura: ${obs.writtenAt ?? 's/f'}`}
+                        </span>
+                      </div>
+                      <h3 className="text-sm font-semibold text-[#E8E6E1]">{obs.title}</h3>
+                      <p className="text-xs leading-relaxed text-[#C8CFD6]">{obs.excerpt}</p>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Testimonios */}
+            <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-editorial text-xl font-semibold text-[#E8E6E1]">
+                  Testimonios (voces y registros de parte)
+                </h2>
+                <span className="font-terminal text-xs text-[#E5A93C] tabular-nums">
+                  {testimoniesOnly.length} anotados
+                </span>
+              </div>
+              {testimoniesOnly.length === 0 ? (
+                <p className="text-xs text-[#939DA7]">
+                  Los testimonios de «Dar el pie» y del canal espejo aparecerán aquí al examinarlos.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {testimoniesOnly.map((obs) => (
+                    <article key={obs.id} className="rounded-lg border border-[#242C33] bg-[#111519] p-4 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-terminal text-[11px]">
+                        <span className="font-semibold text-[#5FA8D3]">
+                          {obs.code} · {obs.author ?? 'Testimonio'}
+                        </span>
+                        <span className="text-[#939DA7]">{obs.writtenAt ?? 's/f'}</span>
+                      </div>
+                      <h3 className="text-sm font-semibold text-[#E8E6E1]">{obs.title}</h3>
+                      <p className="text-xs leading-relaxed text-[#C8CFD6]">{obs.excerpt}</p>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Hipótesis y preguntas abiertas («Todavía no se sabe») */}
+            <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-3">
+              <h2 className="font-editorial text-xl font-semibold text-[#E8E6E1]">
+                Hipótesis y preguntas abiertas («Todavía no se sabe»)
+              </h2>
+              {state.expedition.selfInclusionAnswered && (
+                <div className="rounded-lg border border-[#52B788]/40 bg-[#13201A] p-3.5 text-xs text-[#D4E8DC]">
+                  <p className="font-terminal text-[11px] text-[#52B788]">Autoinclusión («¿Qué escribí yo al contar?»)</p>
+                  <p className="mt-1">{state.expedition.selfInclusionText}</p>
+                </div>
+              )}
+              {state.customNotes.length === 0 ? (
+                <p className="text-xs text-[#939DA7]">
+                  Registra a la derecha tus preguntas abiertas o hipótesis sin demostrar para no mezclarlas con hechos.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {state.customNotes.map((n) => {
+                    const p = getPerspectiveById(n.perspectiveId ?? 'H');
+                    return (
+                      <div key={n.id} className="rounded-lg border border-[#242C33] bg-[#111519] p-3 text-xs space-y-1">
+                        <div className="flex items-center justify-between gap-2 font-terminal text-[11px]">
+                          <span style={{ color: p.hex }}>
+                            [{p.letter} · {p.colorName}] · {n.category.toUpperCase()}
+                          </span>
+                          <span className="text-[#7D8892]">{n.createdAt}</span>
+                        </div>
+                        <p className="text-[#D4D8DC]">{n.text}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Add Note Panel */}
+          <aside className="lg:col-span-4">
+            <form
+              onSubmit={handleNoteSubmit}
+              className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-4"
+            >
+              <div className="flex items-center gap-2">
+                <BookMarked className="h-4 w-4 text-[#E5A93C]" aria-hidden="true" />
+                <h2 className="text-sm font-semibold text-[#E8E6E1]">Añadir anotación clasificada</h2>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-xs text-[#939DA7]">Tipo de entrada</span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: 'observacion', label: 'Observación' },
+                      { id: 'testimonio', label: 'Testimonio' },
+                      { id: 'hipotesis', label: 'No se sabe' },
+                    ] as const
+                  ).map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setNoteCategory(cat.id)}
+                      className={`rounded-md border px-2 py-1.5 text-xs font-medium transition-colors ${
+                        noteCategory === cat.id
+                          ? 'border-[#E5A93C] bg-[#211C12] text-[#E5A93C]'
+                          : 'border-[#262E35] bg-[#111519] text-[#939DA7]'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-xs text-[#939DA7]">
+                  Perspectiva activa: <strong className="text-[#E8E6E1]">{activePerspective.label}</strong>
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {SIX_PERSPECTIVES.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setSelectedPerspective(p.id)}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-terminal text-[11px] ${
+                        selectedPerspective === p.id
+                          ? 'border-[#E5A93C] bg-[#1D242B] text-[#E8E6E1]'
+                          : 'border-[#262E35] bg-[#111519] text-[#939DA7]'
+                      }`}
+                    >
+                      <span
+                        className="inline-block h-2.5 w-2.5 rounded-sm"
+                        style={{ backgroundColor: p.hex }}
+                        aria-hidden="true"
+                      />
+                      {p.letter} · {p.colorName}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <textarea
+                rows={4}
+                value={noteText}
+                onChange={(e) => setNoteText(e.target.value)}
+                placeholder="Anota un hecho, un testimonio o una duda que todavía queda abierta..."
+                className="w-full rounded-lg border border-[#37424D] bg-[#0B0E11] p-3 text-xs text-[#E8E6E1] placeholder:text-[#6D7781]"
+              />
 
               <button
                 type="submit"
-                disabled={selectedObsIds.length !== 2}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#E5A93C] px-4 py-2 text-xs font-semibold text-[#0E1113] transition-colors hover:bg-[#EEB955] disabled:opacity-40 whitespace-nowrap shrink-0"
+                disabled={!noteText.trim()}
+                className="flex w-full min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-[#E5A93C] px-4 py-2 text-xs font-semibold text-[#0E1113] hover:bg-[#EEB955] disabled:opacity-45"
               >
-                Registrar y comprobar hipótesis
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Guardar en el Cuaderno
+              </button>
+            </form>
+          </aside>
+        </div>
+      )}
+
+      {/* TAB 3: LAS 5 GEMAS EN ORDEN ESTRICTO + DEDUCCIÓN MANUAL */}
+      {activeTab === 'gemas' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+          <section className="lg:col-span-7 space-y-3">
+            <h2 className="font-editorial text-xl font-semibold text-[#E8E6E1]">
+              Las cinco gemas de AlaWise (orden canónico)
+            </h2>
+            <div className="space-y-3">
+              {ALAWISE_GEMS.map((gem) => {
+                const earned = state.earnedGems.includes(gem.id);
+                return (
+                  <article
+                    key={gem.id}
+                    className={`rounded-xl border p-4 space-y-1.5 ${
+                      earned ? 'border-[#52B788]/50 bg-[#131F1A]' : 'border-[#262E35] bg-[#151A1E]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Gem
+                          className={`h-4 w-4 ${earned ? 'text-[#52B788]' : 'text-[#7D8892]'}`}
+                          aria-hidden="true"
+                        />
+                        <span className="font-terminal text-xs text-[#E5A93C]">0{gem.order}</span>
+                        <h3 className="font-editorial text-lg font-semibold text-[#E8E6E1]">{gem.name}</h3>
+                      </div>
+                      <span className={`font-terminal text-xs ${earned ? 'text-[#52B788]' : 'text-[#939DA7]'}`}>
+                        {earned ? 'Obtenida' : 'Pendiente'}
+                      </span>
+                    </div>
+                    <p className="text-xs font-medium text-[#D4D8DC]">{gem.motto}</p>
+                    <p className="text-xs leading-relaxed text-[#939DA7]">{gem.description}</p>
+                    {!earned && <p className="font-terminal text-[11px] text-[#E5A93C]">Cómo acreditarla: {gem.unlockHint}</p>}
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+
+          <aside className="lg:col-span-5 space-y-5">
+            <form
+              onSubmit={handleDeductionSubmit}
+              className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-4"
+            >
+              <div className="flex items-center gap-2">
+                <Scale className="h-4 w-4 text-[#E5A93C]" aria-hidden="true" />
+                <h2 className="text-sm font-semibold text-[#E8E6E1]">Formular deducción verificable</h2>
+              </div>
+              <p className="text-xs leading-relaxed text-[#939DA7]">
+                Vincula al menos una observación consolidada para respaldar tu conclusión y acreditar la gema elegida.
+              </p>
+
+              <div className="space-y-1.5">
+                <span className="text-xs text-[#C8CFD6]">Gema objetivo</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {ALAWISE_GEMS.map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => setDeductionGem(g.id)}
+                      className={`rounded-md border px-2.5 py-1 text-xs font-medium ${
+                        deductionGem === g.id
+                          ? 'border-[#E5A93C] bg-[#211C12] text-[#E5A93C]'
+                          : 'border-[#262E35] bg-[#111519] text-[#939DA7]'
+                      }`}
+                    >
+                      {g.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-xs text-[#C8CFD6]">Pruebas de apoyo ({deductionEvidence.length} seleccionadas)</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {discoveredObs.length === 0 ? (
+                    <span className="text-xs text-[#7D8892]">Descubre primero al menos una observación.</span>
+                  ) : (
+                    discoveredObs.map((obs) => {
+                      const active = deductionEvidence.includes(obs.code);
+                      return (
+                        <button
+                          key={obs.id}
+                          type="button"
+                          onClick={() => toggleEvidenceCode(obs.code)}
+                          className={`rounded-md border px-2.5 py-1 font-terminal text-[11px] ${
+                            active
+                              ? 'border-[#52B788] bg-[#13221B] text-[#52B788]'
+                              : 'border-[#262E35] bg-[#111519] text-[#939DA7]'
+                          }`}
+                        >
+                          {active ? '✓ ' : ''}
+                          {obs.code}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              <textarea
+                rows={3}
+                value={deductionClaim}
+                onChange={(e) => setDeductionClaim(e.target.value)}
+                placeholder="Redacta tu conclusión citando fechas, fuentes o medidas reversibles..."
+                className="w-full rounded-lg border border-[#37424D] bg-[#0B0E11] p-3 text-xs text-[#E8E6E1] placeholder:text-[#6D7781]"
+              />
+
+              <button
+                type="submit"
+                disabled={!deductionClaim.trim() || deductionEvidence.length === 0}
+                className="w-full min-h-[40px] rounded-lg bg-[#52B788] px-4 py-2 text-xs font-semibold text-[#0E1113] hover:bg-[#64C798] disabled:opacity-45"
+              >
+                Registrar y verificar deducción
               </button>
             </form>
 
             {state.manualDeductions.length > 0 && (
-              <ul className="space-y-2.5 border-t border-[#262E35] pt-4">
-                {state.manualDeductions.map((attempt) => (
-                  <li
-                    key={attempt.id}
-                    className={`rounded-lg border p-3.5 text-xs leading-relaxed ${
-                      attempt.status === 'verificada'
-                        ? 'border-[#52B788]/45 bg-[#14201A] text-[#C8ECD8]'
-                        : 'border-[#D96B52]/45 bg-[#D96B52]/10 text-[#F3C8BC]'
-                    }`}
-                  >
+              <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-2.5">
+                <h3 className="text-xs font-semibold text-[#E8E6E1]">Deducciones registradas</h3>
+                {state.manualDeductions.map((d) => (
+                  <div key={d.id} className="rounded-lg border border-[#242C33] bg-[#111519] p-3 text-xs space-y-1">
                     <div className="flex items-center justify-between gap-2 font-terminal text-[11px]">
-                      <span className="inline-flex items-center gap-1.5 font-semibold">
-                        {attempt.status === 'verificada' ? (
-                          <CheckCircle2 className="h-3.5 w-3.5 text-[#52B788]" aria-hidden="true" />
-                        ) : (
-                          <AlertTriangle className="h-3.5 w-3.5 text-[#D96B52]" aria-hidden="true" />
-                        )}
-                        {attempt.status === 'verificada' ? 'Hipótesis elevada a hecho' : 'Hipótesis refutada'}
+                      <span className="text-[#52B788]">
+                        {d.gemTarget.toUpperCase()} · {d.evidenceCodes.join(', ')}
                       </span>
-                      <span className="opacity-75">{attempt.timestamp}</span>
+                      <span className="text-[#939DA7]">{d.createdAt}</span>
                     </div>
-                    <p className="mt-1 font-medium text-[#E8E6E1]">{attempt.conclusionTitle}</p>
-                    <p className="mt-1">{attempt.feedback}</p>
-                  </li>
+                    <p className="text-[#E8E6E1]">{d.claim}</p>
+                    <p className="text-[11px] text-[#939DA7]">{d.feedback}</p>
+                  </div>
                 ))}
-              </ul>
+              </div>
             )}
-          </div>
-
-          {/* 4 Angelito Profiles */}
-          <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-3">
-            <div className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-[#E5A93C]" aria-hidden="true" />
-              <h2 className="text-sm font-semibold text-[#E8E6E1]">Equipo de angelitos (relevo para 1–4 personas)</h2>
-            </div>
-            <div className="flex flex-wrap gap-1 rounded-lg bg-[#101417] p-1">
-              {ANGELITO_ROLES.map((role) => (
-                <button
-                  key={role.id}
-                  type="button"
-                  onClick={() => setActiveRoleId(role.id)}
-                  className={`flex-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    activeRoleId === role.id
-                      ? 'bg-[#1E262E] text-[#E5A93C]'
-                      : 'text-[#939DA7] hover:text-[#E8E6E1]'
-                  }`}
-                >
-                  {role.role}
-                </button>
-              ))}
-            </div>
-            <div className="space-y-1 text-xs">
-              <p className="text-[#939DA7]">Encargo: {activeRole.encargo}</p>
-              <p className="font-editorial text-sm italic text-[#E8E6E1]">{activeRole.voiceLine}</p>
-            </div>
-          </div>
-
-          {/* Personal Notes */}
-          <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5">
-            <div className="flex items-center gap-2">
-              <Compass className="h-4 w-4 text-[#939DA7]" aria-hidden="true" />
-              <h2 className="text-sm font-semibold text-[#E8E6E1]">Anotaciones libres del equipo</h2>
-            </div>
-            <form onSubmit={handleSubmitNote} className="mt-3 flex gap-2">
-              <input
-                type="text"
-                value={noteInput}
-                onChange={(e) => setNoteInput(e.target.value)}
-                placeholder="Apunta una sospecha o nota para quien entre tarde al relevo..."
-                className="min-w-0 flex-1 rounded-lg border border-[#262E35] bg-[#101417] px-3 py-2 text-sm text-[#E8E6E1] placeholder-[#6A7682] focus:border-[#E5A93C] focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={!noteInput.trim()}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#37424D] bg-[#1B2127] px-3.5 py-2 text-xs font-medium text-[#E8E6E1] hover:border-[#E5A93C] hover:text-[#E5A93C] disabled:opacity-40 whitespace-nowrap shrink-0"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                Guardar
-              </button>
-            </form>
-            {state.customNotes.length > 0 && (
-              <ul className="mt-3 space-y-2 border-t border-[#262E35] pt-3">
-                {state.customNotes.map((n) => (
-                  <li key={n.id} className="flex items-baseline justify-between gap-3 text-xs text-[#C8CFD6]">
-                    <span>{n.text}</span>
-                    <span className="font-terminal text-[11px] text-[#7D8892] shrink-0">{n.createdAt}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </section>
-      </div>
-
-      {/* Event Audit Table (Section 13.5 Requirement) */}
-      <section className="space-y-3 border-t border-[#262E35] pt-8">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="flex items-center gap-2 font-editorial text-2xl font-semibold text-[#E8E6E1]">
-            <History className="h-5 w-5 text-[#E5A93C]" aria-hidden="true" />
-            Tabla de acontecimientos de la partida
-          </h2>
-          <span className="font-terminal text-xs text-[#939DA7] tabular-nums">
-            {state.eventLog.length} acontecimiento(s) verificables registrados
-          </span>
+          </aside>
         </div>
+      )}
 
-        <div className="overflow-x-auto rounded-xl border border-[#262E35] bg-[#151A1E]">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-[#262E35] bg-[#111519] font-terminal text-[#939DA7]">
-                <th className="px-4 py-3 font-medium">Hora / Fase</th>
-                <th className="px-4 py-3 font-medium">Acción</th>
-                <th className="px-4 py-3 font-medium">Estado anterior</th>
-                <th className="px-4 py-3 font-medium">Cambio visible</th>
-                <th className="px-4 py-3 font-medium">Prueba conservada</th>
-                <th className="px-4 py-3 font-medium">Consecuencia</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#222A31]">
-              {state.eventLog.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-4 py-6 text-center text-[#939DA7]">
-                    Los acontecimientos clave de Fase I, Fase II y Fase III se registran aquí con la acción real que los
-                    provocó.
-                  </td>
-                </tr>
+      {/* TAB 4: AUDITORÍA DE EVENTOS, CRÓNICAS DE JORNADA Y PERFIL DE AYUDA OPCIONAL */}
+      {activeTab === 'auditoria' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+          <section className="lg:col-span-8 space-y-5">
+            {/* Crónicas cerradas por jornada */}
+            <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-3">
+              <h2 className="font-editorial text-xl font-semibold text-[#E8E6E1]">
+                Crónicas de jornadas cerradas
+              </h2>
+              {state.closedChronicles.length === 0 ? (
+                <p className="text-xs text-[#939DA7]">
+                  Aún no has cerrado ninguna jornada con «Volver al campamento».
+                </p>
               ) : (
-                state.eventLog.map((evt) => (
-                  <tr key={evt.id}>
-                    <td className="px-4 py-3 align-top font-terminal text-[#E5A93C] whitespace-nowrap">
-                      {evt.timestamp} · {evt.phase}
-                    </td>
-                    <td className="px-4 py-3 align-top font-terminal text-[#E8E6E1]">{evt.action}</td>
-                    <td className="px-4 py-3 align-top text-[#939DA7]">{evt.previousState}</td>
-                    <td className="px-4 py-3 align-top text-[#C8CFD6]">{evt.visibleChange}</td>
-                    <td className="px-4 py-3 align-top text-[#52B788]">{evt.preservedEvidence}</td>
-                    <td className="px-4 py-3 align-top text-[#C8CFD6]">{evt.consequence}</td>
-                  </tr>
-                ))
+                <div className="space-y-2.5">
+                  {state.closedChronicles.map((c) => (
+                    <div key={`${c.dayNumber}_${c.recordedAt}`} className="rounded-lg border border-[#242C33] bg-[#111519] p-3.5 text-xs space-y-1">
+                      <div className="flex items-center justify-between gap-2 font-terminal text-[11px]">
+                        <span className="text-[#E5A93C]">
+                          Jornada {c.dayNumber} · Revisión #{c.treeRevision}
+                        </span>
+                        <span className={c.returnStatus === 'retirada_a_tiempo' ? 'text-[#52B788]' : 'text-[#D96B52]'}>
+                          {c.returnStatus === 'retirada_a_tiempo' ? 'Retirada a tiempo' : 'Retirada tardía'} · {c.recordedAt}
+                        </span>
+                      </div>
+                      <p className="text-[#D4D8DC]">{c.summary}</p>
+                    </div>
+                  ))}
+                </div>
               )}
-            </tbody>
-          </table>
+            </div>
+
+            {/* Event Audit Table */}
+            <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-3">
+              <div className="flex items-center gap-2">
+                <History className="h-4 w-4 text-[#E5A93C]" aria-hidden="true" />
+                <h2 className="font-editorial text-xl font-semibold text-[#E8E6E1]">
+                  Registro verificable de eventos
+                </h2>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#262E35] font-terminal text-[11px] text-[#939DA7]">
+                      <th className="py-2 pr-3">Hora</th>
+                      <th className="py-2 pr-3">Fase</th>
+                      <th className="py-2 pr-3">Acción</th>
+                      <th className="py-2">Consecuencia</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1E252C]">
+                    {state.eventAuditLog.slice().reverse().map((ev) => (
+                      <tr key={ev.id}>
+                        <td className="py-2.5 pr-3 font-terminal text-[#939DA7] whitespace-nowrap">{ev.timestamp}</td>
+                        <td className="py-2.5 pr-3 font-terminal text-[#E5A93C] whitespace-nowrap">{ev.phase}</td>
+                        <td className="py-2.5 pr-3 text-[#E8E6E1]">{ev.action}</td>
+                        <td className="py-2.5 text-[#B8C0C8]">{ev.consequence}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          {/* Optional & Revocable Help Profile ("Ver lo guardado" / "Olvidar") */}
+          <aside className="lg:col-span-4">
+            <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-4">
+              <div>
+                <h2 className="font-editorial text-lg font-semibold text-[#E8E6E1]">
+                  Perfil de ayuda (opcional y local)
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-[#939DA7]">
+                  Solo guarda en tu navegador tu alias de estudio y preferencia de ayuda si tú lo decides. Nunca se envía
+                  a terceros y puedes verlo o borrarlo en un clic.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="help-profile-alias" className="block text-xs text-[#C8CFD6]">
+                  Nombre o alias local (opcional)
+                </label>
+                <input
+                  id="help-profile-alias"
+                  type="text"
+                  value={profileAlias}
+                  onChange={(e) => setProfileAlias(e.target.value)}
+                  placeholder="Sin alias guardado"
+                  className="w-full rounded-lg border border-[#37424D] bg-[#0B0E11] px-3 py-2 text-xs text-[#E8E6E1] placeholder:text-[#6D7781]"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => onSaveHelpProfile(profileAlias.trim(), selectedPerspective, state.prologue.puckSilent)}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#E5A93C] px-3 py-1.5 text-xs font-semibold text-[#0E1113] hover:bg-[#EEB955]"
+                >
+                  Guardar preferencia
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowSavedProfile((prev) => !prev)}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#37424D] bg-[#111519] px-3 py-1.5 text-xs text-[#E8E6E1] hover:border-[#E5A93C]"
+                >
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  Ver lo guardado
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileAlias('');
+                    setShowSavedProfile(false);
+                    onForgetHelpProfile();
+                  }}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#D96B52]/50 bg-[#1B1212] px-3 py-1.5 text-xs text-[#D96B52] hover:bg-[#261616]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Olvidar
+                </button>
+              </div>
+
+              {showSavedProfile && (
+                <pre className="rounded-lg border border-[#242C33] bg-[#0B0E11] p-3 font-terminal text-[11px] text-[#C8CFD6] overflow-x-auto">
+                  {JSON.stringify(state.helpProfile, null, 2)}
+                </pre>
+              )}
+            </div>
+          </aside>
         </div>
-      </section>
+      )}
     </main>
   );
 }

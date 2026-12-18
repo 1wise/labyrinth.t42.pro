@@ -18,6 +18,10 @@ import {
   Terminal,
 } from 'lucide-react';
 import {
+  FOX_URLS,
+  formatFoxPassportSummary,
+} from '../data/foxCoordination';
+import {
   AUX_RECIPE_CANDIDATES,
   PASARELA_DOCUMENTS,
   PASARELA_NOTICES,
@@ -193,6 +197,42 @@ export function IpxeBootView({
           </button>
         </div>
       </div>
+
+      {/* Verified Fox Continuity & Direct SSH Gateway into miniyo.v2 */}
+      {state.foxAccess.verified && (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#52B788]/45 bg-[#121C18] px-5 py-4 text-xs">
+          <div className="space-y-1 text-[#C8D5CE]">
+            <div className="flex flex-wrap items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#52B788]" aria-hidden="true" />
+              <span className="font-semibold text-[#E8E6E1]">Tomo I acreditado ({formatFoxPassportSummary(state.foxAccess)})</span>
+              <span className="font-terminal text-[#52B788]">· miniyo.v2:/subroot</span>
+            </div>
+            <p className="text-[#9AA8A0]">
+              Puerta SSH 2222 lista: conecta por terminal real (<code className="text-[#E8E6E1]">ssh -p 2222 angelito@labyrinth.t42.pro</code>) o entra directamente al laberinto vivo en el navegador ({state.livingBook.rewriteCount} reescrituras).
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={onEnterNoviceWeb}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#52B788] px-3.5 py-1.5 text-xs font-semibold text-[#0B120E] transition-colors hover:bg-[#66C799] whitespace-nowrap shrink-0"
+            >
+              <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
+              Abrir /subroot en miniyo.v2
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <a
+              href={FOX_URLS.home}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-terminal text-[11px] text-[#939DA7] hover:text-[#E5A93C] whitespace-nowrap shrink-0"
+            >
+              fox.t42.pro
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            </a>
+          </div>
+        </div>
+      )}
 
       {/* Platform Banner */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#262E35] bg-[#151A1E] px-5 py-3.5 text-xs">

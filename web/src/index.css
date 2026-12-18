@@ -1,20 +1,30 @@
 @import "tailwindcss";
 
 @theme {
-  --font-serif: "Fraunces", Georgia, serif;
+  --font-serif: "Fraunces", Georgia, "Times New Roman", serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-canvas: #0E1113;
-  --color-surface: #151A1E;
-  --color-surface-elevated: #1B2127;
-  --color-border-subtle: #262E35;
-  --color-border-strong: #37424D;
-  --color-ink: #E8E6E1;
-  --color-ink-muted: #939DA7;
-  --color-amber-signal: #E5A93C;
-  --color-sage-thread: #52B788;
-  --color-terracotta-alert: #D96B52;
+  /* Paleta unificada con fox.t42.pro (v0.4.2 · El jardín de T42) */
+  --color-canvas: #141914;
+  --color-canvas-deep: #0f1410;
+  --color-surface: #1c231b;
+  --color-surface-elevated: #232c22;
+  --color-border-subtle: #454d40;
+  --color-border-strong: #5a6553;
+  --color-ink: #f3eddc;
+  --color-ink-muted: #c6c8b6;
+  --color-amber-signal: #e1be7a;
+  --color-sage-thread: #a7dca4;
+  --color-puck-ink: #a7d3f6;
+  --color-terracotta-alert: #ffa698;
+
+  /* Hoja abierta en pergamino (libro.css de fox.t42.pro) */
+  --color-parchment: #eddfbd;
+  --color-parchment-ink: #302517;
+  --color-parchment-rubric: #75441e;
+  --color-binding-leather: #3c2616;
+  --color-binding-gold: #b98c59;
 }
 
 @layer base {
@@ -43,22 +53,39 @@
   }
 }
 
+/* Encuadernación y hoja en pergamino heredadas de fox.t42.pro/libro.css */
+.fox-book-frame {
+  border: 4px solid #3c2616;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px #b98c59, 0 18px 42px rgba(0, 0, 0, 0.45);
+}
+
+.fox-parchment {
+  position: relative;
+  color: #302517;
+  background-color: #eddfbd;
+  background-image:
+    repeating-linear-gradient(37deg, rgba(110, 59, 16, 0.025) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at center, rgba(255, 247, 221, 0.56) 30%, rgba(187, 148, 81, 0.2) 100%);
+  box-shadow: inset 18px 0 26px -18px rgba(87, 50, 28, 0.45), inset -18px 0 26px -18px rgba(87, 50, 28, 0.35);
+}
+
 .terminal-scroll::-webkit-scrollbar {
   width: 7px;
   height: 7px;
 }
 
 .terminal-scroll::-webkit-scrollbar-track {
-  background: #101417;
+  background: #0f1410;
 }
 
 .terminal-scroll::-webkit-scrollbar-thumb {
-  background: #2C353D;
+  background: #3a4437;
   border-radius: 4px;
 }
 
 .terminal-scroll::-webkit-scrollbar-thumb:hover {
-  background: #414E5A;
+  background: #53614f;
 }
 
 @media (prefers-reduced-motion: reduce) {

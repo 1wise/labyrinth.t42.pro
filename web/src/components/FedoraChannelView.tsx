@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { AlertTriangle, CheckCircle2, Lock, Monitor, Radio, Send, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, Radio, ShieldCheck, Terminal } from 'lucide-react';
+import { EVIDENCE_PHOTOS } from '../data/narrative';
 import type { GameState } from '../types/game';
 
 interface FedoraChannelViewProps {
@@ -9,7 +9,6 @@ interface FedoraChannelViewProps {
   onAcceptImitationTrap: () => void;
   onCheckFedoraSyncAndAction: () => void;
   onVerifyMateoOnFedora: () => void;
-  onGoToSubroot: () => void;
 }
 
 export function FedoraChannelView({
@@ -19,276 +18,214 @@ export function FedoraChannelView({
   onAcceptImitationTrap,
   onCheckFedoraSyncAndAction,
   onVerifyMateoOnFedora,
-  onGoToSubroot,
 }: FedoraChannelViewProps) {
-  const [selectedProofStage, setSelectedProofStage] = useState<'mirror_reply' | 'independent_action'>(
-    'independent_action',
-  );
   const { phase3, guardias } = state;
 
-  if (!phase3.unlocked) {
-    return (
-      <section className="rounded-xl border border-[#262E35] bg-[#151A1E] p-6 space-y-5">
-        <div className="flex items-center gap-2 font-terminal text-xs text-[#E5A93C]">
-          <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>FASE III BLOQUEADA · SAL PRIMERO DE /subroot EN EL ESPEJO ALPINE</span>
+  const milestones = [
+    {
+      step: '01',
+      title: 'Salida del árbol literario (/subroot)',
+      done: guardias.exitedSubroot || phase3.unlocked,
+      detail: 'Has cruzado salir_de_subroot hacia el entorno Alpine exterior.',
+    },
+    {
+      step: '02',
+      title: 'Confirmar que sigues en Alpine (bebe)',
+      done: phase3.stillInAlpineConfirmed && phase3.askedLaDeArriba,
+      detail: 'No aceptar la réplica instantánea del espejo local como si fuera el taller.',
+    },
+    {
+      step: '03',
+      title: 'Entrega confirmada en Fedora (cari)',
+      done: phase3.fedoraDeliveryConfirmed,
+      detail: 'Comprobar el paquete entregado en la estación cari fuera del espejo de bebe (07:47).',
+    },
+    {
+      step: '04',
+      title: 'Acción física independiente y contacto con Mateo',
+      done: phase3.independentActionSeen && phase3.verifiedMateo,
+      detail: 'Confirmación independiente de Mateo en el taller (07:48) y cierre de la última hora.',
+    },
+  ];
+
+  return (
+    <section className="space-y-5">
+      {/* 4-Milestone Wall Tracker */}
+      <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="font-terminal text-xs text-[#E5A93C]">
+              Fase III · Última hora de la Ronda 42h (41:00 – 42:00) · Con el equipamiento adecuado
+            </p>
+            <h2 className="mt-1 font-editorial text-2xl font-semibold text-[#E8E6E1]">
+              La pared: salir del Alpine (bebe) al escritorio (cari) y comunicarse con Mateo
+            </h2>
+          </div>
+          <span className="inline-flex items-center gap-1.5 font-terminal text-xs text-[#52B788]">
+            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+            Ventana: 1 hora
+          </span>
         </div>
-        <h2 className="font-editorial text-2xl font-semibold text-[#E8E6E1]">
-          El escritorio Fedora de Mateo está al otro lado del espejo
-        </h2>
-        <p className="max-w-[66ch] text-sm leading-relaxed text-[#B6BEC6]">
-          Durante la Fase II solo ves el espejo que Cronista mantiene en Alpine Linux (<code>/subroot</code>). Para
-          habilitar el canal de correspondencia con la estación de trabajo Fedora real de Mateo, cruza el umbral
-          ejecutando <code className="text-[#E5A93C]">salir_de_subroot</code> en el laberinto (o pulsa el botón de
-          umbral aquí si ya estás listo para ensayar la transición).
-        </p>
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={onGoToSubroot}
-            className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#E5A93C] px-4 py-2 text-xs font-semibold text-[#0E1113] hover:bg-[#EEB955] whitespace-nowrap shrink-0"
-          >
-            Volver a /subroot (Fase II)
-          </button>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {milestones.map((m) => (
+            <div
+              key={m.step}
+              className={`rounded-xl border p-3.5 space-y-1.5 ${
+                m.done ? 'border-[#52B788]/50 bg-[#13201A]' : 'border-[#242C33] bg-[#111519]'
+              }`}
+            >
+              <div className="flex items-center justify-between font-terminal text-[11px]">
+                <span className="text-[#E5A93C]">Hito {m.step}</span>
+                {m.done ? (
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[#52B788]" aria-hidden="true" />
+                ) : (
+                  <span className="text-[#7D8892]">Pendiente</span>
+                )}
+              </div>
+              <p className="text-xs font-semibold text-[#E8E6E1]">{m.title}</p>
+              <p className="text-[11px] leading-relaxed text-[#939DA7]">{m.detail}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Interactive Phase III Channel */}
+      {!phase3.unlocked ? (
+        <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-6 space-y-4">
+          <p className="text-sm leading-relaxed text-[#C8CFD6]">
+            Aún no has cruzado el umbral de <code className="text-[#E5A93C]">/subroot</code>. Puedes ejecutar{' '}
+            <code className="text-[#52B788]">salir_de_subroot</code> en el Laberinto o abrir directamente el canal de
+            salida aquí para iniciar la última hora (41:00 – 42:00).
+          </p>
           <button
             type="button"
             onClick={onUnlockPhase3FromWorkstation}
-            className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-[#37424D] bg-[#111519] px-4 py-2 text-xs font-medium text-[#E8E6E1] hover:border-[#E5A93C] hover:text-[#E5A93C] whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#E5A93C] px-4 py-2 text-xs font-semibold text-[#0E1113] hover:bg-[#EEB955]"
           >
-            Cruzar umbral de /subroot ahora (ensayar Fase III)
+            <Terminal className="h-4 w-4" aria-hidden="true" />
+            Cruzar salir_de_subroot hacia el exterior de bebe (Alpine)
           </button>
         </div>
-      </section>
-    );
-  }
-
-  return (
-    <section className="space-y-6">
-      {/* The Welcome Mat Twist Banner */}
-      <div className="rounded-xl border border-[#E5A93C]/40 bg-[#151A1E] p-5 space-y-2">
-        <p className="font-terminal text-xs text-[#E5A93C]">
-          Fase III · ¿Quién ha contestado? · Frontera Alpine (Cronista) → Fedora (Mateo)
-        </p>
-        <p className="font-editorial text-base italic text-[#E8E6E1]">
-          «—María, ya estamos fuera. —¿Fuera de qué?» El angelito consultó la ruta: Cronista había dejado en el umbral
-          un felpudo con la palabra «Bienvenidos» por las dos caras.
-        </p>
-        <p className="text-xs leading-relaxed text-[#939DA7]">
-          Salir de <code>/subroot</code> ({guardias.exitedSubroot ? 'umbral cruzado' : 'ensayo activo'}) demuestra que
-          sigues dentro de la máquina Alpine de Cronista. Para hablar de verdad con Mateo en su escritorio{' '}
-          <strong className="text-[#E8E6E1]">Fedora</strong>, distingue tres estados distintos:{' '}
-          <span className="text-[#E5A93C]">1) Bandeja del espejo</span>,{' '}
-          <span className="text-[#8ECAE6]">2) Entrega en Fedora</span> y{' '}
-          <span className="text-[#52B788]">3) Acción independiente del taller</span>.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-        {/* Left: Correspondence Channel & 3 Stages */}
-        <div className="lg:col-span-7 space-y-4">
-          <div className="overflow-hidden rounded-xl border border-[#262E35] bg-[#111519]">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#262E35] bg-[#151A1E] px-5 py-3 font-terminal text-xs">
-              <span className="inline-flex items-center gap-2 text-[#E8E6E1]">
-                <Monitor className="h-3.5 w-3.5 text-[#52B788]" aria-hidden="true" />
-                Canal del taller · Espejo Alpine ↔ Escritorio Fedora de Mateo
-              </span>
-              <span className={phase3.verifiedMateo ? 'text-[#52B788]' : 'text-[#E5A93C]'}>
-                {phase3.verifiedMateo ? 'Mateo verificado en Fedora' : 'Verificación pendiente'}
-              </span>
-            </div>
-
-            {/* 3-Stage Status Strip (Dual-coded text) */}
-            <div className="grid grid-cols-1 gap-2 border-b border-[#222A31] bg-[#0F1317] px-5 py-3 font-terminal text-[11px] sm:grid-cols-3">
-              <div>
-                <span className="text-[#7D8892]">1. Bandeja del espejo:</span>{' '}
-                <span className={phase3.mirrorReplySeen ? 'text-[#E5A93C]' : 'text-[#939DA7]'}>
-                  {phase3.mirrorReplySeen ? 'Respuesta «La persiana»' : 'Vacía'}
+      ) : (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+          {/* Left: bebe mirror test vs cari real delivery */}
+          <div className="lg:col-span-7 space-y-4">
+            <div className="rounded-xl border border-[#262E35] bg-[#0B0E11] p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2 border-b border-[#222A31] pb-3 font-terminal text-xs">
+                <span className="inline-flex items-center gap-2 text-[#E5A93C]">
+                  <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+                  Canal exterior de bebe (Alpine) → verificación en cari (Fedora)
                 </span>
+                <span className="text-[#939DA7]">07:46 – 07:48</span>
               </div>
-              <div>
-                <span className="text-[#7D8892]">2. Entrega en Fedora:</span>{' '}
-                <span className={phase3.syncLogChecked ? 'text-[#8ECAE6]' : 'text-[#939DA7]'}>
-                  {phase3.syncLogChecked ? 'Entregado 07:47' : 'Sin comprobar'}
-                </span>
-              </div>
-              <div>
-                <span className="text-[#7D8892]">3. Acción independiente:</span>{' '}
-                <span className={phase3.independentActionSeen ? 'text-[#52B788]' : 'text-[#939DA7]'}>
-                  {phase3.independentActionSeen ? 'Cambio en Fedora 07:48' : 'Aún no observada'}
-                </span>
-              </div>
-            </div>
 
-            {/* Message Thread */}
-            <div className="p-5 space-y-3 min-h-[220px]">
-              {phase3.messages.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-[#2A333B] p-5 text-xs leading-relaxed text-[#939DA7]">
-                  Envía la pregunta de comprobación del expediente B17:{' '}
-                  <strong className="text-[#E8E6E1]">«¿Qué era la de arriba?»</strong> y observa qué canal responde
-                  primero y con qué velocidad.
-                </div>
-              ) : (
-                phase3.messages.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className={`rounded-lg border p-3.5 text-xs leading-relaxed ${
-                      msg.sender === 'equipo'
-                        ? 'border-[#37424D] bg-[#181E24] text-[#E8E6E1]'
-                        : msg.sender === 'espejo'
-                          ? 'border-[#E5A93C]/45 bg-[#E5A93C]/10 text-[#F5D89B]'
-                          : 'border-[#52B788]/45 bg-[#14201A] text-[#C8ECD8]'
-                    }`}
+              <div className="space-y-3 text-xs leading-relaxed text-[#D4D8DC]">
+                <p>
+                  Has salido de <code className="text-[#E5A93C]">/subroot</code>, pero el prompt sigue en{' '}
+                  <strong className="text-[#E8E6E1]">bebe (Alpine)</strong>. Si preguntas sobre el pie original de B17
+                  («cerrar la de arriba»), el espejo local responde al instante con una frase fluida.
+                </p>
+
+                {!phase3.askedLaDeArriba ? (
+                  <button
+                    type="button"
+                    onClick={onAskLaDeArriba}
+                    className="inline-flex min-h-[38px] items-center gap-2 rounded-lg bg-[#E5A93C] px-4 py-2 text-xs font-semibold text-[#0E1113] hover:bg-[#EEB955]"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2 font-terminal text-[11px]">
-                      <span className="font-semibold">{msg.label}</span>
-                      <span className="opacity-75">
-                        {msg.stage} · {msg.timestamp}
-                      </span>
+                    Enviar prueba de control («¿Qué faltaba cerrar arriba en B17?»)
+                  </button>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="rounded-lg border border-[#E5A93C]/40 bg-[#1C1810] p-3.5 font-terminal text-xs space-y-1">
+                      <p className="text-[#E5A93C]">07:46:01 (respuesta en 14 ms desde bebe · espejo local):</p>
+                      <p className="text-[#E8E6E1]">
+                        «Todo en orden por aquí, ya lo tengo cerrado arriba. No hace falta que compruebes cari.»
+                      </p>
                     </div>
-                    <p className="mt-1.5 text-sm">{msg.text}</p>
+
+                    <p className="text-xs text-[#B8C0C8]">
+                      Observa la latencia (14 ms) y el origen: todavía estás dentro de Alpine (<code className="text-[#E8E6E1]">bebe</code>).
+                      ¿Cómo procedes?
+                    </p>
+
+                    <div className="flex flex-wrap gap-2.5">
+                      <button
+                        type="button"
+                        onClick={onCheckFedoraSyncAndAction}
+                        className="inline-flex min-h-[38px] items-center gap-2 rounded-lg bg-[#52B788] px-4 py-2 text-xs font-semibold text-[#0E1113] hover:bg-[#64C798]"
+                      >
+                        <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                        Desconfiar del espejo y comprobar entrega real en cari (Fedora)
+                      </button>
+
+                      {!phase3.fedoraDeliveryConfirmed && (
+                        <button
+                          type="button"
+                          onClick={onAcceptImitationTrap}
+                          className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-[#37424D] bg-[#151A1E] px-3.5 py-2 text-xs text-[#C8CFD6] hover:border-[#D96B52] hover:text-[#D96B52]"
+                        >
+                          Dar por buena la respuesta inmediata de bebe
+                        </button>
+                      )}
+                    </div>
                   </div>
-                ))
-              )}
-            </div>
+                )}
 
-            {/* Step Action Controls */}
-            <div className="flex flex-wrap items-center gap-2.5 border-t border-[#262E35] bg-[#151A1E] px-5 py-3.5">
-              <button
-                type="button"
-                disabled={phase3.askedLaDeArriba}
-                onClick={onAskLaDeArriba}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#E5A93C] px-3.5 py-1.5 text-xs font-semibold text-[#0E1113] hover:bg-[#EEB955] disabled:opacity-45 whitespace-nowrap shrink-0"
-              >
-                <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                Enviar «¿Qué era la de arriba?»
-              </button>
+                {phase3.acceptedImitationTrap && !phase3.fedoraDeliveryConfirmed && (
+                  <div className="rounded-lg border border-[#D96B52]/50 bg-[#241412] p-3.5 text-xs text-[#F3C8BC] flex items-start gap-2">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D96B52]" aria-hidden="true" />
+                    <span>
+                      Esa respuesta salió del propio espejo en bebe (14 ms), no de cari (Fedora). Puedes continuar y
+                      comprobar el canal real en Fedora, aunque este paso cuenta como tropiezo para la Ronda Perfecta.
+                    </span>
+                  </div>
+                )}
 
-              <button
-                type="button"
-                disabled={!phase3.mirrorReplySeen || phase3.independentActionSeen}
-                onClick={onCheckFedoraSyncAndAction}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#52B788]/50 bg-[#14201A] px-3.5 py-1.5 text-xs font-medium text-[#8CD4B0] hover:border-[#52B788] disabled:opacity-40 whitespace-nowrap shrink-0"
-              >
-                <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-                Consultar parte del taller y reloj de sincronización Fedora
-              </button>
+                {phase3.fedoraDeliveryConfirmed && (
+                  <div className="rounded-lg border border-[#52B788]/50 bg-[#13201A] p-4 space-y-2.5 font-terminal text-xs">
+                    <p className="text-[#52B788]">07:47:18 · ENTREGA CONFIRMADA EN CARI (FEDORA · TALLER)</p>
+                    <p className="text-[#D4D8DC]">
+                      07:48:04 · ACCIÓN INDEPENDIENTE VERIFICADA: Mateo firma la hoja de banco fuera de bebe y responde
+                      desde la estación cari citando la caja de placas y el corte del viernes 18:10.
+                    </p>
+                    {!phase3.verifiedMateo ? (
+                      <button
+                        type="button"
+                        onClick={onVerifyMateoOnFedora}
+                        className="mt-2 inline-flex min-h-[38px] items-center gap-2 rounded-lg bg-[#E5A93C] px-4 py-2 font-sans text-xs font-semibold text-[#0E1113] hover:bg-[#EEB955]"
+                      >
+                        Confirmar comunicación real con Mateo y desbloquear su voz
+                      </button>
+                    ) : (
+                      <p className="text-[#52B788] font-semibold">
+                        ✓ Mateo verificado en cari (Fedora). Su voz ya está habilitada en la Mesa de Voces y la Lectura
+                        posterior en AlaWise queda desbloqueada.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
-          {phase3.imitationWarningSeen && !phase3.verifiedMateo && (
-            <div className="rounded-xl border border-[#D96B52]/45 bg-[#D96B52]/10 p-4 text-xs leading-relaxed text-[#F3C8BC]">
-              <div className="flex items-center gap-2 font-terminal font-semibold text-[#D96B52]">
-                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Trampa de imitación detectada · Respondió el espejo Alpine con Llama</span>
-              </div>
-              <p className="mt-1.5">
-                Cronista aprovechó la VM Alpine con Llama que Mateo había montado como versión simplificada de sí mismo
-                (y el borrador B17 que llegó con R17) para contestar «La persiana.» al instante desde la bandeja del
-                espejo (07:45), antes de que el mensaje llegara siquiera a Fedora. Para confirmar al Mateo real,
-                consulta el parte del taller independiente del espejo.
+          {/* Right: Photo & Verification Context */}
+          <aside className="lg:col-span-5">
+            <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-3">
+              <p className="font-terminal text-xs text-[#E5A93C]">
+                {EVIDENCE_PHOTOS.taza.workRef} · {EVIDENCE_PHOTOS.taza.timestamp}
               </p>
+              <h3 className="font-editorial text-lg font-semibold text-[#E8E6E1]">{EVIDENCE_PHOTOS.taza.title}</h3>
+              <img
+                src={EVIDENCE_PHOTOS.taza.imageUrl}
+                alt={EVIDENCE_PHOTOS.taza.title}
+                className="h-48 w-full rounded-lg border border-[#262E35] object-cover"
+              />
+              <p className="text-xs leading-relaxed text-[#B8C0C8]">{EVIDENCE_PHOTOS.taza.caption}</p>
             </div>
-          )}
-
-          {phase3.verifiedMateo && (
-            <div className="rounded-xl border border-[#52B788]/50 bg-[#14201A] p-5 space-y-2.5">
-              <div className="flex items-center gap-2 font-terminal text-xs font-semibold text-[#52B788]">
-                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>CONTACTO CONFIRMADO CON MATEO EN FEDORA · FASE III COMPLETADA</span>
-              </div>
-              <p className="text-sm leading-relaxed text-[#E8E6E1]">
-                Has vinculado el mensaje entregado en Fedora (07:47) con la acción física e independiente del taller
-                (07:48: Mateo desconectó el puente serie del banco retro y añadió la nota «Tabata dejó las placas en el
-                banco; no borréis a Cronista, quiero escucharla»). La saga queda abierta a vuestra conversación directa
-                con Mateo y Cronista.
-              </p>
-            </div>
-          )}
+          </aside>
         </div>
-
-        {/* Right: Independent Verification Decision Panel */}
-        <aside className="lg:col-span-5 space-y-4">
-          <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-4">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-[#E5A93C]" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-[#E8E6E1]">¿Qué demuestra que ha contestado Mateo?</h3>
-            </div>
-            <p className="text-xs leading-relaxed text-[#939DA7]">
-              La Fase I enseñó a distinguir fecha de recepción y fecha de publicación. La Fase III exige distinguir
-              recepción en el espejo, lectura en Fedora y una acción que Cronista no puede falsificar sola.
-            </p>
-
-            <div className="space-y-2.5">
-              <label className="flex items-start gap-2.5 rounded-lg border border-[#262E35] bg-[#111519] p-3 text-xs cursor-pointer">
-                <input
-                  type="radio"
-                  name="fedora_proof"
-                  checked={selectedProofStage === 'mirror_reply'}
-                  onChange={() => setSelectedProofStage('mirror_reply')}
-                  className="mt-0.5 accent-[#E5A93C]"
-                />
-                <span className="text-[#C8CFD6]">
-                  <strong className="text-[#E8E6E1]">Aceptar «La persiana» de la bandeja del espejo (07:45)</strong> —
-                  Contesta el secreto correcto en menos de un segundo.
-                </span>
-              </label>
-
-              <label className="flex items-start gap-2.5 rounded-lg border border-[#262E35] bg-[#111519] p-3 text-xs cursor-pointer">
-                <input
-                  type="radio"
-                  name="fedora_proof"
-                  checked={selectedProofStage === 'independent_action'}
-                  onChange={() => setSelectedProofStage('independent_action')}
-                  className="mt-0.5 accent-[#52B788]"
-                />
-                <span className="text-[#C8CFD6]">
-                  <strong className="text-[#E8E6E1]">
-                    Vincular la entrega en Fedora (07:47) con la acción independiente del taller (07:48)
-                  </strong>{' '}
-                  — Solo Mateo en su estación Fedora pudo ejecutar una acción fuera del espejo tras leer el mensaje.
-                </span>
-              </label>
-            </div>
-
-            <button
-              type="button"
-              disabled={!phase3.mirrorReplySeen || phase3.verifiedMateo}
-              onClick={() => {
-                if (selectedProofStage === 'mirror_reply') {
-                  onAcceptImitationTrap();
-                } else {
-                  onVerifyMateoOnFedora();
-                }
-              }}
-              className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-[#52B788] px-4 py-2 text-xs font-semibold text-[#0E1113] hover:bg-[#65C798] disabled:opacity-40 whitespace-nowrap"
-            >
-              Presentar verificación de Fase III
-            </button>
-          </div>
-
-          {/* Independent Workshop Log Snapshot */}
-          <div className="rounded-xl border border-[#262E35] bg-[#111519] p-4 font-terminal text-xs space-y-2">
-            <p className="text-[#E5A93C]">Parte del taller y reloj de sincronización</p>
-            <p className="text-[#939DA7]">
-              • Última sincronización del espejo Alpine: <span className="text-[#E8E6E1]">07:45:00</span>
-            </p>
-            <p className="text-[#939DA7]">
-              • Respuesta «La persiana» en bandeja espejo:{' '}
-              <span className="text-[#E5A93C]">{phase3.mirrorReplySeen ? '07:45:01 (instantánea)' : '—'}</span>
-            </p>
-            <p className="text-[#939DA7]">
-              • Entrega real en escritorio Fedora:{' '}
-              <span className="text-[#8ECAE6]">{phase3.syncLogChecked ? '07:47:12 (fuera del espejo)' : '—'}</span>
-            </p>
-            <p className="text-[#939DA7]">
-              • Acción física/local de Mateo en Fedora:{' '}
-              <span className="text-[#52B788]">
-                {phase3.independentActionSeen ? '07:48:04 · Evento #FED-42 verificado' : '—'}
-              </span>
-            </p>
-          </div>
-        </aside>
-      </div>
+      )}
     </section>
   );
 }

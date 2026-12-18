@@ -1,516 +1,933 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   BookOpen,
-  Camera,
   CheckCircle2,
-  Coffee,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Compass,
   ExternalLink,
-  Globe,
-  Server,
-  ShieldAlert,
-  Users,
+  FileText,
+  HelpCircle,
+  KeyRound,
+  Lock,
+  Play,
+  RotateCcw,
+  Sparkles,
+  Terminal,
+  Ticket,
+  Upload,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
-import { evaluateAngelitoPhases } from '../data/angelitoPhases';
-import { PASARELA_NOTICES } from '../data/ipxeTreasureHunt';
-import { PHOTOS } from '../data/narrative';
 import {
-  ANGELITOS_CATALOG,
-  CRONISTAS_CATALOG,
-  FIVE_GEMS,
-  T42_SUBDOMAIN_ECOSYSTEM,
-  TEA_FOR_TWO_MANIFESTO,
-  THREE_SAGAS,
-} from '../data/t42Catalog';
-import type { ActiveView, GameState } from '../types/game';
+  FOX_CUERVO_DEMO_KEY,
+  FOX_DEMO_KEY,
+  FOX_TAZAS_OPTIONS,
+  FOX_TICKET_SEALS,
+  FOX_URLS,
+  formatFoxPassportSummary,
+  isDemoFoxKey,
+  validateFoxBookKey,
+  validateFoxGardenTicket,
+  type FoxTazasAnswerId,
+} from '../data/foxCoordination';
+import {
+  PROLOGUE_NOTICE,
+  PROLOGUE_PUCK_HINTS,
+  PROLOGUE_TESTIMONIES,
+} from '../data/prologueData';
+import type { FoxTicketSeal, GameState } from '../types/game';
+
+export interface FoxManualVerificationPayload {
+  method: 'clave_libro' | 'clave_demo' | 'billete_jardin';
+  bookKeyGrouped: string | null;
+  bookPagesCount: number;
+  ticketSeal: FoxTicketSeal | null;
+  stationName: string;
+  travelerAlias: string;
+}
 
 interface IntroScreenProps {
   state: GameState;
-  onStartNovice: () => void;
-  onStartIpxeTrack: () => void;
-  onOpenSaga: (view: 'ipxe' | 'libro' | 'workstation') => void;
-  onOpenView: (view: ActiveView) => void;
-  onOpenTeaTable: () => void;
   hasSavedSession: boolean;
-  onResume: () => void;
+  handoffNotice: string | null;
+  onMarkNoticeRead: () => void;
+  onInspectTestimony: (id: 'ines' | 'pau' | 'luz' | 'guillermo') => void;
+  onAnswerIndependentSources: (answer: 1 | 2 | 3) => void;
+  onAnswerTimeline: (choice: 'antes' | 'despues' | 'no_se_sabe') => void;
+  onTogglePuckSilent: () => void;
+  onRequestPuckHint: () => void;
+  onVerifyFoxAccess: (payload: FoxManualVerificationPayload) => void;
+  onEnterFromPrologue: (target: 'ipxe' | 'libro') => void;
+  onOpenImportGuide: () => void;
+  onContinueSaved: () => void;
+  onResetGame: () => void;
+}
+
+function formatRoundClock(elapsedMinutes: number): string {
+  const safe = Math.max(0, Math.min(42 * 60, elapsedMinutes));
+  const hours = Math.floor(safe / 60);
+  const minutes = safe % 60;
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
 export function IntroScreen({
   state,
-  onStartNovice,
-  onStartIpxeTrack,
-  onOpenSaga,
-  onOpenView,
-  onOpenTeaTable,
   hasSavedSession,
-  onResume,
+  handoffNotice,
+  onMarkNoticeRead,
+  onInspectTestimony,
+  onAnswerIndependentSources,
+  onAnswerTimeline,
+  onTogglePuckSilent,
+  onRequestPuckHint,
+  onVerifyFoxAccess,
+  onEnterFromPrologue,
+  onOpenImportGuide,
+  onContinueSaved,
+  onResetGame,
 }: IntroScreenProps) {
-  const [imgError, setImgError] = useState(false);
-  const heroPhoto = PHOTOS.taller_mateo;
-  const angelitoPhases = evaluateAngelitoPhases(state);
-  const angelitoPhaseMap = new Map(angelitoPhases.map((p) => [p.angelitoId, p]));
+  const { prologue, round42, foxAccess, livingBook } = state;
+  const inspectedCount = prologue.inspectedTestimonies.length;
+  const canContinueSaved = hasSavedSession && foxAccess.verified;
 
-  const sagaProgress = {
-    saga_1_ipxe: {
-      done: Boolean(state.phase1.resolutionCode || state.ipxeCompleted),
-      statusText: state.phase1.resolutionCode
-        ? `Resuelta · ${state.phase1.resolutionCode}`
-        : state.phase1.lookCount > 1
-          ? 'En curso · 2ª mirada'
-          : 'Pendiente de explorar',
-    },
-    saga_2_laberinto: {
-      done: Boolean(state.guardias.exitedSubroot || state.alpineHardening.length >= 2),
-      statusText: state.guardias.exitedSubroot
-        ? 'Salida de /subroot abierta'
-        : state.discoveredAliases.length > 0
-          ? `En curso · ${state.discoveredAliases.length}/5 aliases`
-          : 'Puerta de aterrizaje',
-    },
-    saga_3_fedora: {
-      done: Boolean(state.phase3.verifiedMateo),
-      statusText: state.phase3.verifiedMateo
-        ? 'Mateo verificado en Fedora'
-        : state.phase3.askedLaDeArriba
-          ? 'En curso · Espejo cotejado'
-          : 'Frontera Alpine → Fedora',
-    },
+  const [foxTab, setFoxTab] = useState<'clave' | 'billete'>('clave');
+  const [bookKeyInput, setBookKeyInput] = useState('');
+  const [aliasInput, setAliasInput] = useState(foxAccess.travelerAlias || '');
+  const [selectedSeal, setSelectedSeal] = useState<FoxTicketSeal | null>(foxAccess.ticketSeal);
+  const [selectedRecipe, setSelectedRecipe] = useState<string>('');
+  const [tazasAnswer, setTazasAnswer] = useState<FoxTazasAnswerId | ''>('');
+  const [stationInput, setStationInput] = useState(foxAccess.stationName || '');
+  const [gateError, setGateError] = useState<string | null>(null);
+  const [showPrologueWarmup, setShowPrologueWarmup] = useState(false);
+
+  const handleUseDemoKey = () => {
+    const check = validateFoxBookKey(FOX_DEMO_KEY);
+    if (!check.ok) return;
+    setBookKeyInput(FOX_DEMO_KEY);
+    setGateError(null);
+    onVerifyFoxAccess({
+      method: 'clave_demo',
+      bookKeyGrouped: check.grouped,
+      bookPagesCount: check.pagesCount,
+      ticketSeal: 'mano',
+      stationName: 'Estación Demo · 4.3',
+      travelerAlias: aliasInput.trim().slice(0, 36) || 'Viajero Demo',
+    });
   };
 
+  const handleSubmitBookKey = (e: FormEvent) => {
+    e.preventDefault();
+    const check = validateFoxBookKey(bookKeyInput);
+    if (!check.ok) {
+      setGateError(check.error || 'Clave no válida.');
+      return;
+    }
+    const demoUsed = isDemoFoxKey(bookKeyInput);
+    setGateError(null);
+    onVerifyFoxAccess({
+      method: demoUsed ? 'clave_demo' : 'clave_libro',
+      bookKeyGrouped: check.grouped,
+      bookPagesCount: check.pagesCount,
+      ticketSeal: demoUsed ? 'mano' : null,
+      stationName: demoUsed ? 'Estación Demo · 4.3' : '',
+      travelerAlias: aliasInput.trim().slice(0, 36) || (demoUsed ? 'Viajero Demo' : ''),
+    });
+  };
+
+  const handleSubmitTicket = (e: FormEvent) => {
+    e.preventDefault();
+    const check = validateFoxGardenTicket({
+      seal: selectedSeal,
+      recipeId: selectedRecipe,
+      tazasAnswer,
+      stationName: stationInput,
+      alias: aliasInput,
+    });
+    if (!check.ok) {
+      setGateError(check.error || 'Revisa los datos del billete y del expediente del 4.3.');
+      return;
+    }
+    setGateError(null);
+    onVerifyFoxAccess({
+      method: 'billete_jardin',
+      bookKeyGrouped: null,
+      bookPagesCount: 0,
+      ticketSeal: selectedSeal,
+      stationName: stationInput.trim().slice(0, 48),
+      travelerAlias: aliasInput.trim().slice(0, 36),
+    });
+  };
+
+  const methodLabel =
+    foxAccess.method === 'clave_demo'
+      ? 'Clave de demostración (Tomo I · acceso rápido)'
+      : foxAccess.method === 'clave_libro'
+        ? 'Clave portable del libro / iPXE'
+        : foxAccess.method === 'billete_jardin'
+          ? 'Billete de La Marmota y Acta del 4.3'
+          : foxAccess.method === 'handoff_url' || foxAccess.method === 'handoff_postmessage'
+            ? 'Traspaso automático desde fox.t42.pro'
+            : foxAccess.method === 'sesion_importada'
+              ? 'Cuaderno restaurado'
+              : 'Tomo I acreditado';
+
   return (
-    <main className="mx-auto max-w-[1200px] px-6 py-12 lg:py-16 space-y-16">
-      {/* Hero Section */}
-      <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-stretch">
-        <div className="flex flex-col justify-between lg:col-span-7">
-          <div>
-            <p className="font-terminal text-xs tracking-wider text-[#E5A93C]">
-              labyrinth.t42.pro · {TEA_FOR_TWO_MANIFESTO.brand} · Excalibur Web
-            </p>
-            <h1 className="mt-4 font-editorial text-4xl font-semibold leading-[1.1] tracking-tight text-[#E8E6E1] sm:text-5xl">
-              labyrinth.t42.pro — Tres sagas, Cronistas y Angelitos
-            </h1>
-            <p className="mt-3 font-editorial text-lg italic text-[#E5A93C]">
-              «{TEA_FOR_TWO_MANIFESTO.motto}»
-            </p>
-            <p className="mt-5 max-w-[60ch] text-base leading-relaxed text-[#B6BEC6]">
-              <strong className="font-medium text-[#E8E6E1]">t42.pro</strong> es una{' '}
-              <strong className="font-medium text-[#E8E6E1]">Arena IA</strong> donde cada modelo se emplea según sus
-              cualidades propias —complementando a{' '}
-              <a
-                href="https://ask-jeeves.pro"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-terminal text-sm text-[#52B788] hover:underline"
-              >
-                ask-jeeves.pro
-              </a>
-              , nuestro modelo IA conversacional estándar construido sobre múltiples APIs. Recorre aquí las tres sagas
-              de <strong className="font-medium text-[#E8E6E1]">El Laberinto</strong> o abre la{' '}
-              <strong className="font-medium text-[#E8E6E1]">Mesa Tea for Two</strong>.
-            </p>
-
-            {/* The 3 competition notices — zero spoilers */}
-            <div className="mt-6 rounded-xl border border-[#262E35] bg-[#111519] p-5 font-terminal text-xs leading-7">
-              <p className="text-[#E5A93C]">labyrinth.t42.pro · Avisos de entrada</p>
-              <ul className="mt-2 space-y-0.5 text-[#E8E6E1]">
-                {PASARELA_NOTICES.map((notice) => (
-                  <li key={notice}>{notice}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
-
-          <div className="mt-9 border-t border-[#262E35] pt-7">
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-              <div className="rounded-xl border border-[#E5A93C]/40 bg-[#151A1E] p-4">
-                <p className="font-terminal text-[11px] text-[#E5A93C]">
-                  Subdominio Web Activo · Excalibur (8+ años)
-                </p>
-                <h2 className="mt-1 font-sans text-sm font-semibold text-[#E8E6E1]">
-                  Espacio Novicios · labyrinth.t42.pro
-                </h2>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#939DA7]">
-                  Versión web simplificada en <code className="text-[#E5A93C]">labyrinth.t42.pro</code>: caza del
-                  tesoro <code className="text-[#E8E6E1]">t42.ipxe</code>, Laberinto Alpine, Escritorio de Mateo y Mesa
-                  Tea for Two sin instalar nada.
-                </p>
-              </div>
-              <div className="rounded-xl border border-[#262E35] bg-[#13171B] p-4">
-                <p className="font-terminal text-[11px] text-[#52B788]">
-                  Próxima Plataforma Bare-Metal · VPS OVH Francia (12+ años)
-                </p>
-                <h2 className="mt-1 font-sans text-sm font-semibold text-[#E8E6E1]">
-                  Cátedra de Seniors · PXE real y SSH 2222
-                </h2>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#939DA7]">
-                  Se desplegará en la VPS de OVH en Francia para arrancar{' '}
-                  <code className="text-[#E5A93C]">/t42.ipxe</code> en hardware real, VirtualBox o QEMU con SSH real a
-                  contenedores Alpine aislados.
-                </p>
-              </div>
+    <div className="min-h-screen bg-[#141914] text-[#f3eddc]">
+      {/* Minimal Header Strip (suppressed when embedded inside fox.t42.pro/jugar.html) */}
+      {!foxAccess.embeddedInFox ? (
+        <header className="border-b border-[#454d40] bg-[#141914]">
+          <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-4 px-5 py-4">
+            <div className="flex items-center gap-3">
+              <span className="text-lg leading-none text-[#e1be7a]" aria-hidden="true">
+                ◎
+              </span>
+              <span className="font-editorial text-lg font-semibold tracking-tight text-[#f3eddc]">
+                La saga del Laberinto
+              </span>
+              <span className="hidden font-terminal text-xs text-[#c6c8b6] sm:inline">
+                · Pasarela SSH → miniyo.v2 (/subroot)
+              </span>
             </div>
 
-            <div className="mt-7 flex flex-wrap items-center gap-3.5">
-              <button
-                type="button"
-                onClick={onStartNovice}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#E5A93C] px-5 py-2.5 text-sm font-semibold text-[#0E1113] transition-colors duration-150 hover:bg-[#EEB955] whitespace-nowrap shrink-0"
-              >
-                <BookOpen className="h-4 w-4" aria-hidden="true" />
-                Entrar a las Sagas (Excalibur)
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </button>
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="flex items-center gap-2 font-terminal text-xs text-[#c6c8b6] tabular-nums">
+                <Clock className="h-3.5 w-3.5 text-[#e1be7a]" aria-hidden="true" />
+                <span>Ronda ~40h:</span>
+                <span className="font-semibold text-[#e1be7a]">
+                  {formatRoundClock(round42.elapsedMinutes)} / 42:00
+                </span>
+              </div>
 
-              <button
-                type="button"
-                onClick={onOpenTeaTable}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#52B788]/60 bg-[#151A1E] px-5 py-2.5 text-sm font-medium text-[#E8E6E1] transition-colors duration-150 hover:border-[#52B788] hover:text-[#52B788] whitespace-nowrap shrink-0"
-              >
-                <Coffee className="h-4 w-4 text-[#52B788]" aria-hidden="true" />
-                Abrir Mesa Tea for Two
-              </button>
-
-              <button
-                type="button"
-                onClick={onStartIpxeTrack}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#37424D] bg-[#151A1E] px-4 py-2.5 text-sm font-medium text-[#C8CFD6] transition-colors duration-150 hover:border-[#E5A93C] hover:text-[#E5A93C] whitespace-nowrap shrink-0"
-              >
-                <Server className="h-4 w-4" aria-hidden="true" />
-                Avance Bare-Metal (OVH)
-              </button>
-
-              {hasSavedSession && (
+              {canContinueSaved && (
                 <button
                   type="button"
-                  onClick={onResume}
-                  className="inline-flex min-h-[44px] items-center gap-2 px-3 py-2 text-sm font-medium text-[#B6BEC6] transition-colors hover:text-[#E5A93C] whitespace-nowrap shrink-0"
+                  onClick={onContinueSaved}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#454d40] bg-[#1c231b] px-3.5 py-1.5 text-xs font-medium text-[#f3eddc] transition-colors hover:border-[#e1be7a] hover:text-[#e1be7a] whitespace-nowrap shrink-0"
                 >
-                  Continuar partida guardada
+                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                  Continuar en miniyo.v2
                 </button>
               )}
             </div>
           </div>
-        </div>
-
-        <div className="flex flex-col lg:col-span-5">
-          <figure className="flex h-full flex-col overflow-hidden rounded-xl border border-[#262E35] bg-[#151A1E]">
-            <div className="relative flex-1 min-h-[280px] bg-[#101417]">
-              {!imgError ? (
-                <img
-                  src={heroPhoto.src}
-                  alt="Ventana del taller al amanecer"
-                  referrerPolicy="no-referrer"
-                  onError={() => setImgError(true)}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="flex h-full min-h-[280px] flex-col items-center justify-center gap-3 p-8 text-center text-[#939DA7]">
-                  <Camera className="h-8 w-8 text-[#E5A93C]" aria-hidden="true" />
-                  <span className="font-terminal text-xs">{heroPhoto.filename}</span>
-                </div>
+        </header>
+      ) : (
+        <div className="border-b border-[#454d40] bg-[#182017]">
+          <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-3 px-5 py-2.5 text-xs">
+            <span className="font-terminal text-[#c6c8b6]">
+              Pasarela SSH → <strong className="text-[#f3eddc]">miniyo.v2</strong> · Ronda{' '}
+              <span className="text-[#e1be7a]">{formatRoundClock(round42.elapsedMinutes)}/42:00</span>
+            </span>
+            <div className="flex items-center gap-3">
+              {canContinueSaved && (
+                <button
+                  type="button"
+                  onClick={onContinueSaved}
+                  className="inline-flex items-center gap-1 font-terminal text-xs text-[#e1be7a] hover:underline"
+                >
+                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                  Continuar
+                </button>
               )}
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-[#0E1113]/92 via-[#0E1113]/55 to-transparent" />
-              <div className="absolute inset-x-0 bottom-0 p-5">
-                <p className="font-terminal text-xs text-[#E5A93C]">Saga I iPXE → Saga II /subroot → Saga III Fedora</p>
-                <p className="mt-1 font-editorial text-lg italic text-[#E8E6E1]">
-                  «Antes de abrir, acuérdate de cerrar la de arriba.»
+              <a
+                href="https://labyrinth.t42.pro/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-terminal text-[11px] text-[#c6c8b6] hover:text-[#e1be7a]"
+              >
+                Abrir en pestaña nueva
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <main className="mx-auto max-w-[1320px] px-5 py-8 space-y-8">
+        {/* Three-Volume Arc Strip */}
+        <section className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          {[
+            {
+              num: 'Tomo I · Origen',
+              title: 'fox.t42.pro (La caza del zorro)',
+              desc: 'Libro del jardín, tablero del 4.3, billete de La Marmota y clave portable.',
+              active: !foxAccess.verified,
+              done: foxAccess.verified,
+            },
+            {
+              num: 'Tomo II · ~2 h salir del laberinto /subroot',
+              title: 'Guía a Mariane por SSH → miniyo.v2 (libro vivo)',
+              desc: 'Mariane, zorra protagonista (Gemma local o Gemini API), entra en /subroot: tu equipo la guía, cada jugada reescribe folio_vivo.txt y Puck orienta el camino.',
+              active: foxAccess.verified && livingBook.rewriteCount > 0,
+              done: state.parteAusencia.verified || state.guardias.exitedSubroot,
+            },
+            {
+              num: 'Tomo III · Resto de las ~40 h · Salir del Alpine',
+              title: 'Entrar y salir con Puck y Mariane hasta escapar de Alpine',
+              desc: 'Salir de /subroot os deja en Alpine: entrad y salid en ciclos hasta llegar a cari y cerrar los Tres Tomos con vuestro Perfil.',
+              active: state.phase3.unlocked,
+              done: state.phase3.verifiedMateo || state.mode === 'VICTORY',
+            },
+          ].map((tome) => (
+            <div
+              key={tome.num}
+              className={`rounded-xl border p-4 space-y-1.5 ${
+                tome.done
+                  ? 'border-[#a7dca4]/45 bg-[#192419]'
+                  : tome.active
+                    ? 'border-[#e1be7a]/55 bg-[#1c231b]'
+                    : 'border-[#3a4236] bg-[#182017]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 font-terminal text-[11px]">
+                <span className={tome.done ? 'text-[#a7dca4]' : 'text-[#e1be7a]'}>{tome.num}</span>
+                {tome.done && <CheckCircle2 className="h-3.5 w-3.5 text-[#a7dca4]" aria-hidden="true" />}
+              </div>
+              <p className="font-editorial text-base font-semibold text-[#f3eddc]">{tome.title}</p>
+              <p className="text-xs leading-relaxed text-[#c6c8b6]">{tome.desc}</p>
+            </div>
+          ))}
+        </section>
+
+        {/* Mandatory Prerequisite Gate: fox.t42.pro -> SSH Gateway into miniyo.v2 */}
+        <section
+          id="fox-gate"
+          aria-labelledby="fox-gate-title"
+          className={`rounded-xl border p-6 space-y-5 ${
+            foxAccess.verified
+              ? 'border-[#a7dca4]/50 bg-[#192419]'
+              : 'border-[#e1be7a]/45 bg-[#1c231b]'
+          }`}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#454d40] pb-4">
+            <div className="max-w-3xl space-y-1.5">
+              <p className="font-terminal text-xs text-[#e1be7a]">
+                {foxAccess.verified
+                  ? 'Tomo I acreditado · Puerta SSH 2222 abierta hacia miniyo.v2 (/subroot)'
+                  : 'Pasarela SSH hacia miniyo.v2 · Acredita tu Tomo I de fox.t42.pro (o usa la clave demo)'}
+              </p>
+              <h1
+                id="fox-gate-title"
+                className="font-editorial text-2xl font-semibold leading-tight text-[#f3eddc] sm:text-3xl"
+              >
+                {foxAccess.verified
+                  ? 'Mariane aguarda al otro lado de la pasarela SSH'
+                  : 'Cruza desde fox.t42.pro para guiar a Mariane en miniyo.v2'}
+              </h1>
+              <p className="text-sm leading-relaxed text-[#c6c8b6]">
+                {foxAccess.verified
+                  ? 'Entra a /subroot: tu equipo guía a Mariane (Gemma local, Gemini API o Guion local) sobre el terminal SSH real mientras el libro se reescribe a cada jugada.'
+                  : 'La protagonista aquí es Mariane (zorra) dentro de miniyo.v2, y tú o tu equipo debéis guiarla paso a paso por el motor SSH real junto a Puck. Pega tu clave de fox.t42.pro, acredita tu billete o entra al instante con la clave demo.'}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <span
+                className={`inline-flex items-center gap-1.5 font-terminal text-xs font-semibold ${
+                  foxAccess.verified ? 'text-[#a7dca4]' : 'text-[#e1be7a]'
+                }`}
+              >
+                {foxAccess.verified ? (
+                  <>
+                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                    SSH 2222 desbloqueado
+                  </>
+                ) : (
+                  <>
+                    <Lock className="h-4 w-4" aria-hidden="true" />
+                    Requiere clave Tomo I o demo
+                  </>
+                )}
+              </span>
+            </div>
+          </div>
+
+          {handoffNotice && (
+            <div className="flex items-start gap-2.5 rounded-lg border border-[#e1be7a]/45 bg-[#231f14] px-4 py-3 text-xs leading-relaxed text-[#f3eddc]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#e1be7a]" aria-hidden="true" />
+              <p>{handoffNotice}</p>
+            </div>
+          )}
+
+          {foxAccess.verified ? (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 items-center">
+              <div className="lg:col-span-7 rounded-lg border border-[#3a4a37] bg-[#141914] p-4 space-y-2">
+                <p className="font-terminal text-[11px] text-[#a7dca4]">{methodLabel}</p>
+                <p className="text-sm font-semibold text-[#f3eddc]">
+                  {formatFoxPassportSummary(foxAccess)}
+                  {foxAccess.travelerAlias ? ` · Ex libris: ${foxAccess.travelerAlias}` : ''}
+                </p>
+                <p className="font-terminal text-xs text-[#c6c8b6]">
+                  Destino SSH: <code className="text-[#f3eddc]">ssh -p 2222 angelito@labyrinth.t42.pro</code> →{' '}
+                  <code className="text-[#a7dca4]">miniyo.v2:/subroot</code> ({livingBook.rewriteCount} reescrituras)
                 </p>
               </div>
+
+              <div className="lg:col-span-5 flex flex-wrap items-center justify-start lg:justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => onEnterFromPrologue('libro')}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#e1be7a] px-4 py-2.5 text-sm font-semibold text-[#141914] transition-colors hover:bg-[#ecd097] whitespace-nowrap shrink-0"
+                >
+                  <Terminal className="h-4 w-4" aria-hidden="true" />
+                  Guiar a Mariane en miniyo.v2
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onEnterFromPrologue('ipxe')}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#454d40] bg-[#1c231b] px-4 py-2.5 text-xs font-medium text-[#f3eddc] transition-colors hover:border-[#e1be7a] hover:text-[#e1be7a] whitespace-nowrap shrink-0"
+                >
+                  Pasarela SSH / iPXE
+                </button>
+              </div>
             </div>
-            <figcaption className="border-t border-[#262E35] px-5 py-4 text-xs leading-relaxed text-[#939DA7]">
-              t42.pro · Sin destripar el misterio: el expediente completo de autoría queda reservado en Dosier para
-              después de investigar.
-            </figcaption>
-          </figure>
-        </div>
-      </div>
-
-      {/* Interactive 3-Saga Map */}
-      <section className="border-t border-[#262E35] pt-12 space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="font-terminal text-xs text-[#E5A93C]">MAPA DE LAS TRES SAGAS · t42.pro</p>
-            <h2 className="mt-1 font-editorial text-2xl font-semibold text-[#E8E6E1] sm:text-3xl">
-              Del umbral iPXE al Laberinto y al Escritorio de Mateo
-            </h2>
-          </div>
-          <p className="text-xs text-[#939DA7] max-w-md">
-            Cada saga puede recorrerse en orden o abrirse directamente desde la barra superior para estudiar sus pruebas.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          {THREE_SAGAS.map((saga) => {
-            const prog = sagaProgress[saga.id];
-            return (
-              <div
-                key={saga.id}
-                className="flex flex-col justify-between rounded-xl border border-[#262E35] bg-[#151A1E] p-5 transition-colors hover:border-[#37424D]"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 font-terminal text-[11px]">
-                    <span className="text-[#E5A93C] font-semibold">{saga.roman}</span>
-                    <span className={`flex items-center gap-1 ${prog.done ? 'text-[#52B788]' : 'text-[#939DA7]'}`}>
-                      {prog.done && <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-                      {prog.statusText}
+          ) : (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+              {/* Left 5 cols: Demo Key Quick Access + Links to fox.t42.pro */}
+              <div className="lg:col-span-5 space-y-4">
+                {/* Clave de demostración destacada */}
+                <div className="rounded-lg border border-[#a7dca4]/45 bg-[#182419] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-terminal text-[11px] font-semibold text-[#a7dca4]">
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      Acceso rápido · Clave de demo
                     </span>
+                    <code className="font-terminal text-xs font-semibold text-[#f3eddc]">{FOX_DEMO_KEY}</code>
                   </div>
-                  <h3 className="mt-2 font-editorial text-xl font-semibold text-[#E8E6E1]">{saga.title}</h3>
-                  <p className="mt-0.5 font-terminal text-[11px] text-[#939DA7]">{saga.subtitle}</p>
-                  <p className="mt-3 text-xs leading-relaxed text-[#C8CFD6]">{saga.summary}</p>
-                </div>
-
-                <div className="mt-5 border-t border-[#222A31] pt-3.5 space-y-3">
-                  <div className="space-y-1 font-terminal text-[11px]">
-                    <p className="text-[#939DA7]">
-                      Guía: <span className="text-[#E8E6E1]">{saga.leadGuide}</span>
-                    </p>
-                    <p className="text-[#939DA7]">
-                      Clave: <span className="text-[#52B788]">{saga.keyArtifact}</span>
-                    </p>
-                  </div>
+                  <p className="text-xs leading-relaxed text-[#d7e6d5]">
+                    ¿Quieres guiar ahora mismo a Mariane por <code className="text-[#f3eddc]">miniyo.v2</code> y ver cómo se reescribe el libro vivo? Usa la clave demo oficial del Tomo I:
+                  </p>
                   <button
                     type="button"
-                    onClick={() => onOpenSaga(saga.targetView)}
-                    className="inline-flex w-full items-center justify-between rounded-lg border border-[#37424D] bg-[#101417] px-3.5 py-2 text-xs font-medium text-[#E8E6E1] transition-colors hover:border-[#E5A93C] hover:text-[#E5A93C]"
+                    onClick={handleUseDemoKey}
+                    className="flex w-full min-h-[42px] items-center justify-center gap-2 rounded-lg bg-[#a7dca4] px-4 py-2 text-xs font-semibold text-[#141914] transition-colors hover:bg-[#bce8b9] whitespace-nowrap"
                   >
-                    <span>Entrar en {saga.roman}</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Terminal className="h-4 w-4" aria-hidden="true" />
+                    Entrar con clave demo ({FOX_DEMO_KEY}) → miniyo.v2
+                  </button>
+                </div>
+
+                {/* Links to complete Tomo I on fox.t42.pro (v0.7.0) */}
+                <div className="rounded-lg border border-[#454d40] bg-[#161c15] p-4 space-y-3">
+                  <p className="font-terminal text-[11px] text-[#e1be7a]">
+                    Fase I en 1wise/fox.t42.pro (v0.7.0 · claves F7, G y clásicas)
+                  </p>
+                  <div className="flex flex-col gap-2">
+                    <a
+                      href={FOX_URLS.libro}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[38px] items-center justify-between gap-2 rounded-lg border border-[#454d40] bg-[#1c231b] px-3.5 py-2 text-xs font-medium text-[#f3eddc] transition-colors hover:border-[#e1be7a] hover:text-[#e1be7a]"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        fox.t42.pro · La caza del zorro 0.7.0 (clave F7)
+                      </span>
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    </a>
+                    <a
+                      href={FOX_URLS.cuervo}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[38px] items-center justify-between gap-2 rounded-lg border border-[#454d40] bg-[#1c231b] px-3.5 py-2 text-xs font-medium text-[#f3eddc] transition-colors hover:border-[#a7d3f6] hover:text-[#a7d3f6]"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        La hora del cuervo · Gemma y Puck (clave G)
+                      </span>
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    </a>
+                    <a
+                      href={FOX_URLS.caza}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[38px] items-center justify-between gap-2 rounded-lg border border-[#454d40] bg-[#1c231b] px-3.5 py-2 text-xs font-medium text-[#f3eddc] transition-colors hover:border-[#a7dca4] hover:text-[#a7dca4]"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Compass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        fox.t42.pro · El tablero compartido del 4.3
+                      </span>
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    </a>
+                    <a
+                      href={FOX_URLS.gemmaIpxe}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[34px] items-center justify-between gap-2 rounded-lg border border-[#3a4236] bg-[#141914] px-3.5 py-1.5 font-terminal text-[11px] text-[#c6c8b6] transition-colors hover:border-[#e1be7a] hover:text-[#f3eddc]"
+                    >
+                      <span>iPXE · gemma.ipxe / zorro.ipxe</span>
+                      <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    </a>
+                  </div>
+
+                  {foxAccess.embeddedInFox && (
+                    <p className="border-t border-[#3a4236] pt-2 text-[11px] leading-relaxed text-[#c6c8b6]">
+                      Incrustado en <code className="text-[#f3eddc]">fox.t42.pro/jugar.html</code>: los enlaces abren pestaña nueva para no perder esta sesión.
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#c6c8b6]">
+                  <span>¿Traes un cuaderno exportado?</span>
+                  <button
+                    type="button"
+                    onClick={onOpenImportGuide}
+                    className="inline-flex items-center gap-1.5 font-terminal text-xs text-[#e1be7a] hover:underline whitespace-nowrap shrink-0"
+                  >
+                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                    Importar cuaderno (.json)
                   </button>
                 </div>
               </div>
-            );
-          })}
-        </div>
-      </section>
 
-      {/* Two AI Factions: Cronistas vs Angelitos */}
-      <section className="border-t border-[#262E35] pt-12 space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="font-terminal text-xs text-[#E5A93C]">LAS DOS FACCIONES EN t42.pro</p>
-            <h2 className="mt-1 font-editorial text-2xl font-semibold text-[#E8E6E1] sm:text-3xl">
-              Cronistas con celosía frente a Angelitos sin sesgo corporativo
-            </h2>
-          </div>
+              {/* Right 7 cols: Real verification form (Book key OR Garden ticket + Acta 4.3) */}
+              <div className="lg:col-span-7 rounded-lg border border-[#454d40] bg-[#161c15] p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="font-terminal text-[11px] text-[#e1be7a]">
+                    Acreditar tu propia salida de fox.t42.pro
+                  </p>
+                  <div className="inline-flex items-center rounded-lg border border-[#454d40] bg-[#141914] p-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFoxTab('clave');
+                        setGateError(null);
+                      }}
+                      className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        foxTab === 'clave' ? 'bg-[#e1be7a] text-[#141914]' : 'text-[#c6c8b6] hover:text-[#f3eddc]'
+                      }`}
+                    >
+                      <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                      Clave del libro / demo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFoxTab('billete');
+                        setGateError(null);
+                      }}
+                      className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        foxTab === 'billete' ? 'bg-[#e1be7a] text-[#141914]' : 'text-[#c6c8b6] hover:text-[#f3eddc]'
+                      }`}
+                    >
+                      <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
+                      Billete y Acta del 4.3
+                    </button>
+                  </div>
+                </div>
+
+                {gateError && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-lg border border-[#D96B52]/45 bg-[#D96B52]/10 p-3 text-xs leading-relaxed text-[#F1C5B9]"
+                  >
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D96B52]" aria-hidden="true" />
+                    <p>{gateError}</p>
+                  </div>
+                )}
+
+                {foxTab === 'clave' ? (
+                  <form onSubmit={handleSubmitBookKey} className="space-y-3.5">
+                    <div className="space-y-1.5">
+                      <label htmlFor="fox-book-key" className="block text-xs font-medium text-[#f3eddc]">
+                        Clave portable de Fox 0.7.0 (<code className="text-[#e1be7a]">F7-...</code>), La hora del cuervo (<code className="text-[#a7d3f6]">{FOX_CUERVO_DEMO_KEY}</code>) o El domingo robado (<code className="text-[#a7dca4]">{FOX_DEMO_KEY}</code>)
+                      </label>
+                      <input
+                        id="fox-book-key"
+                        type="text"
+                        value={bookKeyInput}
+                        onChange={(e) => setBookKeyInput(e.target.value)}
+                        placeholder={`Ej. F7-4A2B1C3D-12431234 · ${FOX_CUERVO_DEMO_KEY} · ${FOX_DEMO_KEY}`}
+                        autoComplete="off"
+                        spellCheck={false}
+                        className="w-full rounded-lg border border-[#454d40] bg-[#0f1410] px-3.5 py-2.5 font-terminal text-sm text-[#f3eddc] placeholder:text-[#7c8475] focus:border-[#e1be7a] focus:outline-none"
+                      />
+                      <p className="text-[11px] leading-relaxed text-[#c6c8b6]">
+                        Acepta las tres ediciones de <code className="text-[#f3eddc]">1wise/fox.t42.pro</code> y abre la pasarela SSH hacia <code className="text-[#f3eddc]">miniyo.v2:/subroot</code>.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label htmlFor="fox-alias-key" className="block text-xs font-medium text-[#c6c8b6]">
+                        Ex libris / firma para tus Tres Tomos (opcional)
+                      </label>
+                      <input
+                        id="fox-alias-key"
+                        type="text"
+                        value={aliasInput}
+                        onChange={(e) => setAliasInput(e.target.value)}
+                        placeholder="Tu nombre o alias de viajero"
+                        maxLength={36}
+                        className="w-full rounded-lg border border-[#454d40] bg-[#0f1410] px-3.5 py-2 text-xs text-[#f3eddc] placeholder:text-[#7c8475] focus:border-[#e1be7a] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="submit"
+                        className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#e1be7a] px-4 py-2 text-xs font-semibold text-[#141914] transition-colors hover:bg-[#ecd097] whitespace-nowrap shrink-0"
+                      >
+                        <Terminal className="h-4 w-4" aria-hidden="true" />
+                        Validar clave y abrir miniyo.v2
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBookKeyInput(FOX_DEMO_KEY)}
+                        className="font-terminal text-xs text-[#a7dca4] hover:underline whitespace-nowrap shrink-0"
+                      >
+                        Rellenar clave demo
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <form onSubmit={handleSubmitTicket} className="space-y-4">
+                    <div className="space-y-2">
+                      <span className="block text-xs font-medium text-[#f3eddc]">
+                        1. Sello del billete de La Marmota (Serie 43)
+                      </span>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        {FOX_TICKET_SEALS.map((seal) => {
+                          const active = selectedSeal === seal.id;
+                          return (
+                            <button
+                              key={seal.id}
+                              type="button"
+                              onClick={() => setSelectedSeal(seal.id)}
+                              className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                                active
+                                  ? 'border-[#e1be7a] bg-[#252116] text-[#e1be7a]'
+                                  : 'border-[#454d40] bg-[#0f1410] text-[#c6c8b6] hover:border-[#e1be7a]/60'
+                              }`}
+                            >
+                              <p className="font-terminal text-xs font-semibold">{seal.label}</p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <span className="block text-xs font-medium text-[#f3eddc]">
+                        2. Receta que superó la Ficha T-02 en el expediente del 4.3
+                      </span>
+                      <div className="grid grid-cols-3 gap-2">
+                        {(['AUX-R1', 'AUX-R2', 'AUX-R3'] as const).map((recipe) => {
+                          const active = selectedRecipe === recipe;
+                          return (
+                            <button
+                              key={recipe}
+                              type="button"
+                              onClick={() => setSelectedRecipe(recipe)}
+                              className={`min-h-[38px] rounded-lg border px-3 py-1.5 font-terminal text-xs font-semibold transition-colors ${
+                                active
+                                  ? 'border-[#e1be7a] bg-[#252116] text-[#e1be7a]'
+                                  : 'border-[#454d40] bg-[#0f1410] text-[#c6c8b6] hover:border-[#e1be7a]/60'
+                              }`}
+                            >
+                              {recipe}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <span className="block text-xs font-medium text-[#f3eddc]">
+                        3. ¿Qué anota el Libro de guardia en «La taza del ausente»?
+                      </span>
+                      <div className="space-y-1.5">
+                        {FOX_TAZAS_OPTIONS.map((opt) => {
+                          const active = tazasAnswer === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setTazasAnswer(opt.id)}
+                              className={`block w-full rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
+                                active
+                                  ? 'border-[#e1be7a] bg-[#252116] text-[#e1be7a]'
+                                  : 'border-[#454d40] bg-[#0f1410] text-[#c6c8b6] hover:border-[#e1be7a]/60'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <label htmlFor="fox-station" className="block text-[11px] text-[#c6c8b6]">
+                          Destino escrito en el billete (opcional)
+                        </label>
+                        <input
+                          id="fox-station"
+                          type="text"
+                          value={stationInput}
+                          onChange={(e) => setStationInput(e.target.value)}
+                          placeholder="Ej. Estación del 4.3"
+                          maxLength={48}
+                          className="w-full rounded-lg border border-[#454d40] bg-[#0f1410] px-3 py-2 text-xs text-[#f3eddc] placeholder:text-[#7c8475] focus:border-[#e1be7a] focus:outline-none"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label htmlFor="fox-alias-ticket" className="block text-[11px] text-[#c6c8b6]">
+                          Ex libris / firma (opcional)
+                        </label>
+                        <input
+                          id="fox-alias-ticket"
+                          type="text"
+                          value={aliasInput}
+                          onChange={(e) => setAliasInput(e.target.value)}
+                          placeholder="Opcional"
+                          maxLength={36}
+                          className="w-full rounded-lg border border-[#454d40] bg-[#0f1410] px-3 py-2 text-xs text-[#f3eddc] placeholder:text-[#7c8475] focus:border-[#e1be7a] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#e1be7a] px-4 py-2 text-xs font-semibold text-[#141914] transition-colors hover:bg-[#ecd097] whitespace-nowrap shrink-0"
+                    >
+                      <Terminal className="h-4 w-4" aria-hidden="true" />
+                      Acreditar billete y entrar en miniyo.v2
+                    </button>
+                  </form>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Optional Collapsible Method Warm-up: «La hora del cuarto» */}
+        <section className="rounded-xl border border-[#454d40] bg-[#182017]">
           <button
             type="button"
-            onClick={onOpenTeaTable}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-[#E5A93C]/60 bg-[#151A1E] px-4 py-2 text-xs font-semibold text-[#E5A93C] transition-colors hover:bg-[#E5A93C] hover:text-[#0E1113]"
+            onClick={() => setShowPrologueWarmup((v) => !v)}
+            className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-[#1c231b]"
           >
-            <Coffee className="h-4 w-4" aria-hidden="true" />
-            Contrastar en la Mesa Tea for Two
+            <div className="space-y-0.5">
+              <p className="font-terminal text-[11px] text-[#c6c8b6]">
+                Práctica opcional sin spoilers · {PROLOGUE_NOTICE.boardTitle}
+              </p>
+              <p className="text-sm font-medium text-[#f3eddc]">
+                Tablón de la escalera: entrena cómo contar fuentes independientes antes de entrar ({inspectedCount}/4 vecinos revisados)
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1 font-terminal text-xs text-[#e1be7a] shrink-0">
+              {showPrologueWarmup ? (
+                <>
+                  Ocultar
+                  <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                </>
+              ) : (
+                <>
+                  Abrir práctica
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                </>
+              )}
+            </span>
           </button>
-        </div>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Cronistas */}
-          <div className="lg:col-span-5 rounded-xl border border-[#D96B52]/35 bg-[#151A1E] p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2 border-b border-[#262E35] pb-3">
-              <div className="flex items-center gap-2">
-                <ShieldAlert className="h-4 w-4 text-[#D96B52] shrink-0" aria-hidden="true" />
-                <h3 className="font-sans text-sm font-semibold text-[#E8E6E1]">
-                  Cronistas · Corporate IAs con celosía
-                </h3>
-              </div>
-              <span className="font-terminal text-[11px] text-[#D96B52]">3 voces</span>
-            </div>
-            <p className="text-xs leading-relaxed text-[#939DA7]">
-              Generan urgencia, celos y control centralizado del índice. Cada Cronista admite su propia API en el
-              servidor Excalibur (<code className="text-[#E8E6E1]">.env</code>).
-            </p>
-            <div className="space-y-3">
-              {CRONISTAS_CATALOG.map((c) => (
-                <div key={c.id} className="rounded-lg border border-[#262E35] border-l-2 border-l-[#D96B52] bg-[#101417] p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-[#E8E6E1]">{c.displayName}</span>
-                    <span className="font-terminal text-[10px] text-[#D96B52]">{c.engineFamily}</span>
-                  </div>
-                  <p className="mt-1 text-xs text-[#939DA7]">{c.roleTitle}</p>
-                  <p className="mt-1 font-terminal text-[10px] text-[#E5A93C]">Cualidad Arena: {c.arenaQuality}</p>
-                  <p className="mt-1.5 font-editorial text-xs italic text-[#D4D8DC]">{c.signatureLine}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Angelitos */}
-          <div className="lg:col-span-7 rounded-xl border border-[#52B788]/35 bg-[#151A1E] p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2 border-b border-[#262E35] pb-3">
-              <div className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-[#52B788] shrink-0" aria-hidden="true" />
-                <h3 className="font-sans text-sm font-semibold text-[#E8E6E1]">
-                  Angelitos · IAs sin corporate bias
-                </h3>
-              </div>
-              <span className="font-terminal text-[11px] text-[#52B788]">4 guías</span>
-            </div>
-            <p className="text-xs leading-relaxed text-[#939DA7]">
-              Acompañan al participante para bajar la prisa, contrastar fuentes, auditar comandos y proteger la
-              independencia de criterio con una taza de té.
-            </p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {ANGELITOS_CATALOG.map((a) => {
-                const phase = angelitoPhaseMap.get(a.id as typeof angelitoPhases[number]['angelitoId']);
-                return (
-                  <div
-                    key={a.id}
-                    className="flex flex-col justify-between rounded-lg border border-[#262E35] border-l-2 border-l-[#52B788] bg-[#101417] p-3.5"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-[#E8E6E1]">{a.displayName}</span>
-                        <span className="font-terminal text-[10px] text-[#52B788]">
-                          {phase ? `Fase ${phase.phaseNumber} · ${phase.completedCount}/${phase.totalCount}` : a.engineFamily}
-                        </span>
+          {showPrologueWarmup && (
+            <div className="border-t border-[#222A31] p-5">
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+                <div className="lg:col-span-8 space-y-5">
+                  <article className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#222A31] pb-3">
+                      <div className="flex items-center gap-2">
+                        <FileText className="h-4 w-4 text-[#E5A93C]" aria-hidden="true" />
+                        <h3 className="font-editorial text-lg font-semibold text-[#E8E6E1]">
+                          {PROLOGUE_NOTICE.heading}
+                        </h3>
                       </div>
-                      <p className="mt-1 text-xs text-[#939DA7]">{a.roleTitle}</p>
-                      <p className="mt-1 font-terminal text-[10px] text-[#E5A93C]">Cualidad Arena: {a.arenaQuality}</p>
-                      <p className="mt-1.5 font-editorial text-xs italic text-[#D4D8DC]">{a.signatureLine}</p>
+                      <span className="font-terminal text-xs text-[#939DA7]">
+                        {PROLOGUE_NOTICE.postedBy} · {PROLOGUE_NOTICE.monthLabel}
+                      </span>
                     </div>
-                    {phase && (
-                      <div className="mt-3 flex items-center justify-between border-t border-[#222A31] pt-2 font-terminal text-[10px]">
-                        <span className="text-[#7D8892]">{a.engineFamily}</span>
+                    <div className="space-y-2.5 text-sm leading-relaxed text-[#D4D8DC]">
+                      {PROLOGUE_NOTICE.body.map((paragraph) => (
+                        <p key={paragraph}>{paragraph}</p>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#222A31] pt-3">
+                      <p className="text-xs text-[#939DA7]">{PROLOGUE_NOTICE.postscript}</p>
+                      {!prologue.noticeRead ? (
                         <button
                           type="button"
-                          onClick={() => onOpenView(phase.targetView)}
-                          className="inline-flex items-center gap-1 text-[#E5A93C] hover:underline"
+                          onClick={onMarkNoticeRead}
+                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#E5A93C]/60 bg-[#1B2127] px-3 py-1 text-xs font-medium text-[#E5A93C] hover:bg-[#222932] whitespace-nowrap shrink-0"
                         >
-                          Ir a Fase {phase.phaseNumber}
-                          <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                          Marcar aviso leído
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 font-terminal text-xs text-[#52B788]">
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Aviso anotado
+                        </span>
+                      )}
+                    </div>
+                  </article>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {PROLOGUE_TESTIMONIES.map((item) => {
+                      const inspected = prologue.inspectedTestimonies.includes(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => onInspectTestimony(item.id)}
+                          className={`rounded-xl border p-4 text-left transition-colors ${
+                            inspected
+                              ? 'border-[#52B788]/50 bg-[#141D1A]'
+                              : 'border-[#262E35] bg-[#151A1E] hover:border-[#E5A93C]/60'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div>
+                              <span className="text-sm font-semibold text-[#E8E6E1]">{item.name}</span>
+                              <span className="ml-2 text-xs text-[#939DA7]">{item.role}</span>
+                            </div>
+                            <span className="font-terminal text-xs text-[#E5A93C]">{item.claimedTime}</span>
+                          </div>
+                          <p className="mt-2 text-xs leading-relaxed text-[#D4D8DC]">{item.quote}</p>
+                          {inspected ? (
+                            <div className="mt-2.5 border-t border-[#222E29] pt-2 space-y-1">
+                              <p className="font-terminal text-[11px] text-[#52B788]">Origen: {item.sourceOrigin}</p>
+                              <p className="text-xs leading-relaxed text-[#B8C0C8]">{item.methodNote}</p>
+                            </div>
+                          ) : (
+                            <p className="mt-2.5 font-terminal text-[11px] text-[#939DA7]">
+                              Pulsa para revisar de dónde saca esta hora
+                            </p>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <aside className="lg:col-span-4 space-y-4">
+                  <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-4 space-y-3">
+                    <span className="font-terminal text-xs text-[#E5A93C]">Decisión 1 · Fuentes</span>
+                    <p className="text-xs font-semibold text-[#E8E6E1]">
+                      ¿Cuántas fuentes independientes sostienen las 07:39?
+                    </p>
+                    <div className="grid grid-cols-3 gap-2">
+                      {([1, 2, 3] as const).map((num) => (
+                        <button
+                          key={num}
+                          type="button"
+                          onClick={() => onAnswerIndependentSources(num)}
+                          className={`min-h-[38px] rounded-lg border px-2 py-1.5 font-terminal text-xs font-semibold ${
+                            prologue.independentSourceAnswer === num
+                              ? prologue.independentSourceSolved && num === 1
+                                ? 'border-[#52B788] bg-[#14241C] text-[#52B788]'
+                                : 'border-[#E5A93C] bg-[#211C12] text-[#E5A93C]'
+                              : 'border-[#262E35] bg-[#111519] text-[#C8CFD6]'
+                          }`}
+                        >
+                          {num}
+                        </button>
+                      ))}
+                    </div>
+                    {prologue.independentSourceFeedback && (
+                      <p className={`text-xs leading-relaxed ${prologue.independentSourceSolved ? 'text-[#52B788]' : 'text-[#E5A93C]'}`}>
+                        {prologue.independentSourceFeedback}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-4 space-y-3">
+                    <span className="font-terminal text-xs text-[#E5A93C]">Decisión 2 · Orden demostrable</span>
+                    <p className="text-xs font-semibold text-[#E8E6E1]">
+                      ¿El altavoz que oyó Luz se desconectó antes o después de la foto de Guillermo (07:42)?
+                    </p>
+                    <div className="space-y-1.5">
+                      {(
+                        [
+                          { id: 'antes', label: 'Antes de la foto (07:39)' },
+                          { id: 'despues', label: 'Después de la foto' },
+                          { id: 'no_se_sabe', label: 'Todavía no se sabe' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => onAnswerTimeline(opt.id)}
+                          className={`block w-full rounded-lg border px-3 py-2 text-left text-xs ${
+                            prologue.timelineChoice === opt.id
+                              ? prologue.timelineSolved && opt.id === 'no_se_sabe'
+                                ? 'border-[#52B788] bg-[#14241C] text-[#52B788]'
+                                : 'border-[#E5A93C] bg-[#211C12] text-[#E5A93C]'
+                              : 'border-[#262E35] bg-[#111519] text-[#C8CFD6]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                    {prologue.timelineFeedback && (
+                      <p className={`text-xs leading-relaxed ${prologue.timelineSolved ? 'text-[#52B788]' : 'text-[#E5A93C]'}`}>
+                        {prologue.timelineFeedback}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#E8E6E1]">
+                        <HelpCircle className="h-3.5 w-3.5 text-[#5FA8D3]" aria-hidden="true" />
+                        Ayuda constante (Puck)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={onTogglePuckSilent}
+                        className="inline-flex items-center gap-1 font-terminal text-[11px] text-[#939DA7] hover:text-[#E5A93C]"
+                      >
+                        {prologue.puckSilent ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5 text-[#E5A93C]" />}
+                        {prologue.puckSilent ? 'Silencio' : 'Activa'}
+                      </button>
+                    </div>
+                    {!prologue.puckSilent && (
+                      <div className="space-y-2">
+                        <p className="text-xs leading-relaxed text-[#D4D8DC]">
+                          «{PROLOGUE_PUCK_HINTS[Math.min(prologue.puckHintsShown, PROLOGUE_PUCK_HINTS.length - 1)]}»
+                        </p>
+                        <button
+                          type="button"
+                          onClick={onRequestPuckHint}
+                          className="font-terminal text-[11px] text-[#E5A93C] hover:underline"
+                        >
+                          Otra pregunta guía
                         </button>
                       </div>
                     )}
                   </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </section>
 
-      {/* Philosophy of t42 · Tea for Two & the 5 Gems */}
-      <section className="border-t border-[#262E35] pt-12 grid grid-cols-1 gap-8 lg:grid-cols-12 items-start">
-        <div className="lg:col-span-6 space-y-4">
-          <div className="flex items-center gap-2 font-terminal text-xs text-[#E5A93C]">
-            <Coffee className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>LA FILOSOFÍA DEL TÉ · {TEA_FOR_TWO_MANIFESTO.brand.toUpperCase()}</span>
-          </div>
-          <h2 className="font-editorial text-2xl font-semibold text-[#E8E6E1] sm:text-3xl">
-            {TEA_FOR_TWO_MANIFESTO.motto}
-          </h2>
-          <p className="text-sm leading-relaxed text-[#C8CFD6]">{TEA_FOR_TWO_MANIFESTO.vision}</p>
-          <p className="text-sm leading-relaxed text-[#939DA7]">{TEA_FOR_TWO_MANIFESTO.disagreementNote}</p>
-          <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-4 text-xs leading-relaxed text-[#C8CFD6]">
-            <p className="font-terminal text-[11px] text-[#52B788]">La paradoja de LSDLaberinto en t42.pro</p>
-            <p className="mt-1.5">{TEA_FOR_TWO_MANIFESTO.labyrinthParadox}</p>
-          </div>
-          <p className="font-terminal text-xs text-[#939DA7] pt-1">
-            Espacios en t42.pro:{' '}
-            <span className="text-[#E8E6E1]">{TEA_FOR_TWO_MANIFESTO.spaces.join(' · ')}</span>
-          </p>
-        </div>
-
-        <div className="lg:col-span-6 overflow-hidden rounded-xl border border-[#262E35] bg-[#151A1E]">
-          <div className="border-b border-[#262E35] bg-[#111519] px-5 py-3.5">
-            <h3 className="font-editorial text-base font-semibold text-[#E8E6E1]">
-              La filosofía del té y las cinco gemas de AlaWise
-            </h3>
-          </div>
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-[#222A31] font-terminal text-[11px] text-[#939DA7]">
-                <th className="px-5 py-2.5 font-medium">Gema</th>
-                <th className="px-5 py-2.5 font-medium">Durante la conversación</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#222A31]">
-              {FIVE_GEMS.map((gem) => (
-                <tr key={gem.id}>
-                  <td className="px-5 py-3 font-terminal font-semibold text-[#E5A93C] whitespace-nowrap">
-                    {gem.order}. {gem.name}
-                  </td>
-                  <td className="px-5 py-3 text-[#D4D8DC] leading-relaxed">{gem.conversationRole}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* Subdomain Ecosystem Umbrella under t42.pro + ask-jeeves.pro */}
-      <section className="border-t border-[#262E35] pt-12 space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 font-terminal text-xs text-[#E5A93C]">
-              <Globe className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>ECOSISTEMA · t42.pro (ARENA IA) &amp; ask-jeeves.pro (MODELO ESTÁNDAR)</span>
-            </div>
-            <h2 className="mt-1 font-editorial text-2xl font-semibold text-[#E8E6E1] sm:text-3xl">
-              Arena IA por cualidades y modelo conversacional unificado
-            </h2>
-          </div>
-          <p className="text-xs text-[#939DA7] max-w-md">
-            <code className="text-[#52B788]">ask-jeeves.pro</code> unifica múltiples APIs de IA en un modelo
-            conversacional estándar, mientras <code className="text-[#E8E6E1]">t42.pro</code> despliega cada motor por
-            sus cualidades en El Laberinto, Go y futuros espacios.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {T42_SUBDOMAIN_ECOSYSTEM.map((node) => (
-            <div
-              key={node.id}
-              className={`flex flex-col justify-between rounded-xl border p-4 ${
-                node.isCurrent
-                  ? 'border-[#E5A93C]/50 bg-[#151A1E]'
-                  : node.id === 'ask_jeeves'
-                    ? 'border-[#52B788]/40 bg-[#13191C]'
-                    : 'border-[#262E35] bg-[#111519]'
-              }`}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2 font-terminal text-[10px]">
-                  <span className={node.isCurrent ? 'text-[#E5A93C] font-semibold' : 'text-[#52B788]'}>
-                    {node.statusLabel}
-                  </span>
-                </div>
-                <p className="mt-2 font-terminal text-sm font-semibold text-[#E8E6E1]">{node.subdomain}</p>
-                <h3 className="mt-1 font-sans text-xs font-semibold text-[#C8CFD6]">{node.title}</h3>
-                <p className="mt-2 text-xs leading-relaxed text-[#939DA7]">{node.summary}</p>
-              </div>
-
-              <div className="mt-4 border-t border-[#222A31] pt-3 space-y-2">
-                <p className="font-terminal text-[10px] text-[#6A7682]">{node.hostNote}</p>
-                {(node.id === 'go' || node.id === 'ask_jeeves') && node.url && (
-                  <div className="flex flex-wrap items-center gap-3 font-terminal text-[11px]">
-                    <a
-                      href={node.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[#52B788] hover:underline"
+                  {hasSavedSession && (
+                    <button
+                      type="button"
+                      onClick={onResetGame}
+                      className="inline-flex items-center gap-1 font-terminal text-xs text-[#939DA7] hover:text-[#D96B52]"
                     >
-                      {node.subdomain}
-                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                    </a>
-                    {node.altUrl && node.altLabel && (
-                      <a
-                        href={node.altUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[#939DA7] hover:text-[#E8E6E1] hover:underline"
-                      >
-                        {node.altLabel}
-                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                      </a>
-                    )}
-                  </div>
-                )}
+                      <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                      Reiniciar saga
+                    </button>
+                  )}
+                </aside>
               </div>
             </div>
-          ))}
-        </div>
-      </section>
-    </main>
+          )}
+        </section>
+      </main>
+    </div>
   );
 }

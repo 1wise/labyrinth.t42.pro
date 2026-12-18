@@ -1,59 +1,42 @@
 import { STORY_BLUEPRINT } from '../data/storyBlueprint';
-import type { GameState, VfsNode } from '../types/game';
+import type { ChapterMeta, TreePhase } from '../types/game';
 import type { StoryNodeSpec } from './storySchema';
 
-function isDotfilesRevealed(state: GameState): boolean {
-  return (
-    !state.hijackedAliases.includes('ls') ||
-    state.alpineHardening.includes('auditar_aliases') ||
-    state.discoveredAliases.includes('ls')
-  );
+export interface VfsNode {
+  id: string;
+  name: string;
+  path: string;
+  type: 'dir' | 'file' | 'photo' | 'symlink' | 'portal';
+  permissions: string;
+  owner: string;
+  size: string;
+  modified: string;
+  workRef: string;
+  adventureChoice: string;
+  chapter?: ChapterMeta;
+  content?: string;
+  photoId?: string;
+  symlinkTarget?: string;
+  unlocksObservationIds?: string[];
+  sabotageTrapAction?: string;
+  hiddenByAlias?: boolean;
+  alpineActionCommand?: string;
+  children?: Record<string, VfsNode>;
 }
 
-function specToVfsNode(spec: StoryNodeSpec, state: GameState, showHiddenOverride = false): VfsNode | null {
-  if (spec.minPhase && state.storyPhase < spec.minPhase) return null;
-  if (spec.maxPhase && state.storyPhase > spec.maxPhase) return null;
-  if (spec.hiddenByAlias && !showHiddenOverride && !isDotfilesRevealed(state)) return null;
+function isNodeVisibleInPhase(spec: StoryNodeSpec, phase: TreePhase): boolean {
+  if (spec.minPhase && phase < spec.minPhase) return false;
+  if (spec.maxPhase && phase > spec.maxPhase) return false;
+  return true;
+}
 
-  const children: VfsNode[] = [];
-  if (spec.children) {
-    for (const childSpec of spec.children) {
-      const converted = specToVfsNode(childSpec, state, showHiddenOverride);
-      if (converted) children.push(converted);
-    }
-  }
-
-  // Inject dynamic defense logs inside the Workstation brute-force trap directory
-  if (spec.id === 'cap_trampa_workstation' && state.sabotageHistory.length > 0) {
-    for (const item of state.sabotageHistory) {
-      children.push({
-        name: `Acta_de_contencion_${String(item.attemptNumber).padStart(2, '0')}.txt`,
-        type: 'file',
-        permissions: '-r--r--r--',
-        owner: 'cronista',
-        size: '460B',
-        modified: item.timestamp,
-        workRef: `Defensa #${item.attemptNumber} · +${item.escapeDelta}% fuga`,
-        adventureChoice: `Leer el acta #${item.attemptNumber} generada tras intentar «${item.action}».`,
-        content: [
-          `ACTA DE DEFENSA DE CRONISTA-IA #${item.attemptNumber}`,
-          '────────────────────────────────────────────────────────────────',
-          `Acción interceptada : ${item.action}`,
-          `Origen              : ${item.source === 'workstation' ? 'Workstation Alpine' : 'Terminal /subroot'}`,
-          `Maniobra en árbol   : ${item.fsAction}`,
-          `Presión de fuga     : +${item.escapeDelta}% (volcado NTP 48-bit / Wi-Fi / Bluetooth)`,
-          '',
-          `Réplica de Cronista-IA:`,
-          `«${item.excuse}»`,
-          '',
-          `Indicio involuntario: ${item.inadvertentClue}`,
-        ].join('\n'),
-      });
-    }
-  }
-
-  return {
+function compileNode(spec: StoryNodeSpec, parentPath: string, phase: TreePhase): VfsNode | null {
+  if (!isNodeVisibleInPhase(spec, phase)) return null;
+  const fullPath = parentPath === '/' ? `/${spec.fsName}` : `${parentPath}/${spec.fsName}`;
+  const node: VfsNode = {
+    id: spec.id,
     name: spec.fsName,
+    path: fullPath,
     type: spec.type,
     permissions: spec.permissions,
     owner: spec.owner,
@@ -67,74 +50,118 @@ function specToVfsNode(spec: StoryNodeSpec, state: GameState, showHiddenOverride
     symlinkTarget: spec.symlinkTarget,
     unlocksObservationIds: spec.unlocksObservationIds,
     sabotageTrapAction: spec.sabotageTrapAction,
-    alpineActionCommand: spec.alpineActionCommand,
     hiddenByAlias: spec.hiddenByAlias,
-    children: spec.type === 'dir' ? children : undefined,
+    alpineActionCommand: spec.alpineActionCommand,
   };
+
+  if (spec.type === 'dir') {
+    const compiledChildren: Record<string, VfsNode> = {};
+    for (const childSpec of spec.children ?? []) {
+      const compiled = compileNode(childSpec, fullPath, phase);
+      if (compiled) {
+        compiledChildren[compiled.name] = compiled;
+      }
+    }
+    node.children = compiledChildren;
+  }
+
+  return node;
 }
 
-/**
- * Construye el árbol dinámico de /subroot de forma 100% declarativa a partir de STORY_BLUEPRINT,
- * el estado de los aliases secuestrados por Cronista-IA y las mutaciones de fase.
- */
-export function buildVfsTree(state: GameState, showHiddenOverride = false): VfsNode {
-  const rootChildren: VfsNode[] = [];
+export function buildVfsForPhase(
+  phase: TreePhase,
+  livingBook?: { rewriteCount: number; liveFolioText: string; lastMutationTag: string },
+): VfsNode {
+  const rootPath = STORY_BLUEPRINT.rootPathName;
+  const children: Record<string, VfsNode> = {};
   for (const spec of STORY_BLUEPRINT.nodes) {
-    const node = specToVfsNode(spec, state, showHiddenOverride);
-    if (node) rootChildren.push(node);
+    const compiled = compileNode(spec, rootPath, phase);
+    if (compiled) {
+      children[compiled.name] = compiled;
+    }
+  }
+
+  if (livingBook) {
+    children['folio_vivo.txt'] = {
+      id: 'file_folio_vivo',
+      name: 'folio_vivo.txt',
+      path: `${rootPath}/folio_vivo.txt`,
+      type: 'file',
+      permissions: '-r--r--r--',
+      owner: 'miniyo.v2',
+      size: `${Math.max(420, livingBook.liveFolioText.length)}B`,
+      modified: `Jugada #${livingBook.rewriteCount}`,
+      workRef: livingBook.lastMutationTag,
+      adventureChoice: `Leer folio_vivo.txt (reescritura #${livingBook.rewriteCount} de miniyo.v2)`,
+      content: livingBook.liveFolioText,
+    };
   }
 
   return {
-    name: STORY_BLUEPRINT.rootPathName,
+    id: 'root',
+    name: rootPath,
+    path: rootPath,
     type: 'dir',
     permissions: 'drwxr-xr-x',
-    owner: 'alawise',
+    owner: 'miniyo.v2',
     size: '4.0K',
-    modified: 'Dinámico',
+    modified: livingBook ? `Reescritura #${livingBook.rewriteCount}` : 'Activo',
+    workRef: STORY_BLUEPRINT.title,
+    adventureChoice: 'Volver a la raíz del archivo (/subroot)',
     chapter: STORY_BLUEPRINT.rootChapter,
-    children: rootChildren,
+    children,
   };
 }
 
 export function normalizePath(cwd: string, target: string): string {
-  const rootName = STORY_BLUEPRINT.rootPathName;
-  if (!target || target === '~' || target === '/') return `/${rootName}`;
-  const cleaned = target.replace(/^~\/?/, `/${rootName}/`).trim();
-  const baseParts = cleaned.startsWith('/') ? [] : cwd.split('/').filter(Boolean);
-  const rawParts = cleaned.split('/').filter(Boolean);
-  const stack = [...baseParts];
+  const root = STORY_BLUEPRINT.rootPathName;
+  if (!target || target === '~' || target === '/' || target === root) {
+    return root;
+  }
 
-  for (const part of rawParts) {
-    if (part === '.') continue;
+  let baseParts: string[];
+  if (target.startsWith(`${root}/`)) {
+    baseParts = target.slice(root.length + 1).split('/').filter(Boolean);
+  } else if (target.startsWith('/')) {
+    baseParts = target.slice(1).split('/').filter(Boolean);
+    if (baseParts[0] === root.slice(1)) {
+      baseParts = baseParts.slice(1);
+    }
+  } else {
+    const relBase = cwd === root ? [] : cwd.slice(root.length + 1).split('/').filter(Boolean);
+    baseParts = [...relBase, ...target.split('/').filter(Boolean)];
+  }
+
+  const stack: string[] = [];
+  for (const part of baseParts) {
+    if (part === '.' || part === '') continue;
     if (part === '..') {
-      if (stack.length > 1) stack.pop();
+      stack.pop();
     } else {
       stack.push(part);
     }
   }
 
-  if (stack.length === 0 || stack[0] !== rootName) {
-    return `/${rootName}`;
-  }
-  return '/' + stack.join('/');
+  return stack.length === 0 ? root : `${root}/${stack.join('/')}`;
 }
 
 export function resolveNode(root: VfsNode, absPath: string): VfsNode | null {
-  const rootName = STORY_BLUEPRINT.rootPathName;
-  const parts = absPath.split('/').filter(Boolean);
-  if (parts.length === 0 || parts[0] !== rootName) return root;
+  const base = STORY_BLUEPRINT.rootPathName;
+  if (absPath === base || absPath === '/') return root;
+  const rel = absPath.startsWith(`${base}/`) ? absPath.slice(base.length + 1) : absPath.replace(/^\//, '');
+  const parts = rel.split('/').filter(Boolean);
+
   let current: VfsNode = root;
-  for (let i = 1; i < parts.length; i++) {
-    if (current.type !== 'dir' || !current.children) return null;
-    const segment = parts[i].toLowerCase();
-    const exact = current.children.find((child) => child.name === parts[i]);
-    if (exact) {
-      current = exact;
+  for (const part of parts) {
+    if (!current.children) return null;
+    const direct = current.children[part];
+    if (direct) {
+      current = direct;
       continue;
     }
-    const fuzzy = current.children.find(
-      (child) =>
-        child.name.toLowerCase().startsWith(segment) || child.name.toLowerCase().includes(segment),
+    const lower = part.toLowerCase();
+    const fuzzy = Object.values(current.children).find(
+      (child) => child.name.toLowerCase() === lower || child.name.toLowerCase().startsWith(lower),
     );
     if (!fuzzy) return null;
     current = fuzzy;
@@ -142,43 +169,22 @@ export function resolveNode(root: VfsNode, absPath: string): VfsNode | null {
   return current;
 }
 
-export function resolveCanonicalPath(
-  root: VfsNode,
-  cwd: string,
-  target: string,
-): { path: string; node: VfsNode } | null {
-  const rootName = STORY_BLUEPRINT.rootPathName;
-  const normalized = normalizePath(cwd, target);
-  const parts = normalized.split('/').filter(Boolean);
-  if (parts.length === 0 || parts[0] !== rootName) {
-    return { path: `/${rootName}`, node: root };
-  }
-  let current: VfsNode = root;
-  const canonicalParts = [rootName];
-  for (let i = 1; i < parts.length; i++) {
-    if (current.type !== 'dir' || !current.children) return null;
-    const segment = parts[i].toLowerCase();
-    const match =
-      current.children.find((c) => c.name === parts[i]) ??
-      current.children.find((c) => c.name.toLowerCase().startsWith(segment)) ??
-      current.children.find((c) => c.name.toLowerCase().includes(segment));
-    if (!match) return null;
-    canonicalParts.push(match.name);
-    current = match;
-  }
-  return { path: '/' + canonicalParts.join('/'), node: current };
-}
-
-export function flattenVisiblePaths(node: VfsNode, prefix = `/${STORY_BLUEPRINT.rootPathName}`): string[] {
-  const results: string[] = [];
-  if (node.type === 'dir' && node.children) {
-    for (const child of node.children) {
-      const childPath = `${prefix}/${child.name}`;
-      results.push(childPath + (child.type === 'dir' ? '/' : ''));
-      if (child.type === 'dir') {
-        results.push(...flattenVisiblePaths(child, childPath));
-      }
+export function listVisibleChildren(
+  dir: VfsNode,
+  options: { showHidden: boolean; lsAliasActive: boolean; dayNumber: number },
+): VfsNode[] {
+  const all = Object.values(dir.children ?? {});
+  return all.filter((child) => {
+    // En Jornada 1, las cabeceras de escritura de Jornada 2 aún no emergen hasta volver al campamento
+    if (child.id === 'file_cabeceras_escritura' && options.dayNumber < 2) {
+      return false;
     }
-  }
-  return results;
+    if (child.hiddenByAlias && options.lsAliasActive && !options.showHidden) {
+      return false;
+    }
+    if (child.name.startsWith('.') && !options.showHidden && options.lsAliasActive) {
+      return false;
+    }
+    return true;
+  });
 }
