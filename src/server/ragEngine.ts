@@ -769,7 +769,7 @@ export class LocalRagStore {
         sourceUrl: 'https://www.alawise.es/1-s/',
         subdomain: 'core_manifesto',
         licenseSpdx: 'CC-BY-NC-SA-4.0',
-        commercialOk: true,
+        commercialOk: false,
         allowDerivatives: true,
         citationMode: 'standard',
         attribution: ALAWISE_CORE_ATTRIBUTION,
@@ -1278,3 +1278,4 @@ export class LocalRagStore {
     };
   }
 }
+
