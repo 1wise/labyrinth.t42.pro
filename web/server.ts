@@ -357,7 +357,7 @@ const LOCAL_LLM_TIMEOUT_MS = Math.max(
 const LOCAL_LLM_TIMEOUT_SEC = Math.round(LOCAL_LLM_TIMEOUT_MS / 1000);
 
 function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim().replace(/^["']|["']$/g, '');
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     throw new Error('MISSING_API_KEY');
   }
@@ -377,26 +377,33 @@ function classifyGeminiError(err: unknown): { status: number; message: string } 
     return {
       status: 503,
       message:
-        'No se ha detectado GEMINI_API_KEY en el servidor. Configura la clave en Settings > Secrets para activar las respuestas vivas del plugin.',
+        'No se ha detectado GEMINI_API_KEY en el servidor. Configura la clave en Settings > Secrets (o en el .env de Excalibur) o cambia a Excalibur 8K / Guion local.',
+    };
+  }
+  if (raw.includes('401') || raw.includes('UNAUTHENTICATED')) {
+    return {
+      status: 401,
+      message:
+        'La clave GEMINI_API_KEY no fue autenticada (401). Verifica o selecciona una clave válida en Settings > Secrets (o revisa GEMINI_API_KEY sin comillas en el .env de Excalibur), o cambia a Excalibur 8K / Guion local.',
     };
   }
   if (raw.includes('403') || raw.includes('PERMISSION_DENIED') || raw.includes('API_KEY_INVALID')) {
     return {
       status: 403,
       message:
-        'La clave de Gemini API fue rechazada (403/400). Revisa tu clave en el panel Settings > Secrets.',
+        'La clave de Gemini API fue rechazada (403/400). Revisa tu clave en el panel Settings > Secrets o cambia a Guion local.',
     };
   }
   if (raw.includes('429') || raw.includes('RESOURCE_EXHAUSTED')) {
     return {
       status: 429,
       message:
-        'Límite de cuota temporal alcanzado en la API de Gemini (429). Espera unos segundos y vuelve a intentarlo.',
+        'Límite de cuota temporal alcanzado en la API de Gemini (429). Espera unos segundos o selecciona una clave con facturación activa en Settings > Secrets.',
     };
   }
   return {
     status: 500,
-    message: `Error al comunicarse con el núcleo de Cronista-IA: ${raw}`,
+    message: `Error al comunicarse con Gemini API: ${raw}`,
   };
 }
 

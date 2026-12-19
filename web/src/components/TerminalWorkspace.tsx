@@ -397,15 +397,26 @@ export function TerminalWorkspace({
                       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#ffa698]" aria-hidden="true" />
                       <p>{foxError || sceneImageError}</p>
                     </div>
-                    {foxError && state.foxCompanion.engine === 'gemma_local' && (
+                    {foxError && state.foxCompanion.engine !== 'guion_local' && (
                       <div className="flex flex-wrap items-center gap-3 pl-5">
-                        <button
-                          type="button"
-                          onClick={() => onSelectFoxEngine('gemini_api')}
-                          className="font-terminal text-[11px] font-semibold text-[#e1be7a] underline underline-offset-2"
-                        >
-                          Cambiar a Gemini API
-                        </button>
+                        {state.foxCompanion.engine !== 'gemini_api' && (
+                          <button
+                            type="button"
+                            onClick={() => onSelectFoxEngine('gemini_api')}
+                            className="font-terminal text-[11px] font-semibold text-[#e1be7a] underline underline-offset-2"
+                          >
+                            Cambiar a Gemini API
+                          </button>
+                        )}
+                        {state.foxCompanion.engine !== 'gemma_local' && (
+                          <button
+                            type="button"
+                            onClick={() => onSelectFoxEngine('gemma_local')}
+                            className="font-terminal text-[11px] font-semibold text-[#e1be7a] underline underline-offset-2"
+                          >
+                            Cambiar a Excalibur 8K
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => onSelectFoxEngine('guion_local')}
