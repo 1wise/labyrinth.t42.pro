@@ -388,13 +388,33 @@ export function TerminalWorkspace({
                   </div>
                 )}
 
-                {sceneImageError && (
+                {(foxError || sceneImageError) && (
                   <div
                     role="alert"
-                    className="flex items-start gap-2 rounded-lg border border-[#ffa698]/45 bg-[#2a1b18] px-3 py-2 text-[11px] text-[#ffd2c9]"
+                    className="space-y-1.5 rounded-lg border border-[#ffa698]/45 bg-[#2a1b18] px-3 py-2 text-[11px] text-[#ffd2c9]"
                   >
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#ffa698]" aria-hidden="true" />
-                    <p>{sceneImageError}</p>
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#ffa698]" aria-hidden="true" />
+                      <p>{foxError || sceneImageError}</p>
+                    </div>
+                    {foxError && state.foxCompanion.engine === 'gemma_local' && (
+                      <div className="flex flex-wrap items-center gap-3 pl-5">
+                        <button
+                          type="button"
+                          onClick={() => onSelectFoxEngine('gemini_api')}
+                          className="font-terminal text-[11px] font-semibold text-[#e1be7a] underline underline-offset-2"
+                        >
+                          Cambiar a Gemini API
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onSelectFoxEngine('guion_local')}
+                          className="font-terminal text-[11px] font-semibold text-[#a7dca4] underline underline-offset-2"
+                        >
+                          Cambiar a Guion local
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 

@@ -74,6 +74,62 @@ function createSessionId(): string {
   return `t42_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
+async function postJsonSafe<T>(
+  url: string,
+  payload: unknown,
+): Promise<{ ok: boolean; status: number; data: T | null; rawError: string | null }> {
+  const attempt = async () => {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const text = await res.text();
+    let parsed: T | null = null;
+    if (text) {
+      try {
+        parsed = JSON.parse(text) as T;
+      } catch {
+        parsed = null;
+      }
+    }
+    if (!parsed) {
+      return {
+        ok: false,
+        status: res.status,
+        data: null,
+        rawError:
+          res.status === 504
+            ? `Timeout en la pasarela (HTTP 504) al llamar a ${url}. Comprueba proxy_read_timeout 300s en Nginx o prueba Gemini API / Guion local.`
+            : res.status === 502 || res.status === 503
+              ? `El servidor no respondió (HTTP ${res.status}) en ${url}.`
+              : res.status === 404
+                ? `Ruta ${url} no encontrada en el servidor (HTTP 404): actualiza y reinicia el servicio de labyrinth.t42.pro.`
+                : `Respuesta no JSON (HTTP ${res.status}) en ${url}.`,
+      };
+    }
+    return { ok: res.ok, status: res.status, data: parsed, rawError: null };
+  };
+
+  try {
+    return await attempt();
+  } catch (err) {
+    // Reintento breve ante corte momentáneo de conexión (p. ej. reinicio del servidor)
+    await new Promise((r) => setTimeout(r, 900));
+    try {
+      return await attempt();
+    } catch (err2) {
+      const msg = err2 instanceof Error ? err2.message : err instanceof Error ? err.message : 'red';
+      return {
+        ok: false,
+        status: 0,
+        data: null,
+        rawError: `No se pudo contactar con ${url} (${msg}). Comprueba que el servicio está activo o cambia a Guion local.`,
+      };
+    }
+  }
+}
+
 function createAuditEntry(
   phase: EventAuditEntry['phase'],
   actor: string,
@@ -994,7 +1050,6 @@ export function App() {
     generateImage = true,
   ) => {
     setIsReinventingScene(true);
-    if (generateImage) setIsGeneratingImage(true);
     setFoxError(null);
     setSceneImageError(null);
 
@@ -1003,66 +1058,67 @@ export function App() {
     const tome: 1 | 2 | 3 = context === 'alpine' || state.guardias.exitedSubroot ? 3 : 2;
     const hesitationSummary = summarizePhase1Hesitations(state.phase1Hesitations);
 
+    type ReinventResponse = {
+      ok?: boolean;
+      error?: string;
+      profileId?: TrainingProfileId;
+      title?: string;
+      marianeStory?: string;
+      puckTrainingDrill?: string;
+      miniyoMutation?: string;
+      hesitationMirror?: string;
+      visualPrompt?: string;
+      imageUrl?: string;
+      imageEngineLabel?: string;
+      imageError?: string;
+      enginesUsed?: string[];
+      tokenBudget?: TokenBudgetTelemetry;
+    };
+
+    let nextVisualPrompt = '';
+    let nextMarianeStory = '';
+    let nextProfileId: TrainingProfileId = state.trainingProfile;
+
     try {
-      const res = await fetch('/api/reinvent-scene-v3', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          trainingProfile: state.trainingProfile,
-          engine: engineRequested,
-          cwd: state.cwd,
-          dayNumber: state.expedition.dayNumber,
-          rewriteCount: state.livingBook.rewriteCount,
-          lastAction: lastEntry?.action || `exploración en ${state.cwd}`,
-          playerNote: playerNote?.trim() || '',
-          generateImage,
-          foxBook: {
-            bookKeyGrouped: state.foxAccess.bookKeyGrouped,
-            bookPagesCount: state.foxAccess.bookPagesCount,
-            ticketSeal: state.foxAccess.ticketSeal,
-            stationName: state.foxAccess.stationName,
-            travelerAlias: state.foxAccess.travelerAlias || state.helpProfile.alias,
-          },
-          profileAxes: state.livingBook.profileAxes,
-          phase1Hesitations: hesitationSummary,
-        }),
+      // Paso 1: 3 motores reinventan texto + entrenamiento + prompt visual (payload liviano)
+      const result = await postJsonSafe<ReinventResponse>('/api/reinvent-scene-v3', {
+        trainingProfile: state.trainingProfile,
+        engine: engineRequested,
+        cwd: state.cwd,
+        dayNumber: state.expedition.dayNumber,
+        rewriteCount: state.livingBook.rewriteCount,
+        lastAction: lastEntry?.action || `exploración en ${state.cwd}`,
+        playerNote: playerNote?.trim() || '',
+        generateImage: false,
+        foxBook: {
+          bookKeyGrouped: state.foxAccess.bookKeyGrouped,
+          bookPagesCount: state.foxAccess.bookPagesCount,
+          ticketSeal: state.foxAccess.ticketSeal,
+          stationName: state.foxAccess.stationName,
+          travelerAlias: state.foxAccess.travelerAlias || state.helpProfile.alias,
+        },
+        profileAxes: state.livingBook.profileAxes,
+        phase1Hesitations: hesitationSummary,
       });
 
-      const data = (await res.json()) as {
-        ok?: boolean;
-        error?: string;
-        profileId?: TrainingProfileId;
-        title?: string;
-        marianeStory?: string;
-        puckTrainingDrill?: string;
-        miniyoMutation?: string;
-        hesitationMirror?: string;
-        visualPrompt?: string;
-        imageUrl?: string;
-        imageEngineLabel?: string;
-        imageError?: string;
-        enginesUsed?: string[];
-        tokenBudget?: TokenBudgetTelemetry;
-      };
-
-      if (!res.ok || !data.marianeStory) {
+      const data = result.data;
+      if (!result.ok || !data?.marianeStory) {
         setFoxError(
-          data.error ||
+          data?.error ||
+            result.rawError ||
             'No se pudo reinventar la escena con este motor. Prueba Gemini API o Guion local.',
         );
         playTone('error', state.soundEnabled);
         return;
       }
 
-      if (data.imageError) {
-        setSceneImageError(data.imageError);
-      }
-
-      const enginesList = Array.isArray(data.enginesUsed) && data.enginesUsed.length > 0
-        ? data.enginesUsed
-        : [engineRequested];
+      const enginesList =
+        Array.isArray(data.enginesUsed) && data.enginesUsed.length > 0 ? data.enginesUsed : [engineRequested];
       const totalTokens = data.tokenBudget?.totalTokens ?? 0;
       const profileId = data.profileId ?? state.trainingProfile;
+      nextProfileId = profileId;
+      nextVisualPrompt = data.visualPrompt || '';
+      nextMarianeStory = data.marianeStory;
 
       const record: ReinventedSceneRecord = {
         id: `reinv_${Date.now()}`,
@@ -1073,9 +1129,10 @@ export function App() {
         puckTrainingDrill: data.puckTrainingDrill || '',
         miniyoMutation: data.miniyoMutation || '',
         hesitationMirror: data.hesitationMirror || '',
-        visualPrompt: data.visualPrompt || '',
-        imageUrl: data.imageUrl || state.reinventedScene?.imageUrl,
-        imageEngineLabel: data.imageEngineLabel || state.reinventedScene?.imageEngineLabel,
+        visualPrompt: nextVisualPrompt,
+        imageUrl: state.reinventedScene?.profileId === profileId ? state.reinventedScene.imageUrl : undefined,
+        imageEngineLabel:
+          state.reinventedScene?.profileId === profileId ? state.reinventedScene.imageEngineLabel : undefined,
         enginesUsed: enginesList,
         totalTokens,
       };
@@ -1093,12 +1150,11 @@ export function App() {
         ...prev,
         reinventedScene: record,
         reinventedScenesCount: prev.reinventedScenesCount + 1,
-        generatedImagesCount: data.imageUrl ? prev.generatedImagesCount + 1 : prev.generatedImagesCount,
         livingBook: applyLivingBookRewrite(prev.livingBook, {
           tome,
           location: prev.cwd,
           action: `reinvento_3motores:${profileId} (${enginesList.join(' + ')})`,
-          rewriteEffect: `Escena reinventada (${profileId.toUpperCase()}) reflejando Fase 1${data.imageUrl ? ' + nueva ilustración IA' : ''}.`,
+          rewriteEffect: `Escena reinventada (${profileId.toUpperCase()}) reflejando Fase 1.`,
           stanza: combinedStanza,
           deltas: { observacion: +3, autonomia: +3, tecnica: +3, verificacion: +2 },
           dayNumber: prev.expedition.dayNumber,
@@ -1108,12 +1164,52 @@ export function App() {
         }),
       }));
       playTone('portal', state.soundEnabled);
-    } catch {
-      setFoxError('No se pudo contactar con /api/reinvent-scene-v3.');
-      playTone('error', state.soundEnabled);
     } finally {
       setIsReinventingScene(false);
-      setIsGeneratingImage(false);
+    }
+
+    // Paso 2 (desacoplado): generar nueva ilustración 16:9 sin bloquear ni tumbar el texto ya guardado
+    if (generateImage) {
+      setIsGeneratingImage(true);
+      try {
+        const imgRes = await postJsonSafe<{
+          ok?: boolean;
+          error?: string;
+          imageUrl?: string;
+          imageEngineLabel?: string;
+          visualPrompt?: string;
+        }>('/api/scene-image-v3', {
+          trainingProfile: nextProfileId,
+          visualPrompt: nextVisualPrompt,
+          sceneSummary: nextMarianeStory,
+          hesitationDigest: hesitationSummary.compactDigest,
+          cwd: state.cwd,
+        });
+
+        if (!imgRes.ok || !imgRes.data?.imageUrl) {
+          setSceneImageError(
+            imgRes.data?.error || imgRes.rawError || 'La historia se reinventó, pero no se pudo generar la nueva imagen.',
+          );
+          return;
+        }
+
+        setState((prev) => {
+          if (!prev.reinventedScene) return prev;
+          return {
+            ...prev,
+            reinventedScene: {
+              ...prev.reinventedScene,
+              imageUrl: imgRes.data!.imageUrl,
+              imageEngineLabel: imgRes.data!.imageEngineLabel || prev.reinventedScene.imageEngineLabel,
+              visualPrompt: imgRes.data!.visualPrompt || prev.reinventedScene.visualPrompt,
+            },
+            generatedImagesCount: prev.generatedImagesCount + 1,
+          };
+        });
+        playTone('clue', state.soundEnabled);
+      } finally {
+        setIsGeneratingImage(false);
+      }
     }
   };
 
@@ -1124,28 +1220,25 @@ export function App() {
     const profileSpec = TRAINING_PROFILES[state.trainingProfile];
 
     try {
-      const res = await fetch('/api/scene-image-v3', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          trainingProfile: state.trainingProfile,
-          visualPrompt: state.reinventedScene?.visualPrompt || '',
-          sceneSummary: state.reinventedScene?.marianeStory || profileSpec.openingPassage,
-          hesitationDigest: hesitationSummary.compactDigest,
-          cwd: state.cwd,
-        }),
-      });
-
-      const data = (await res.json()) as {
+      const result = await postJsonSafe<{
         ok?: boolean;
         error?: string;
         imageUrl?: string;
         imageEngineLabel?: string;
         visualPrompt?: string;
-      };
+      }>('/api/scene-image-v3', {
+        trainingProfile: state.trainingProfile,
+        visualPrompt: state.reinventedScene?.visualPrompt || '',
+        sceneSummary: state.reinventedScene?.marianeStory || profileSpec.openingPassage,
+        hesitationDigest: hesitationSummary.compactDigest,
+        cwd: state.cwd,
+      });
 
-      if (!res.ok || !data.imageUrl) {
-        setSceneImageError(data.error || 'No se pudo generar la nueva ilustración de la escena.');
+      const data = result.data;
+      if (!result.ok || !data?.imageUrl) {
+        setSceneImageError(
+          data?.error || result.rawError || 'No se pudo generar la nueva ilustración de la escena.',
+        );
         playTone('error', state.soundEnabled);
         return;
       }
@@ -1181,9 +1274,6 @@ export function App() {
         };
       });
       playTone('clue', state.soundEnabled);
-    } catch {
-      setSceneImageError('No se pudo contactar con /api/scene-image-v3.');
-      playTone('error', state.soundEnabled);
     } finally {
       setIsGeneratingImage(false);
     }

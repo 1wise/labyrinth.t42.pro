@@ -3063,43 +3063,50 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
   app.post('/api/scene-image-v3', async (req, res) => {
     req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
     res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
-    const body = (req.body || {}) as {
-      trainingProfile?: string;
-      visualPrompt?: string;
-      sceneSummary?: string;
-      hesitationDigest?: string;
-      cwd?: string;
-    };
+    try {
+      const body = (req.body || {}) as {
+        trainingProfile?: string;
+        visualPrompt?: string;
+        sceneSummary?: string;
+        hesitationDigest?: string;
+        cwd?: string;
+      };
 
-    const profileId = resolveTrainingProfile(body.trainingProfile);
-    const profile = SERVER_TRAINING_PROFILES[profileId];
-    const customPrompt = (body.visualPrompt || '').trim().slice(0, 320);
-    const sceneSummary = (body.sceneSummary || '').trim().slice(0, 220);
-    const hesitationDigest = (body.hesitationDigest || '').trim().slice(0, 180);
-    const cwd = (body.cwd || '/subroot').slice(0, 80);
+      const profileId = resolveTrainingProfile(body.trainingProfile);
+      const profile = SERVER_TRAINING_PROFILES[profileId];
+      const customPrompt = (body.visualPrompt || '').trim().slice(0, 320);
+      const sceneSummary = (body.sceneSummary || '').trim().slice(0, 220);
+      const hesitationDigest = (body.hesitationDigest || '').trim().slice(0, 180);
+      const cwd = (body.cwd || '/subroot').slice(0, 80);
 
-    const composedPrompt =
-      customPrompt ||
-      `${profile.visualSeed}. Corridor focus: ${cwd}. Narrative cue: ${sceneSummary || profile.baseStoryTitle}. Subtle mirror motif reflecting user hesitation: ${hesitationDigest || 'calm lucid reflection'}.`;
+      const composedPrompt =
+        customPrompt ||
+        `${profile.visualSeed}. Corridor focus: ${cwd}. Narrative cue: ${sceneSummary || profile.baseStoryTitle}. Subtle mirror motif reflecting user hesitation: ${hesitationDigest || 'calm lucid reflection'}.`;
 
-    const imgResult = await generateSceneImageV3(composedPrompt);
-    if (!imgResult.ok) {
-      res.status(imgResult.status).json({ error: imgResult.error });
-      return;
+      const imgResult = await generateSceneImageV3(composedPrompt);
+      if (!imgResult.ok) {
+        res.status(imgResult.status).json({ error: imgResult.error });
+        return;
+      }
+
+      res.json({
+        ok: true,
+        profileId,
+        imageUrl: imgResult.imageUrl,
+        imageEngineLabel: imgResult.imageEngineLabel,
+        visualPrompt: composedPrompt,
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: `Error interno al generar la imagen de escena (${err instanceof Error ? err.message : 'desconocido'}).`,
+      });
     }
-
-    res.json({
-      ok: true,
-      profileId,
-      imageUrl: imgResult.imageUrl,
-      imageEngineLabel: imgResult.imageEngineLabel,
-      visualPrompt: composedPrompt,
-    });
   });
 
   app.post('/api/reinvent-scene-v3', async (req, res) => {
     req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
     res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
+    try {
     const body = (req.body || {}) as {
       trainingProfile?: string;
       engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
@@ -3311,19 +3318,32 @@ Reinventa toda la escena a partir de la historia base «${profile.baseStoryTitle
         });
 
         const rawOut = (interaction.output_text || '{}').trim();
-        const parsed = JSON.parse(rawOut) as {
+        let parsed: {
           title?: string;
           marianeStory?: string;
           puckTrainingDrill?: string;
           miniyoMutation?: string;
           hesitationMirror?: string;
           visualPrompt?: string;
-        };
+        } = {};
+        try {
+          parsed = JSON.parse(rawOut);
+        } catch {
+          parsed = (extractJsonFromLlmText(rawOut) as typeof parsed) || {};
+        }
         if (parsed.title?.trim()) title = parsed.title.trim().slice(0, 72);
-        marianeStory = (parsed.marianeStory || '').trim().slice(0, 320);
-        puckTrainingDrill = (parsed.puckTrainingDrill || '').trim().slice(0, 300);
-        miniyoMutation = (parsed.miniyoMutation || '').trim().slice(0, 280);
-        hesitationMirror = (parsed.hesitationMirror || '').trim().slice(0, 200);
+        marianeStory =
+          (parsed.marianeStory || '').trim().slice(0, 320) ||
+          `Mariane reinventa «${profile.baseStoryTitle}» en ${cwd} tras "${lastAction}".`;
+        puckTrainingDrill =
+          (parsed.puckTrainingDrill || '').trim().slice(0, 300) ||
+          `Puck propone entrenamiento ${profileId.toUpperCase()}: contrasta evidencia primaria en ${cwd}.`;
+        miniyoMutation =
+          (parsed.miniyoMutation || '').trim().slice(0, 280) ||
+          `Miniyo.v2 abre un margen libre sobre ${cwd} a partir de tu trazo.`;
+        hesitationMirror =
+          (parsed.hesitationMirror || '').trim().slice(0, 200) ||
+          `Reflejo de Fase 1 (${hesitationSignals} señales) integrado en la escena.`;
         if (parsed.visualPrompt?.trim()) visualPrompt = parsed.visualPrompt.trim().slice(0, 280);
         enginesUsed = [`gemini_api (${FOX_GEMINI_MODEL})`];
         totalTokens = promptTokens + estimateTokens(rawOut);
@@ -3369,6 +3389,12 @@ Reinventa toda la escena a partir de la historia base «${profile.baseStoryTitle
         limit: PROTOCOL_V2_LOCAL_TOKEN_LIMIT,
       },
     });
+    } catch (err) {
+      res.status(500).json({
+        error: `Error interno en /api/reinvent-scene-v3 (${err instanceof Error ? err.message : 'desconocido'}).`,
+        canSwitchToLocal: true,
+      });
+    }
   });
 
   if (process.env.NODE_ENV !== 'production') {
