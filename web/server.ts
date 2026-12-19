@@ -349,6 +349,12 @@ const GEMMA_LOCAL_MODEL = (
   EXCALIBUR_LOCAL_MODELS.local_gemma.defaultModel
 ).trim();
 const FOX_GEMINI_MODEL = (fileConfig.zorro_ia?.geminiModel || 'gemini-4-hydrogen').trim();
+/** Timeout al límite PHP (5 minutos = 300s) para los llama-server locales de Excalibur */
+const LOCAL_LLM_TIMEOUT_MS = Math.max(
+  30000,
+  Math.min(600000, Number(process.env.LOCAL_LLM_TIMEOUT_MS || 300000) || 300000),
+);
+const LOCAL_LLM_TIMEOUT_SEC = Math.round(LOCAL_LLM_TIMEOUT_MS / 1000);
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -2304,9 +2310,10 @@ Reglas:
       : `${params.spec.defaultBaseUrl}/chat/completions`;
     const estPrompt = estimateTokens(`${params.systemPrompt}\n${params.userPrompt}`);
 
+    const effectiveTimeoutMs = params.timeoutMs ?? LOCAL_LLM_TIMEOUT_MS;
     const doFetch = async (includeResponseFormat: boolean) => {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 20000);
+      const timer = setTimeout(() => controller.abort(), effectiveTimeoutMs);
       try {
         const payload: Record<string, unknown> = {
           model: params.spec.defaultModel,
@@ -2326,8 +2333,7 @@ Reglas:
           body: JSON.stringify(payload),
           signal: controller.signal,
         });
-        clearTimeout(timer);
-        return upstream;
+        return { upstream, timer };
       } catch (err) {
         clearTimeout(timer);
         throw err;
@@ -2335,42 +2341,54 @@ Reglas:
     };
 
     try {
-      let upstream = await doFetch(true);
-      if (upstream.status === 400 || upstream.status === 422) {
+      let attempt = await doFetch(true);
+      if (attempt.upstream.status === 400 || attempt.upstream.status === 422) {
+        clearTimeout(attempt.timer);
         // Algunos builds de llama-server rechazan response_format json_object; reintentar limpio
-        upstream = await doFetch(false);
+        attempt = await doFetch(false);
       }
-      if (!upstream.ok) {
-        return {
-          ok: false,
-          status: 502,
-          error: `${params.spec.name} [${params.spec.vendor}] respondió HTTP ${upstream.status}.`,
+      const { upstream, timer } = attempt;
+      try {
+        if (!upstream.ok) {
+          return {
+            ok: false,
+            status: 502,
+            error: `${params.spec.name} [${params.spec.vendor}] respondió HTTP ${upstream.status}.`,
+          };
+        }
+        const data = (await upstream.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+          usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
         };
+        const rawText = (data.choices?.[0]?.message?.content || '').trim();
+        const promptTokens = data.usage?.prompt_tokens ?? estPrompt;
+        const outputTokens = data.usage?.completion_tokens ?? estimateTokens(rawText);
+        return {
+          ok: true,
+          rawText,
+          promptTokens,
+          outputTokens,
+          totalTokens: data.usage?.total_tokens ?? promptTokens + outputTokens,
+        };
+      } finally {
+        clearTimeout(timer);
       }
-      const data = (await upstream.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
-        usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
-      };
-      const rawText = (data.choices?.[0]?.message?.content || '').trim();
-      const promptTokens = data.usage?.prompt_tokens ?? estPrompt;
-      const outputTokens = data.usage?.completion_tokens ?? estimateTokens(rawText);
-      return {
-        ok: true,
-        rawText,
-        promptTokens,
-        outputTokens,
-        totalTokens: data.usage?.total_tokens ?? promptTokens + outputTokens,
-      };
-    } catch {
+    } catch (err) {
+      const isAbort =
+        err instanceof Error && (err.name === 'AbortError' || err.message.toLowerCase().includes('abort'));
       return {
         ok: false,
-        status: 503,
-        error: `No se pudo conectar con ${params.spec.name} en ${params.spec.defaultBaseUrl} (${params.spec.vendor}). Comprueba que el llama-server local está levantado en Excalibur o cambia a Gemini API / Guion local.`,
+        status: isAbort ? 504 : 503,
+        error: isAbort
+          ? `${params.spec.name} (${params.spec.vendor}) agotó el límite de ${Math.round(effectiveTimeoutMs / 1000)}s (5 min).`
+          : `No se pudo conectar con ${params.spec.name} en ${params.spec.defaultBaseUrl} (${params.spec.vendor}). Comprueba que el llama-server local está levantado en Excalibur o cambia a Gemini API / Guion local.`,
       };
     }
   }
 
   app.post('/api/fox-guide', async (req, res) => {
+    req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
+    res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
     const body = (req.body || {}) as {
       guidance?: string;
       engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
@@ -2570,6 +2588,8 @@ Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedComman
 
   // ── Protocolo v2: Reescritura auténtica a cada jugada (Mariane=Gemma:17001, Puck=GPT-OSS:17005, Miniyo.v2=Qwen:17002, o Conjunto) ──
   app.post('/api/book-rewrite-v2', async (req, res) => {
+    req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
+    res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
     const body = (req.body || {}) as {
       voice?: 'Mariane' | 'Puck' | 'Miniyo.v2' | 'Conjunto';
       engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
@@ -2731,9 +2751,9 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`;
 
         const okResults = results.filter((r) => r.ok);
         if (okResults.length === 0) {
-          res.status(503).json({
-            error:
-              'Ninguno de los 3 llama-server de la Tríada respondió en Excalibur (127.0.10.1:17001 Gemma · :17005 GPT-OSS · :17002 Qwen). Enciéndelos o cambia a Gemini API / Guion local.',
+          const anyTimeout = results.some((r) => !r.ok && r.error.includes('agotó el límite'));
+          res.status(anyTimeout ? 504 : 503).json({
+            error: `Ninguno de los 3 llama-server de la Tríada respondió en Excalibur (timeout ${LOCAL_LLM_TIMEOUT_SEC}s · 127.0.10.1:17001 Gemma · :17005 GPT-OSS · :17002 Qwen). Enciéndelos o cambia a Gemini API / Guion local.`,
             canSwitchToLocal: true,
           });
           return;
@@ -2964,7 +2984,7 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
           ? LOCAL_IMAGE_URL
           : `${LOCAL_IMAGE_URL}/images/generations`;
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 35000);
+        const timer = setTimeout(() => controller.abort(), LOCAL_LLM_TIMEOUT_MS);
         const upstream = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -3041,6 +3061,8 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
   }
 
   app.post('/api/scene-image-v3', async (req, res) => {
+    req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
+    res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
     const body = (req.body || {}) as {
       trainingProfile?: string;
       visualPrompt?: string;
@@ -3076,6 +3098,8 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
   });
 
   app.post('/api/reinvent-scene-v3', async (req, res) => {
+    req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
+    res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
     const body = (req.body || {}) as {
       trainingProfile?: string;
       engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
@@ -3185,9 +3209,9 @@ Devuelve SOLO JSON: {"miniyoMutation":"2 frases en español sobre cómo muta el 
 
       const okCount = [rMariane, rPuck, rMiniyo].filter((r) => r.ok).length;
       if (okCount === 0) {
-        res.status(503).json({
-          error:
-            'Ninguno de los 3 motores locales de Excalibur respondió (127.0.10.1:17001 Gemma · :17005 GPT-OSS · :17002 Qwen). Enciéndelos o selecciona Gemini API / Guion local.',
+        const anyTimeout = [rMariane, rPuck, rMiniyo].some((r) => !r.ok && r.status === 504);
+        res.status(anyTimeout ? 504 : 503).json({
+          error: `Ninguno de los 3 motores locales de Excalibur respondió (timeout ${LOCAL_LLM_TIMEOUT_SEC}s · 127.0.10.1:17001 Gemma · :17005 GPT-OSS · :17002 Qwen). Enciéndelos o selecciona Gemini API / Guion local.`,
           canSwitchToLocal: true,
         });
         return;
@@ -3362,9 +3386,16 @@ Reinventa toda la escena a partir de la historia base «${profile.baseStoryTitle
     });
   }
 
-  app.listen(PORT, HOST, () => {
-    console.log(`LSDLaberinto server listening on http://${HOST}:${PORT}`);
+  const httpServer = app.listen(PORT, HOST, () => {
+    console.log(
+      `LSDLaberinto server listening on http://${HOST}:${PORT} (local LLM timeout=${LOCAL_LLM_TIMEOUT_SEC}s)`,
+    );
   });
+  // Alinear timeouts del servidor Node con el límite PHP de 5 minutos (300s) + margen
+  httpServer.requestTimeout = LOCAL_LLM_TIMEOUT_MS + 15000;
+  httpServer.headersTimeout = LOCAL_LLM_TIMEOUT_MS + 10000;
+  httpServer.keepAliveTimeout = 65000;
+  httpServer.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
 }
 
 startServer().catch((err) => {
