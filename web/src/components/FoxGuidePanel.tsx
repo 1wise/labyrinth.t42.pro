@@ -7,6 +7,8 @@ interface FoxGuidePanelProps {
   context: 'laberinto' | 'alpine';
   isLoading: boolean;
   isRewritingBook?: boolean;
+  isReinventingScene?: boolean;
+  isGeneratingImage?: boolean;
   errorMsg: string | null;
   onSelectEngine: (engine: FoxGuideEngine) => void;
   onSelectLocalModel?: (model: LocalLlmModelId) => void;
@@ -16,6 +18,12 @@ interface FoxGuidePanelProps {
     context: 'laberinto' | 'alpine',
     playerNote?: string,
   ) => void;
+  onReinventScene?: (
+    context: 'laberinto' | 'alpine',
+    playerNote?: string,
+    generateImage?: boolean,
+  ) => void;
+  onRegenerateSceneImage?: (context: 'laberinto' | 'alpine') => void;
   onConfirmCommand: (cmd: string) => void;
 }
 
@@ -39,11 +47,15 @@ export function FoxGuidePanel({
   context,
   isLoading,
   isRewritingBook = false,
+  isReinventingScene = false,
+  isGeneratingImage = false,
   errorMsg,
   onSelectEngine,
   onSelectLocalModel,
   onSendGuidance,
   onRewriteBookWithAi,
+  onReinventScene,
+  onRegenerateSceneImage,
   onConfirmCommand,
 }: FoxGuidePanelProps) {
   const [guidanceInput, setGuidanceInput] = useState('');
@@ -249,44 +261,71 @@ export function FoxGuidePanel({
         </button>
       </form>
 
-      {/* Protocol v2: Triad & Ensemble (Conjunto) authentic living-book rewrite bar */}
-      {onRewriteBookWithAi && (
+      {/* Protocol v2/v3: Triad, Full Reinvention (3 engines + image) & living-book rewrite bar */}
+      {(onRewriteBookWithAi || onReinventScene) && (
         <div className="space-y-2 border-t border-[#343c30] pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 font-terminal text-[11px] text-[#c6c8b6]">
               <BookOpen className="h-3.5 w-3.5 text-[#a7dca4] shrink-0" aria-hidden="true" />
-              <span>Reescribir hoja auténtica (libro fox.t42.pro + jugada):</span>
+              <span>Reinventar escena ({state.trainingProfile.toUpperCase()}) + libro vivo:</span>
             </div>
-            <button
-              type="button"
-              disabled={isRewritingBook || isLoading}
-              onClick={() => onRewriteBookWithAi('Conjunto', context, guidanceInput)}
-              title="Combina en paralelo Mariane (Gemma :17001), Puck (GPT-OSS :17005) y Miniyo.v2 (Qwen :17002)"
-              className="rounded-md border border-[#e1be7a]/70 bg-[#262e23] px-2.5 py-1 font-terminal text-[11px] font-semibold text-[#e1be7a] transition-colors hover:bg-[#e1be7a] hover:text-[#141914] disabled:opacity-45"
-            >
-              {isRewritingBook ? 'Reescribiendo...' : '✦ Conjunto (3 voces)'}
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {onReinventScene && (
+                <button
+                  type="button"
+                  disabled={isReinventingScene || isGeneratingImage || isLoading}
+                  onClick={() => onReinventScene(context, guidanceInput, true)}
+                  title="Orquesta los 3 motores reflejando dudas de Fase 1 y genera una nueva imagen de la escena"
+                  className="rounded-md bg-[#e1be7a] px-2.5 py-1 font-terminal text-[11px] font-semibold text-[#141914] transition-colors hover:bg-[#edd096] disabled:opacity-45"
+                >
+                  {isReinventingScene ? 'Reinventando...' : '✦ Reinventar + imagen'}
+                </button>
+              )}
+              {onRegenerateSceneImage && (
+                <button
+                  type="button"
+                  disabled={isGeneratingImage || isReinventingScene || isLoading}
+                  onClick={() => onRegenerateSceneImage(context)}
+                  className="rounded-md border border-[#a7dca4]/60 bg-[#182419] px-2.5 py-1 font-terminal text-[11px] font-semibold text-[#a7dca4] transition-colors hover:bg-[#a7dca4] hover:text-[#141914] disabled:opacity-45"
+                >
+                  {isGeneratingImage ? 'Imagen...' : 'Nueva imagen'}
+                </button>
+              )}
+              {onRewriteBookWithAi && (
+                <button
+                  type="button"
+                  disabled={isRewritingBook || isLoading}
+                  onClick={() => onRewriteBookWithAi('Conjunto', context, guidanceInput)}
+                  title="Combina en paralelo Mariane (Gemma :17001), Puck (GPT-OSS :17005) y Miniyo.v2 (Qwen :17002)"
+                  className="rounded-md border border-[#e1be7a]/70 bg-[#262e23] px-2.5 py-1 font-terminal text-[11px] font-semibold text-[#e1be7a] transition-colors hover:bg-[#e1be7a] hover:text-[#141914] disabled:opacity-45"
+                >
+                  {isRewritingBook ? 'Reescribiendo...' : 'Conjunto (3 voces)'}
+                </button>
+              )}
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                { voice: 'Mariane', label: '+ Mariane (Gemma :17001)', title: 'Desvela la historia en función del usuario' },
-                { voice: 'Puck', label: '+ Puck · Ángel (GPT-OSS :17005)', title: 'El Ángel · protege el margen y la calma' },
-                { voice: 'Miniyo.v2', label: '+ Miniyo.v2 · Libertad (Qwen :17002)', title: 'Manifestación de libertad del usuario' },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.voice}
-                type="button"
-                title={item.title}
-                disabled={isRewritingBook || isLoading}
-                onClick={() => onRewriteBookWithAi(item.voice, context, guidanceInput)}
-                className="rounded-md border border-[#454d40] bg-[#141914] px-2.5 py-1 font-terminal text-[11px] text-[#f3eddc] transition-colors hover:border-[#a7dca4] hover:text-[#a7dca4] disabled:opacity-45"
-              >
-                {isRewritingBook ? '...' : item.label}
-              </button>
-            ))}
-          </div>
+          {onRewriteBookWithAi && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { voice: 'Mariane', label: '+ Mariane (Gemma :17001)', title: 'Desvela la historia en función del usuario' },
+                  { voice: 'Puck', label: '+ Puck · Ángel (GPT-OSS :17005)', title: 'El Ángel · entrenamiento específico' },
+                  { voice: 'Miniyo.v2', label: '+ Miniyo.v2 · Libertad (Qwen :17002)', title: 'Manifestación de libertad del usuario' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.voice}
+                  type="button"
+                  title={item.title}
+                  disabled={isRewritingBook || isLoading}
+                  onClick={() => onRewriteBookWithAi(item.voice, context, guidanceInput)}
+                  className="rounded-md border border-[#454d40] bg-[#141914] px-2.5 py-1 font-terminal text-[11px] text-[#f3eddc] transition-colors hover:border-[#a7dca4] hover:text-[#a7dca4] disabled:opacity-45"
+                >
+                  {isRewritingBook ? '...' : item.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </section>

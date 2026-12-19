@@ -39,7 +39,17 @@ import {
   PROLOGUE_PUCK_HINTS,
   PROLOGUE_TESTIMONIES,
 } from '../data/prologueData';
-import type { FoxTicketSeal, GameState } from '../types/game';
+import {
+  TRAINING_PROFILE_LIST,
+  summarizePhase1Hesitations,
+} from '../data/trainingProfiles';
+import { TRAINING_BASE_STORY_IMAGES } from '../data/trainingStoryImages';
+import type {
+  FoxTicketSeal,
+  GameState,
+  Phase1HesitationState,
+  TrainingProfileId,
+} from '../types/game';
 
 export interface FoxManualVerificationPayload {
   method: 'clave_libro' | 'clave_demo' | 'billete_jardin';
@@ -60,6 +70,11 @@ interface IntroScreenProps {
   onAnswerTimeline: (choice: 'antes' | 'despues' | 'no_se_sabe') => void;
   onTogglePuckSilent: () => void;
   onRequestPuckHint: () => void;
+  onSelectTrainingProfile: (profileId: TrainingProfileId) => void;
+  onRecordPhase1Hesitation: (
+    patch: Partial<Omit<Phase1HesitationState, 'hesitationLog'>>,
+    note?: string,
+  ) => void;
   onVerifyFoxAccess: (payload: FoxManualVerificationPayload) => void;
   onEnterFromPrologue: (target: 'ipxe' | 'libro') => void;
   onOpenImportGuide: () => void;
@@ -84,6 +99,8 @@ export function IntroScreen({
   onAnswerTimeline,
   onTogglePuckSilent,
   onRequestPuckHint,
+  onSelectTrainingProfile,
+  onRecordPhase1Hesitation,
   onVerifyFoxAccess,
   onEnterFromPrologue,
   onOpenImportGuide,
@@ -93,6 +110,7 @@ export function IntroScreen({
   const { prologue, round42, foxAccess, livingBook } = state;
   const inspectedCount = prologue.inspectedTestimonies.length;
   const canContinueSaved = hasSavedSession && foxAccess.verified;
+  const hesitationSummary = summarizePhase1Hesitations(state.phase1Hesitations);
 
   const [foxTab, setFoxTab] = useState<'clave' | 'billete'>('clave');
   const [bookKeyInput, setBookKeyInput] = useState('');
@@ -124,6 +142,7 @@ export function IntroScreen({
     const check = validateFoxBookKey(bookKeyInput);
     if (!check.ok) {
       setGateError(check.error || 'Clave no válida.');
+      onRecordPhase1Hesitation({ gateFailures: 1 }, 'Clave de libro rechazada en la puerta Fox');
       return;
     }
     const demoUsed = isDemoFoxKey(bookKeyInput);
@@ -149,6 +168,7 @@ export function IntroScreen({
     });
     if (!check.ok) {
       setGateError(check.error || 'Revisa los datos del billete y del expediente del 4.3.');
+      onRecordPhase1Hesitation({ gateFailures: 1 }, 'Billete o acta del 4.3 incompleto en Fase 1');
       return;
     }
     setGateError(null);
@@ -293,6 +313,91 @@ export function IntroScreen({
               <p className="text-xs leading-relaxed text-[#c6c8b6]">{tome.desc}</p>
             </div>
           ))}
+        </section>
+
+        {/* 4 Specific Training Profiles & 4 Base Stories */}
+        <section
+          aria-labelledby="training-profiles-title"
+          className="rounded-xl border border-[#454d40] bg-[#182017] p-5 sm:p-6 space-y-4"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#343c30] pb-3.5">
+            <div className="space-y-1 max-w-3xl">
+              <p className="font-terminal text-xs text-[#e1be7a]">
+                Entrenamiento específico · 4 perfiles · 4 historias base + 3 motores que reinventan texto e imagen
+              </p>
+              <h2
+                id="training-profiles-title"
+                className="font-editorial text-xl sm:text-2xl font-semibold text-[#f3eddc]"
+              >
+                Elige tu perfil de partida y su historia base
+              </h2>
+              <p className="text-xs leading-relaxed text-[#c6c8b6]">
+                Partimos de 4 historias base (Data, Systems, Monitor y Penetration). Durante la partida, los 3 motores
+                reflejan tus dudas y vacilaciones reales de Fase 1 y reinventan la escena y sus ilustraciones.
+              </p>
+            </div>
+            <div className="font-terminal text-[11px] text-[#c6c8b6]">
+              <span>Espejo Fase 1: </span>
+              <strong className="text-[#a7dca4]">
+                {hesitationSummary.totalSignals > 0
+                  ? `${hesitationSummary.totalSignals} vacilación(es) registradas`
+                  : 'Pulso inicial sereno'}
+              </strong>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {TRAINING_PROFILE_LIST.map((profile) => {
+              const selected = state.trainingProfile === profile.id;
+              return (
+                <button
+                  key={profile.id}
+                  type="button"
+                  onClick={() => onSelectTrainingProfile(profile.id)}
+                  className={`group flex flex-col overflow-hidden rounded-xl border text-left transition-colors ${
+                    selected
+                      ? 'border-[#e1be7a] bg-[#21291f]'
+                      : 'border-[#3a4236] bg-[#141914] hover:border-[#e1be7a]/60'
+                  }`}
+                >
+                  <div className="relative aspect-video w-full overflow-hidden border-b border-[#343c30] bg-[#0f1410]">
+                    <img
+                      src={TRAINING_BASE_STORY_IMAGES[profile.id]}
+                      alt={`${profile.shortLabel} — ${profile.baseStoryTitle}`}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#141914] via-transparent to-transparent" />
+                    <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between gap-2">
+                      <span
+                        className="font-terminal text-[11px] font-semibold uppercase tracking-wider"
+                        style={{ color: profile.accentHex }}
+                      >
+                        {profile.shortLabel}
+                      </span>
+                      {selected && (
+                        <span className="inline-flex items-center gap-1 font-terminal text-[10px] font-semibold text-[#a7dca4]">
+                          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                          Activa
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-1 flex-col justify-between p-3.5 space-y-2">
+                    <div className="space-y-1">
+                      <p className="font-editorial text-base font-semibold leading-snug text-[#f3eddc]">
+                        {profile.baseStoryTitle}
+                      </p>
+                      <p className="text-[11px] leading-relaxed text-[#c6c8b6]">{profile.baseStoryTagline}</p>
+                    </div>
+                    <p className="border-t border-[#2d352a] pt-2 font-terminal text-[10px] leading-relaxed text-[#9fa392]">
+                      {profile.specificTrainingAim}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </section>
 
         {/* Mandatory Prerequisite Gate: fox.t42.pro -> SSH Gateway into miniyo.v2 */}
@@ -497,6 +602,9 @@ export function IntroScreen({
                     <button
                       type="button"
                       onClick={() => {
+                        if (foxTab !== 'clave') {
+                          onRecordPhase1Hesitation({ tabSwitches: 1 });
+                        }
                         setFoxTab('clave');
                         setGateError(null);
                       }}
@@ -510,6 +618,9 @@ export function IntroScreen({
                     <button
                       type="button"
                       onClick={() => {
+                        if (foxTab !== 'billete') {
+                          onRecordPhase1Hesitation({ tabSwitches: 1 });
+                        }
                         setFoxTab('billete');
                         setGateError(null);
                       }}

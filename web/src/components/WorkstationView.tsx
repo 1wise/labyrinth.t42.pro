@@ -8,6 +8,8 @@ interface WorkstationViewProps {
   state: GameState;
   isFoxLoading: boolean;
   isRewritingBook?: boolean;
+  isReinventingScene?: boolean;
+  isGeneratingImage?: boolean;
   foxError: string | null;
   onRunAlpineCommand: (command: string) => void;
   onSelectFoxEngine: (engine: FoxGuideEngine) => void;
@@ -18,6 +20,12 @@ interface WorkstationViewProps {
     context: 'laberinto' | 'alpine',
     playerNote?: string,
   ) => void;
+  onReinventScene?: (
+    context: 'laberinto' | 'alpine',
+    playerNote?: string,
+    generateImage?: boolean,
+  ) => void;
+  onRegenerateSceneImage?: (context: 'laberinto' | 'alpine') => void;
   onConfirmFoxCommand: (command: string) => void;
   onGoToTerminal: () => void;
   onOpenCore: () => void;
@@ -33,12 +41,16 @@ export function WorkstationView({
   state,
   isFoxLoading,
   isRewritingBook,
+  isReinventingScene,
+  isGeneratingImage,
   foxError,
   onRunAlpineCommand,
   onSelectFoxEngine,
   onSelectLocalModel,
   onSendFoxGuidance,
   onRewriteBookWithAi,
+  onReinventScene,
+  onRegenerateSceneImage,
   onConfirmFoxCommand,
   onGoToTerminal,
   onOpenCore,
@@ -116,11 +128,15 @@ export function WorkstationView({
         context="alpine"
         isLoading={isFoxLoading}
         isRewritingBook={isRewritingBook}
+        isReinventingScene={isReinventingScene}
+        isGeneratingImage={isGeneratingImage}
         errorMsg={foxError}
         onSelectEngine={onSelectFoxEngine}
         onSelectLocalModel={onSelectLocalModel}
         onSendGuidance={onSendFoxGuidance}
         onRewriteBookWithAi={onRewriteBookWithAi}
+        onReinventScene={onReinventScene}
+        onRegenerateSceneImage={onRegenerateSceneImage}
         onConfirmCommand={onConfirmFoxCommand}
       />
 

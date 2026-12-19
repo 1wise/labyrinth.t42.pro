@@ -242,6 +242,37 @@ export type LocalLlmModelId =
 /** Voces del libro vivo: Mariane (Gemma), Puck (GPT-OSS · Ángel), Miniyo.v2 (Qwen · Libertad) o Conjunto */
 export type BookRewriteVoice = 'Mariane' | 'Puck' | 'Miniyo.v2' | 'Conjunto';
 
+/** 4 perfiles de entrenamiento específico y sus 4 historias base */
+export type TrainingProfileId = 'data' | 'systems' | 'monitor' | 'penetration';
+
+/** Dudas y vacilaciones registradas en Fase 1 para reflejarlas al reinventar la historia */
+export interface Phase1HesitationState {
+  gateFailures: number;
+  puckHintsRequested: number;
+  prologueWrongChoices: number;
+  pasarelaWrongRecipes: number;
+  extraLooks: number;
+  tabSwitches: number;
+  hesitationLog: string[];
+}
+
+/** Escena reinventada por los 3 motores + nueva imagen generada */
+export interface ReinventedSceneRecord {
+  id: string;
+  timestamp: string;
+  profileId: TrainingProfileId;
+  title: string;
+  marianeStory: string;
+  puckTrainingDrill: string;
+  miniyoMutation: string;
+  hesitationMirror: string;
+  visualPrompt: string;
+  imageUrl?: string;
+  imageEngineLabel?: string;
+  enginesUsed: string[];
+  totalTokens: number;
+}
+
 export interface TokenBudgetTelemetry {
   promptTokens: number;
   outputTokens: number;
@@ -378,6 +409,15 @@ export interface GameState {
   prologue: PrologueState;
   /** Acreditación de la fase previa obligatoria en fox.t42.pro */
   foxAccess: FoxAccessState;
+  /** Perfil activo de entrenamiento específico (data | systems | monitor | penetration) */
+  trainingProfile: TrainingProfileId;
+  /** Dudas y vacilaciones registradas en la primera fase para reflejarlas al reinventar todo */
+  phase1Hesitations: Phase1HesitationState;
+  /** Escena reinventada más reciente (texto de los 3 motores + imagen regenerada) */
+  reinventedScene: ReinventedSceneRecord | null;
+  /** Contador de escenas reinventadas e imágenes generadas en esta partida */
+  reinventedScenesCount: number;
+  generatedImagesCount: number;
   /** Libro vivo en miniyo.v2: reescritura en cada jugada, Tres Tomos y perfil del jugador */
   livingBook: LivingBookState;
   /** Protagonista Zorro guiado por el usuario o el equipo sobre el motor SSH miniyo.v2 */

@@ -644,6 +644,7 @@ export interface GuildRecruitmentDataminingV2 {
   localContextCeilingTokens: number;
   candidate: {
     alias: string;
+    trainingProfile: 'data' | 'systems' | 'monitor' | 'penetration';
     foxKeyEdition: string;
     foxStepsCount: number;
     roundElapsedMinutes: number;
@@ -661,7 +662,11 @@ export interface GuildRecruitmentDataminingV2 {
   behavioralSignals: {
     totalBookRewrites: number;
     aiBookRewritesCount: number;
+    reinventedScenesCount: number;
+    generatedImagesCount: number;
     guidedMarianeMoves: number;
+    phase1HesitationSignals: number;
+    phase1HesitationNotes: string[];
     aiEnginesUsed: string[];
     multiEngineDiversityScore: number;
     avgQueryTokens: number;
@@ -820,6 +825,16 @@ export function buildGuildRecruitmentDataminingV2(state: GameState): GuildRecrui
     independentProofsVerified,
   ].join('|');
 
+  const p1h = state.phase1Hesitations;
+  const phase1HesitationSignals = p1h
+    ? p1h.gateFailures +
+      p1h.puckHintsRequested +
+      p1h.prologueWrongChoices +
+      p1h.pasarelaWrongRecipes +
+      p1h.extraLooks +
+      Math.floor(p1h.tabSwitches / 2)
+    : 0;
+
   return {
     schema: 'fox-malapinta-guild-datamining/v2',
     protocolVersion: '2.0',
@@ -828,6 +843,7 @@ export function buildGuildRecruitmentDataminingV2(state: GameState): GuildRecrui
     localContextCeilingTokens: 8000,
     candidate: {
       alias,
+      trainingProfile: state.trainingProfile || 'systems',
       foxKeyEdition,
       foxStepsCount: state.foxAccess.bookPagesCount,
       roundElapsedMinutes: state.round42.elapsedMinutes,
@@ -846,7 +862,11 @@ export function buildGuildRecruitmentDataminingV2(state: GameState): GuildRecrui
     behavioralSignals: {
       totalBookRewrites: state.livingBook.rewriteCount,
       aiBookRewritesCount,
+      reinventedScenesCount: state.reinventedScenesCount ?? 0,
+      generatedImagesCount: state.generatedImagesCount ?? 0,
       guidedMarianeMoves: state.foxCompanion?.guidedMovesCount ?? 0,
+      phase1HesitationSignals,
+      phase1HesitationNotes: p1h?.hesitationLog ?? [],
       aiEnginesUsed,
       multiEngineDiversityScore,
       avgQueryTokens,

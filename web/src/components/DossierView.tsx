@@ -20,6 +20,7 @@ import {
   renderTrilogyHtml,
   renderTrilogyMarkdown,
 } from '../engine/livingLabyrinth';
+import { TRAINING_PROFILES } from '../data/trainingProfiles';
 import { formatRound42Clock } from '../engine/mateo';
 import type { GameState } from '../types/game';
 
@@ -206,9 +207,11 @@ export function DossierView({ state, onGoToTerminal }: DossierViewProps) {
               {guildData.recruitmentAssessment.readinessTier}
             </h2>
             <p className="text-xs text-[#c6c8b6]">
-              Pista recomendada en la Guild:{' '}
+              Entrenamiento específico:{' '}
+              <strong className="text-[#e1be7a]">{TRAINING_PROFILES[state.trainingProfile].label}</strong> · Pista
+              recomendada:{' '}
               <strong className="text-[#a7dca4]">{guildData.recruitmentAssessment.recommendedGuildTrack}</strong> ·
-              Huella de partida <code className="text-[#e1be7a]">{guildData.recruitmentAssessment.playthroughDigest}</code>
+              Huella <code className="text-[#e1be7a]">{guildData.recruitmentAssessment.playthroughDigest}</code>
             </p>
           </div>
           <button
@@ -255,12 +258,13 @@ export function DossierView({ state, onGoToTerminal }: DossierViewProps) {
             </p>
           </div>
           <div className="rounded-lg border border-[#343c30] bg-[#141914] p-3.5 space-y-1">
-            <p className="font-terminal text-[11px] text-[#c6c8b6]">OPSEC reversible</p>
+            <p className="font-terminal text-[11px] text-[#c6c8b6]">Reinventos e imágenes IA</p>
             <p className="font-terminal text-lg font-semibold text-[#f3eddc] tabular-nums">
-              {guildData.behavioralSignals.reversibleContainmentCount} med. / {guildData.behavioralSignals.destructiveAttempts} bruta
+              {guildData.behavioralSignals.reinventedScenesCount} esc. / {guildData.behavioralSignals.generatedImagesCount} img
             </p>
             <p className="font-terminal text-[10px] text-[#9fa392]">
-              {guildData.behavioralSignals.independentProofsVerified} pruebas independientes
+              Fase 1 reflejada: {guildData.behavioralSignals.phase1HesitationSignals} señal(es) · OPSEC{' '}
+              {guildData.behavioralSignals.reversibleContainmentCount} med.
             </p>
           </div>
         </div>

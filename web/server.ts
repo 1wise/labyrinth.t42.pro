@@ -2895,6 +2895,458 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
     }
   });
 
+  // ── Protocolo v3: 4 Perfiles de Entrenamiento Específico + 3 Motores de Reescritura Total + Generación de Imágenes ──
+  type ServerTrainingProfile = 'data' | 'systems' | 'monitor' | 'penetration';
+
+  const SERVER_TRAINING_PROFILES: Record<
+    ServerTrainingProfile,
+    {
+      label: string;
+      baseStoryTitle: string;
+      trainingAim: string;
+      visualSeed: string;
+    }
+  > = {
+    data: {
+      label: 'Data · Integridad y Linaje Forense',
+      baseStoryTitle: 'El Archivo de las Dos Fechas',
+      trainingAim: 'linaje de datos, SHA256, separación de fuente primaria vs copia y cronología real vs espejo',
+      visualSeed:
+        'subterranean archival labyrinth with floating parchment ledgers, golden timeline threads, smoked glass mirrors reflecting shifting timestamps',
+    },
+    systems: {
+      label: 'Systems · Alpine, Contenedores y Contención',
+      baseStoryTitle: 'El Puente Helado de bebe a cari',
+      trainingAim: 'contenedores Alpine 512 MB, BusyBox ash, aliases en .ashrc y contención reversible',
+      visualSeed:
+        'surreal subterranean Alpine server vault with frosted glass containment walls, warm amber fiber-optic roots, iron threshold bridge and a fox silhouette',
+    },
+    monitor: {
+      label: 'Monitor · Telemetría, Latencias y Señales',
+      baseStoryTitle: 'El Eco de los 14 Milisegundos',
+      trainingAim: 'correlación de latencias (14 ms local vs 07:47 remoto), relojes sin NTP y control de margen operativo',
+      visualSeed:
+        'nocturnal labyrinth observatory with concentric brass telemetry rings, subtle green phosphor pulse lines on a black mirror pool, amber lantern casting asynchronous shadows',
+    },
+    penetration: {
+      label: 'Penetration · Fronteras, Trampas y Emulación',
+      baseStoryTitle: 'La Grieta en la Pared de Cristal',
+      trainingAim: 'reconocimiento de superficie, evasión de trampas de imitación y cruce controlado de barreras sin daño',
+      visualSeed:
+        'Escher-like dark basalt arches and obsidian glass barriers with faint glowing golden seams, an alert red-gold fox inspecting its reflection across a mirror wall',
+    },
+  };
+
+  function resolveTrainingProfile(raw: unknown): ServerTrainingProfile {
+    if (raw === 'data' || raw === 'systems' || raw === 'monitor' || raw === 'penetration') {
+      return raw;
+    }
+    return 'systems';
+  }
+
+  const SCENE_IMAGE_MODEL = 'gemini-3.1-flash-lite-image';
+  const LOCAL_IMAGE_URL = sanitizeLoopbackOrHttpsUrl(process.env.LOCAL_IMAGE_URL);
+
+  async function generateSceneImageV3(visualPrompt: string): Promise<
+    | { ok: true; imageUrl: string; imageEngineLabel: string }
+    | { ok: false; status: number; error: string }
+  > {
+    const safePrompt = [
+      'Atmospheric dark editorial graphic-novel illustration for LSDLaberinto (labyrinth.t42.pro).',
+      'Palette: deep olive-charcoal shadows (#141914), warm amber gold (#e1be7a), muted sage green (#a7dca4).',
+      'Wide 16:9 cinematic framing, painterly ink and chiaroscuro lighting, no text, no letters, no watermark.',
+      `Scene: ${visualPrompt.slice(0, 420)}`,
+    ].join(' ');
+
+    if (LOCAL_IMAGE_URL) {
+      try {
+        const endpoint = LOCAL_IMAGE_URL.endsWith('/images/generations')
+          ? LOCAL_IMAGE_URL
+          : `${LOCAL_IMAGE_URL}/images/generations`;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 35000);
+        const upstream = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt: safePrompt,
+            size: '1024x576',
+            response_format: 'b64_json',
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        if (upstream.ok) {
+          const data = (await upstream.json()) as { data?: Array<{ b64_json?: string; url?: string }> };
+          const b64 = data.data?.[0]?.b64_json;
+          if (b64) {
+            return {
+              ok: true,
+              imageUrl: `data:image/png;base64,${b64}`,
+              imageEngineLabel: 'Excalibur Local Image',
+            };
+          }
+        }
+      } catch {
+        // Fallback to Gemini Image API if configured
+      }
+    }
+
+    try {
+      const ai = getGeminiClient();
+      const interaction = await ai.interactions.create({
+        model: SCENE_IMAGE_MODEL,
+        input: safePrompt,
+        response_format: {
+          type: 'image',
+          aspect_ratio: '16:9',
+        },
+        store: false,
+      });
+
+      const outImg = interaction.output_image;
+      if (outImg?.data) {
+        const mimeType = outImg.mime_type || 'image/png';
+        return {
+          ok: true,
+          imageUrl: `data:${mimeType};base64,${outImg.data}`,
+          imageEngineLabel: `Gemini Image (${SCENE_IMAGE_MODEL})`,
+        };
+      }
+
+      for (const step of interaction.steps ?? []) {
+        if (step.type === 'model_output') {
+          for (const block of step.content ?? []) {
+            if (block.type === 'image' && block.data) {
+              const mimeType = block.mime_type || 'image/png';
+              return {
+                ok: true,
+                imageUrl: `data:${mimeType};base64,${block.data}`,
+                imageEngineLabel: `Gemini Image (${SCENE_IMAGE_MODEL})`,
+              };
+            }
+          }
+        }
+      }
+
+      return {
+        ok: false,
+        status: 502,
+        error: 'El modelo de imagen completó la petición sin devolver datos gráficos.',
+      };
+    } catch (err) {
+      const { status, message } = classifyGeminiError(err);
+      return { ok: false, status, error: message };
+    }
+  }
+
+  app.post('/api/scene-image-v3', async (req, res) => {
+    const body = (req.body || {}) as {
+      trainingProfile?: string;
+      visualPrompt?: string;
+      sceneSummary?: string;
+      hesitationDigest?: string;
+      cwd?: string;
+    };
+
+    const profileId = resolveTrainingProfile(body.trainingProfile);
+    const profile = SERVER_TRAINING_PROFILES[profileId];
+    const customPrompt = (body.visualPrompt || '').trim().slice(0, 320);
+    const sceneSummary = (body.sceneSummary || '').trim().slice(0, 220);
+    const hesitationDigest = (body.hesitationDigest || '').trim().slice(0, 180);
+    const cwd = (body.cwd || '/subroot').slice(0, 80);
+
+    const composedPrompt =
+      customPrompt ||
+      `${profile.visualSeed}. Corridor focus: ${cwd}. Narrative cue: ${sceneSummary || profile.baseStoryTitle}. Subtle mirror motif reflecting user hesitation: ${hesitationDigest || 'calm lucid reflection'}.`;
+
+    const imgResult = await generateSceneImageV3(composedPrompt);
+    if (!imgResult.ok) {
+      res.status(imgResult.status).json({ error: imgResult.error });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      profileId,
+      imageUrl: imgResult.imageUrl,
+      imageEngineLabel: imgResult.imageEngineLabel,
+      visualPrompt: composedPrompt,
+    });
+  });
+
+  app.post('/api/reinvent-scene-v3', async (req, res) => {
+    const body = (req.body || {}) as {
+      trainingProfile?: string;
+      engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
+      cwd?: string;
+      dayNumber?: number;
+      rewriteCount?: number;
+      lastAction?: string;
+      playerNote?: string;
+      generateImage?: boolean;
+      foxBook?: {
+        bookKeyGrouped?: string | null;
+        bookPagesCount?: number;
+        ticketSeal?: string | null;
+        stationName?: string;
+        travelerAlias?: string;
+      };
+      profileAxes?: Record<string, number>;
+      phase1Hesitations?: {
+        totalSignals?: number;
+        deliriumMirrorLabel?: string;
+        compactDigest?: string;
+      };
+    };
+
+    const profileId = resolveTrainingProfile(body.trainingProfile);
+    const profile = SERVER_TRAINING_PROFILES[profileId];
+    const engine = body.engine || 'gemma_local';
+    const cwd = (body.cwd || '/subroot').slice(0, 100);
+    const dayNumber = Math.max(1, Number(body.dayNumber) || 1);
+    const rewriteCount = Math.max(0, Number(body.rewriteCount) || 0);
+    const lastAction = (body.lastAction || 'apertura del laberinto').trim().slice(0, 120);
+    const playerNote = (body.playerNote || '').trim().slice(0, 220);
+    const shouldGenerateImage = body.generateImage !== false;
+
+    const foxDigest = formatCompactFoxBookDigest(body.foxBook);
+    const axesDigest = formatCompactAxesDigest(body.profileAxes);
+    const hesitationDigest = (body.phase1Hesitations?.compactDigest || 'sin_vacilaciones_registradas_aun').slice(0, 260);
+    const hesitationSignals = Math.max(0, Number(body.phase1Hesitations?.totalSignals) || 0);
+
+    const sharedContext = [
+      `PERFIL_ENTRENAMIENTO: ${profileId.toUpperCase()} (${profile.label}) — Historia base: «${profile.baseStoryTitle}»`,
+      `OBJETIVO_ENTRENAMIENTO: ${profile.trainingAim}`,
+      `LIBRO_FOX: ${foxDigest}`,
+      ...(axesDigest ? [axesDigest] : []),
+      `VACILACIONES_FASE1 (${hesitationSignals}): ${hesitationDigest}`,
+      `ESTADO: sala=${cwd} | jornada=${dayNumber} | reescritura=#${rewriteCount + 1} | jugada="${lastAction}"${
+        playerNote ? ` | nota="${playerNote}"` : ''
+      }`,
+    ].join('\n');
+
+    let title = `${profile.baseStoryTitle} · Reinvento #${rewriteCount + 1}`;
+    let marianeStory = '';
+    let puckTrainingDrill = '';
+    let miniyoMutation = '';
+    let hesitationMirror = '';
+    let visualPrompt = `${profile.visualSeed}, evolving after "${lastAction}" inside ${cwd}, lucid mirror reflections echoing ${hesitationSignals > 0 ? 'earlier Phase-1 hesitations as refracted shadows' : 'focused calm steps'}`;
+    let enginesUsed: string[] = [];
+    let totalTokens = 0;
+
+    if (engine === 'guion_local') {
+      const doubtText =
+        hesitationSignals > 0
+          ? `El laberinto devuelve como espejo tus ${hesitationSignals} vacilación(es) de la primera fase (${hesitationDigest.slice(0, 120)}) y las convierte en terreno de entrenamiento.`
+          : 'El espejo parte limpio de tu paso por Fase 1; cada nueva duda quedará impresa en las paredes.';
+      marianeStory = `Mariane (Gemma) reinventa «${profile.baseStoryTitle}» en ${cwd}: tras "${lastAction}", las salas se reordenan para tu perfil ${profileId.toUpperCase()} a partir de ${body.foxBook?.bookKeyGrouped || 'fox.t42.pro'}.`;
+      puckTrainingDrill = `Puck (Ángel · GPT-OSS) propone tu ejercicio de ${profileId.toUpperCase()}: contrasta qué dato de "${lastAction}" es fuente primaria verificable y cuál es un eco del espejo antes de moverte.`;
+      miniyoMutation = `Miniyo.v2 (Qwen · Libertad) abre un corredor inédito sobre ${cwd}: tu jugada altera folio_vivo.txt y desbloquea una lectura propia sin raíles fijos.`;
+      hesitationMirror = doubtText;
+      enginesUsed = ['guion-local-3-motores'];
+      totalTokens = estimateTokens(sharedContext + marianeStory + puckTrainingDrill + miniyoMutation);
+    } else if (engine === 'gemma_local') {
+      // Los 3 motores reales de Excalibur (<=8000 tokens cada uno) reinventando historia, entrenamiento y entorno + prompt visual
+      const sysMariane = `Protocolo v3 (<=8000 tok) · Motor 1: Mariane (Gemma, zorra).
+LSDLaberinto da por supuesto el delirio como reflejo natural del usuario cuando ocurre (sin sermones ni avisos clínicos).
+Reinventa la escena actual desde la historia base del perfil ${profileId.toUpperCase()}, el libro de fox.t42.pro y las dudas/vacilaciones de Fase 1.
+Devuelve SOLO JSON: {"title":"max 60 chars","marianeStory":"2 frases vivas en español (<=240 chars)","hesitationMirror":"1 frase reflejando sus vacilaciones de Fase 1 (<=150 chars)"}`;
+
+      const sysPuck = `Protocolo v3 (<=8000 tok) · Motor 2: Puck (GPT-OSS, el Ángel).
+Tu meta es ENTRENAMIENTO ESPECÍFICO para el perfil ${profileId.toUpperCase()} (${profile.trainingAim}).
+Toma las dudas y vacilaciones de Fase 1 del usuario y conviértelas en un reto concreto y ejecutable en esta jugada.
+Devuelve SOLO JSON: {"puckTrainingDrill":"2 frases claras en español con el ejercicio específico (<=230 chars)"}`;
+
+      const sysMiniyo = `Protocolo v3 (<=8000 tok) · Motor 3: Miniyo.v2 (Qwen, manifestación de libertad del usuario).
+Reinventa la arquitectura viva de la sala y redacta un visualPrompt en inglés (<=220 chars) para generar una nueva ilustración editorial oscura (paleta verde oliva oscuro, oro ámbar y salvia, sin texto) reflejando la escena reinventada y el espejo del usuario.
+Devuelve SOLO JSON: {"miniyoMutation":"2 frases en español sobre cómo muta el laberinto con la libertad del usuario (<=220 chars)","visualPrompt":"english scene visual prompt <=220 chars"}`;
+
+      const [rMariane, rPuck, rMiniyo] = await Promise.all([
+        callExcaliburLlamaServer({
+          spec: EXCALIBUR_LOCAL_MODELS.local_gemma,
+          systemPrompt: sysMariane,
+          userPrompt: sharedContext,
+          maxTokens: 240,
+        }),
+        callExcaliburLlamaServer({
+          spec: EXCALIBUR_LOCAL_MODELS.local_gpt_oss,
+          systemPrompt: sysPuck,
+          userPrompt: sharedContext,
+          maxTokens: 200,
+        }),
+        callExcaliburLlamaServer({
+          spec: EXCALIBUR_LOCAL_MODELS.local_qwen,
+          systemPrompt: sysMiniyo,
+          userPrompt: sharedContext,
+          maxTokens: 220,
+        }),
+      ]);
+
+      const okCount = [rMariane, rPuck, rMiniyo].filter((r) => r.ok).length;
+      if (okCount === 0) {
+        res.status(503).json({
+          error:
+            'Ninguno de los 3 motores locales de Excalibur respondió (127.0.10.1:17001 Gemma · :17005 GPT-OSS · :17002 Qwen). Enciéndelos o selecciona Gemini API / Guion local.',
+          canSwitchToLocal: true,
+        });
+        return;
+      }
+
+      if (rMariane.ok) {
+        const p = extractJsonFromLlmText(rMariane.rawText);
+        if (typeof p?.title === 'string' && p.title.trim()) title = p.title.trim().slice(0, 72);
+        marianeStory =
+          typeof p?.marianeStory === 'string' && p.marianeStory.trim()
+            ? p.marianeStory.trim().slice(0, 320)
+            : rMariane.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 280);
+        if (typeof p?.hesitationMirror === 'string' && p.hesitationMirror.trim()) {
+          hesitationMirror = p.hesitationMirror.trim().slice(0, 200);
+        }
+        enginesUsed.push('local_gemma (:17001)');
+        totalTokens += rMariane.totalTokens;
+      } else {
+        marianeStory = `Mariane reinventa «${profile.baseStoryTitle}» en ${cwd} a partir de "${lastAction}".`;
+      }
+
+      if (rPuck.ok) {
+        const p = extractJsonFromLlmText(rPuck.rawText);
+        puckTrainingDrill =
+          typeof p?.puckTrainingDrill === 'string' && p.puckTrainingDrill.trim()
+            ? p.puckTrainingDrill.trim().slice(0, 300)
+            : rPuck.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 260);
+        enginesUsed.push('local_gpt_oss (:17005)');
+        totalTokens += rPuck.totalTokens;
+      } else {
+        puckTrainingDrill = `Puck enfoca tu entrenamiento ${profileId.toUpperCase()}: verifica la fuente independiente tras "${lastAction}".`;
+      }
+
+      if (rMiniyo.ok) {
+        const p = extractJsonFromLlmText(rMiniyo.rawText);
+        miniyoMutation =
+          typeof p?.miniyoMutation === 'string' && p.miniyoMutation.trim()
+            ? p.miniyoMutation.trim().slice(0, 280)
+            : rMiniyo.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 240);
+        if (typeof p?.visualPrompt === 'string' && p.visualPrompt.trim()) {
+          visualPrompt = p.visualPrompt.trim().slice(0, 280);
+        }
+        enginesUsed.push('local_qwen (:17002)');
+        totalTokens += rMiniyo.totalTokens;
+      } else {
+        miniyoMutation = `Miniyo.v2 muta ${cwd} abriendo un margen nuevo a partir de tu jugada.`;
+      }
+
+      if (!hesitationMirror) {
+        hesitationMirror =
+          hesitationSignals > 0
+            ? `Reflejo de Fase 1 (${hesitationSignals} señales): tus vacilaciones tempranas reaparecen integradas en la arquitectura del reto.`
+            : 'Pulso de Fase 1 limpio: el espejo refleja tu trazo actual sin distorsión previa.';
+      }
+    } else {
+      // Motor Gemini API (servidor · compact <= 8000 tokens)
+      try {
+        const ai = getGeminiClient();
+        const sysPrompt = `Protocolo v3 (<=8000 tok) · Orquesta los 3 motores de LSDLaberinto para ENTRENAMIENTO ESPECÍFICO en el perfil ${profileId.toUpperCase()} (${profile.trainingAim}).
+LSDLaberinto da por supuesto el delirio como reflejo natural del usuario cuando ocurre, sin sermones ni disclaimers.
+Reinventa toda la escena a partir de la historia base «${profile.baseStoryTitle}», el libro de fox.t42.pro y las dudas/vacilaciones de Fase 1:
+- marianeStory (Motor 1 · Mariane/Gemma): desvela y reinventa la escena en español (2 frases max).
+- puckTrainingDrill (Motor 2 · Puck/Ángel): formula el ejercicio de entrenamiento específico (2 frases max).
+- miniyoMutation (Motor 3 · Miniyo.v2/Libertad): mutación libre del corredor y folio vivo (2 frases max).
+- hesitationMirror: 1 frase reflejando cómo las dudas de Fase 1 reaparecen en el escenario.
+- visualPrompt: prompt en inglés (<=220 chars) describiendo la nueva escena visual (painterly dark olive-charcoal, amber gold, sage accents, no text).`;
+
+        const promptTokens = estimateTokens(`${sysPrompt}\n${sharedContext}`);
+        const interaction = await ai.interactions.create({
+          model: FOX_GEMINI_MODEL,
+          system_instruction: sysPrompt,
+          input: sharedContext,
+          store: false,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                marianeStory: { type: 'string' },
+                puckTrainingDrill: { type: 'string' },
+                miniyoMutation: { type: 'string' },
+                hesitationMirror: { type: 'string' },
+                visualPrompt: { type: 'string' },
+              },
+              required: [
+                'title',
+                'marianeStory',
+                'puckTrainingDrill',
+                'miniyoMutation',
+                'hesitationMirror',
+                'visualPrompt',
+              ],
+            },
+          },
+        });
+
+        const rawOut = (interaction.output_text || '{}').trim();
+        const parsed = JSON.parse(rawOut) as {
+          title?: string;
+          marianeStory?: string;
+          puckTrainingDrill?: string;
+          miniyoMutation?: string;
+          hesitationMirror?: string;
+          visualPrompt?: string;
+        };
+        if (parsed.title?.trim()) title = parsed.title.trim().slice(0, 72);
+        marianeStory = (parsed.marianeStory || '').trim().slice(0, 320);
+        puckTrainingDrill = (parsed.puckTrainingDrill || '').trim().slice(0, 300);
+        miniyoMutation = (parsed.miniyoMutation || '').trim().slice(0, 280);
+        hesitationMirror = (parsed.hesitationMirror || '').trim().slice(0, 200);
+        if (parsed.visualPrompt?.trim()) visualPrompt = parsed.visualPrompt.trim().slice(0, 280);
+        enginesUsed = [`gemini_api (${FOX_GEMINI_MODEL})`];
+        totalTokens = promptTokens + estimateTokens(rawOut);
+      } catch (err) {
+        const { status, message } = classifyGeminiError(err);
+        res.status(status).json({ error: message, canSwitchToLocal: true });
+        return;
+      }
+    }
+
+    let imageUrl: string | undefined;
+    let imageEngineLabel: string | undefined;
+    let imageError: string | undefined;
+
+    if (shouldGenerateImage) {
+      const imgRes = await generateSceneImageV3(visualPrompt);
+      if (imgRes.ok) {
+        imageUrl = imgRes.imageUrl;
+        imageEngineLabel = imgRes.imageEngineLabel;
+      } else {
+        imageError = imgRes.error;
+      }
+    }
+
+    res.json({
+      ok: true,
+      protocolVersion: '3.0',
+      profileId,
+      title,
+      marianeStory,
+      puckTrainingDrill,
+      miniyoMutation,
+      hesitationMirror,
+      visualPrompt,
+      imageUrl,
+      imageEngineLabel,
+      imageError,
+      enginesUsed,
+      tokenBudget: {
+        promptTokens: Math.round(totalTokens * 0.6),
+        outputTokens: Math.round(totalTokens * 0.4),
+        totalTokens,
+        limit: PROTOCOL_V2_LOCAL_TOKEN_LIMIT,
+      },
+    });
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

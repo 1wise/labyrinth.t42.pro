@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   BookOpen,
@@ -9,16 +10,31 @@ import {
   Folder,
   Image as ImageIcon,
   LogOut,
+  RefreshCw,
+  Sparkles,
   Terminal,
   Tent,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { EVIDENCE_PHOTOS } from '../data/narrative';
+import {
+  TRAINING_PROFILES,
+  TRAINING_PROFILE_LIST,
+  summarizePhase1Hesitations,
+} from '../data/trainingProfiles';
+import { TRAINING_BASE_STORY_IMAGES } from '../data/trainingStoryImages';
 import { formatRound42Clock } from '../engine/mateo';
 import { getTabCompletions } from '../engine/shell';
 import { buildVfsForPhase, listVisibleChildren, resolveNode } from '../engine/vfs';
-import type { BookRewriteVoice, FoxGuideEngine, GameState, LocalLlmModelId, ReadingLayout } from '../types/game';
+import type {
+  BookRewriteVoice,
+  FoxGuideEngine,
+  GameState,
+  LocalLlmModelId,
+  ReadingLayout,
+  TrainingProfileId,
+} from '../types/game';
 import { FoxGuidePanel } from './FoxGuidePanel';
 import { PuckCompanionBar } from './PuckCompanionBar';
 
@@ -27,16 +43,26 @@ interface TerminalWorkspaceProps {
   isSabotageLoading: boolean;
   isFoxLoading: boolean;
   isRewritingBook?: boolean;
+  isReinventingScene?: boolean;
+  isGeneratingImage?: boolean;
+  sceneImageError?: string | null;
   foxError: string | null;
   onRunCommand: (command: string) => void;
   onSelectFoxEngine: (engine: FoxGuideEngine) => void;
   onSelectLocalModel?: (model: LocalLlmModelId) => void;
+  onSelectTrainingProfile?: (profileId: TrainingProfileId) => void;
   onSendFoxGuidance: (guidance: string, context: 'laberinto' | 'alpine') => void;
   onRewriteBookWithAi?: (
     voice: BookRewriteVoice,
     context: 'laberinto' | 'alpine',
     playerNote?: string,
   ) => void;
+  onReinventScene?: (
+    context: 'laberinto' | 'alpine',
+    playerNote?: string,
+    generateImage?: boolean,
+  ) => void;
+  onRegenerateSceneImage?: (context: 'laberinto' | 'alpine') => void;
   onConfirmFoxCommand: (command: string) => void;
   onSelectPhoto: (photoId: string | null) => void;
   onToggleSound: () => void;
@@ -52,12 +78,18 @@ export function TerminalWorkspace({
   state,
   isFoxLoading,
   isRewritingBook,
+  isReinventingScene,
+  isGeneratingImage,
+  sceneImageError,
   foxError,
   onRunCommand,
   onSelectFoxEngine,
   onSelectLocalModel,
+  onSelectTrainingProfile,
   onSendFoxGuidance,
   onRewriteBookWithAi,
+  onReinventScene,
+  onRegenerateSceneImage,
   onConfirmFoxCommand,
   onSelectPhoto,
   onToggleSound,
@@ -101,6 +133,13 @@ export function TerminalWorkspace({
   const { expedition, round42 } = state;
   const nearReturnMargin = expedition.opBudget <= expedition.returnReserveCost;
   const activePhoto = state.activePhotoId ? EVIDENCE_PHOTOS[state.activePhotoId] : null;
+  const activeProfile = TRAINING_PROFILES[state.trainingProfile];
+  const hesitationSummary = summarizePhase1Hesitations(state.phase1Hesitations);
+  const activeReinvented =
+    state.reinventedScene && state.reinventedScene.profileId === state.trainingProfile
+      ? state.reinventedScene
+      : null;
+  const activeSceneImageUrl = activeReinvented?.imageUrl || TRAINING_BASE_STORY_IMAGES[state.trainingProfile];
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -246,6 +285,160 @@ export function TerminalWorkspace({
           <section
             className={`${state.readingLayout === 'book_only' ? 'lg:col-span-12' : 'lg:col-span-7'} space-y-5`}
           >
+            {/* Active Specific Training Profile & 3-Engine Reinvented Visual Scene */}
+            <section
+              aria-label="Escena viva reinventada por los 3 motores"
+              className="overflow-hidden rounded-xl border border-[#454d40] bg-[#182017]"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#343c30] bg-[#141914] px-4 py-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-terminal text-[11px] text-[#c6c8b6] mr-1">Perfil:</span>
+                  {TRAINING_PROFILE_LIST.map((p) => {
+                    const isActive = p.id === state.trainingProfile;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => onSelectTrainingProfile?.(p.id)}
+                        className={`rounded-md px-2.5 py-1 font-terminal text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                          isActive
+                            ? 'bg-[#2a3428] text-[#e1be7a] border border-[#e1be7a]/50'
+                            : 'text-[#c6c8b6] hover:text-[#f3eddc]'
+                        }`}
+                      >
+                        {p.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+                <span className="font-terminal text-[11px] text-[#a7dca4] tabular-nums">
+                  Espejo Fase 1: {hesitationSummary.totalSignals} señal(es)
+                </span>
+              </div>
+
+              <div className="relative aspect-video w-full overflow-hidden border-b border-[#343c30] bg-[#0f1410]">
+                <img
+                  src={activeSceneImageUrl}
+                  alt={activeReinvented?.title || activeProfile.baseStoryTitle}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#141914] via-[#141914]/30 to-transparent" />
+                <div className="absolute bottom-3 left-4 right-4 flex flex-wrap items-end justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <p
+                      className="font-terminal text-[11px] font-semibold uppercase tracking-wider"
+                      style={{ color: activeProfile.accentHex }}
+                    >
+                      {activeProfile.label}
+                      {activeReinvented ? ` · Reinvento ${activeReinvented.timestamp}` : ' · Historia base'}
+                    </p>
+                    <h2 className="font-editorial text-xl sm:text-2xl font-normal text-[#f3eddc]">
+                      {activeReinvented?.title || activeProfile.baseStoryTitle}
+                    </h2>
+                  </div>
+                  {activeReinvented?.imageEngineLabel && (
+                    <span className="font-terminal text-[10px] text-[#c6c8b6] bg-[#141914]/85 border border-[#454d40] rounded px-2 py-0.5">
+                      {activeReinvented.imageEngineLabel}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="p-4 sm:p-5 space-y-3.5">
+                {activeReinvented ? (
+                  <div className="space-y-2.5 text-xs leading-relaxed">
+                    <div className="rounded-lg border border-[#363f32] bg-[#141914] p-3 space-y-1">
+                      <p className="font-terminal text-[10px] uppercase tracking-wider text-[#e1be7a]">
+                        Motor 1 · Mariane (Gemma · historia reinventada)
+                      </p>
+                      <p className="text-[#f3eddc]">{activeReinvented.marianeStory}</p>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div className="rounded-lg border border-[#363f32] bg-[#141914] p-3 space-y-1">
+                        <p className="font-terminal text-[10px] uppercase tracking-wider text-[#a7dca4]">
+                          Motor 2 · Puck (Ángel · entrenamiento {activeProfile.shortLabel})
+                        </p>
+                        <p className="text-[#dfdfd0]">{activeReinvented.puckTrainingDrill}</p>
+                      </div>
+                      <div className="rounded-lg border border-[#363f32] bg-[#141914] p-3 space-y-1">
+                        <p className="font-terminal text-[10px] uppercase tracking-wider text-[#8ecae6]">
+                          Motor 3 · Miniyo.v2 (Qwen · libertad)
+                        </p>
+                        <p className="text-[#dfdfd0]">{activeReinvented.miniyoMutation}</p>
+                      </div>
+                    </div>
+                    {activeReinvented.hesitationMirror && (
+                      <p className="font-terminal text-[11px] text-[#c6c8b6] border-t border-[#2d352a] pt-2">
+                        <strong className="text-[#e1be7a]">Reflejo de dudas de Fase 1: </strong>
+                        {activeReinvented.hesitationMirror}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-2.5 text-xs leading-relaxed">
+                    <p className="text-[#f3eddc]">{activeProfile.openingPassage}</p>
+                    <p className="font-terminal text-[11px] text-[#c6c8b6]">
+                      <strong className="text-[#a7dca4]">Foco ({activeProfile.shortLabel}): </strong>
+                      {activeProfile.specificTrainingAim}
+                    </p>
+                    <p className="font-terminal text-[11px] text-[#9fa392]">
+                      {hesitationSummary.deliriumMirrorLabel}
+                    </p>
+                  </div>
+                )}
+
+                {sceneImageError && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-lg border border-[#ffa698]/45 bg-[#2a1b18] px-3 py-2 text-[11px] text-[#ffd2c9]"
+                  >
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#ffa698]" aria-hidden="true" />
+                    <p>{sceneImageError}</p>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#343c30] pt-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onReinventScene && (
+                      <button
+                        type="button"
+                        disabled={isReinventingScene || isGeneratingImage}
+                        onClick={() => onReinventScene('laberinto', undefined, true)}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#e1be7a] px-3.5 py-1.5 font-terminal text-xs font-semibold text-[#141914] transition-colors hover:bg-[#edd096] disabled:opacity-50 whitespace-nowrap shrink-0"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                        {isReinventingScene
+                          ? 'Reinventando 3 motores + imagen...'
+                          : '✦ Reinventar todo + imagen (3 motores)'}
+                      </button>
+                    )}
+                    {onRegenerateSceneImage && (
+                      <button
+                        type="button"
+                        disabled={isGeneratingImage || isReinventingScene}
+                        onClick={() => onRegenerateSceneImage('laberinto')}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#454d40] bg-[#141914] px-3 py-1.5 font-terminal text-xs text-[#f3eddc] transition-colors hover:border-[#a7dca4] hover:text-[#a7dca4] disabled:opacity-50 whitespace-nowrap shrink-0"
+                      >
+                        <RefreshCw
+                          className={`h-3.5 w-3.5 ${isGeneratingImage ? 'animate-spin' : ''}`}
+                          aria-hidden="true"
+                        />
+                        {isGeneratingImage ? 'Generando imagen...' : 'Nueva imagen IA'}
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onRunCommand(activeProfile.recommendedFirstCommand)}
+                    className="font-terminal text-[11px] text-[#a7dca4] hover:underline whitespace-nowrap shrink-0"
+                  >
+                    $ {activeProfile.recommendedFirstCommand}
+                  </button>
+                </div>
+              </div>
+            </section>
+
             <article className="fox-book-frame overflow-hidden">
               <div className="fox-parchment p-6 sm:p-8 space-y-5">
                 {/* Parchment Header & Chapter / Folio Switcher */}
@@ -500,11 +693,15 @@ export function TerminalWorkspace({
               context="laberinto"
               isLoading={isFoxLoading}
               isRewritingBook={isRewritingBook}
+              isReinventingScene={isReinventingScene}
+              isGeneratingImage={isGeneratingImage}
               errorMsg={foxError}
               onSelectEngine={onSelectFoxEngine}
               onSelectLocalModel={onSelectLocalModel}
               onSendGuidance={onSendFoxGuidance}
               onRewriteBookWithAi={onRewriteBookWithAi}
+              onReinventScene={onReinventScene}
+              onRegenerateSceneImage={onRegenerateSceneImage}
               onConfirmCommand={onConfirmFoxCommand}
             />
 

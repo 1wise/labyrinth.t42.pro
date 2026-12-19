@@ -38,6 +38,12 @@ import {
   verifyParteAusenciaOrder,
 } from './engine/mateo';
 import { executeShellCommand } from './engine/shell';
+import {
+  TRAINING_PROFILES,
+  appendHesitationNote,
+  createInitialPhase1Hesitations,
+  summarizePhase1Hesitations,
+} from './data/trainingProfiles';
 import type {
   ActiveView,
   BookRewriteVoice,
@@ -48,9 +54,12 @@ import type {
   GemId,
   LocalLlmModelId,
   PerspectiveId,
+  Phase1HesitationState,
   PillarId,
   ProviderId,
+  ReinventedSceneRecord,
   TokenBudgetTelemetry,
+  TrainingProfileId,
   VoiceId,
 } from './types/game';
 import { playTone } from './utils/sound';
@@ -108,6 +117,11 @@ function createInitialState(): GameState {
       foxPreliminaryCredited: false,
     },
     foxAccess: createInitialFoxAccess(),
+    trainingProfile: 'systems',
+    phase1Hesitations: createInitialPhase1Hesitations(),
+    reinventedScene: null,
+    reinventedScenesCount: 0,
+    generatedImagesCount: 0,
     foxCompanion: {
       engine: 'gemma_local',
       localModel: 'local_gemma',
@@ -239,6 +253,23 @@ function loadSavedState(): { state: GameState; exists: boolean } {
         ...parsed,
         prologue: { ...fresh.prologue, ...parsed.prologue },
         foxAccess: hydratedFox,
+        trainingProfile:
+          parsed.trainingProfile === 'data' ||
+          parsed.trainingProfile === 'systems' ||
+          parsed.trainingProfile === 'monitor' ||
+          parsed.trainingProfile === 'penetration'
+            ? parsed.trainingProfile
+            : fresh.trainingProfile,
+        phase1Hesitations: {
+          ...fresh.phase1Hesitations,
+          ...(parsed.phase1Hesitations ?? {}),
+          hesitationLog: Array.isArray(parsed.phase1Hesitations?.hesitationLog)
+            ? parsed.phase1Hesitations.hesitationLog
+            : [],
+        },
+        reinventedScene: parsed.reinventedScene ?? null,
+        reinventedScenesCount: Number(parsed.reinventedScenesCount) || 0,
+        generatedImagesCount: Number(parsed.generatedImagesCount) || 0,
         foxCompanion: {
           ...fresh.foxCompanion,
           ...(parsed.foxCompanion ?? {}),
@@ -300,6 +331,9 @@ export function App() {
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [isFoxLoading, setIsFoxLoading] = useState(false);
   const [isRewritingBook, setIsRewritingBook] = useState(false);
+  const [isReinventingScene, setIsReinventingScene] = useState(false);
+  const [isGeneratingImage, setIsGeneratingImage] = useState(false);
+  const [sceneImageError, setSceneImageError] = useState<string | null>(null);
   const [foxError, setFoxError] = useState<string | null>(null);
 
   const applyFoxHandoff = (handoff: ParsedFoxHandoff) => {
@@ -413,7 +447,18 @@ export function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      // Avoid overflowing localStorage quota with large inline base64 scene images
+      const stateForStorage: GameState =
+        state.reinventedScene?.imageUrl && state.reinventedScene.imageUrl.startsWith('data:image/')
+          ? {
+              ...state,
+              reinventedScene: {
+                ...state.reinventedScene,
+                imageUrl: undefined,
+              },
+            }
+          : state;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(stateForStorage));
       setSavedExists(true);
     } catch {
       // Storage unavailable
@@ -426,11 +471,49 @@ export function App() {
     setConfrontError(null);
     setVoiceError(null);
     setFoxError(null);
+    setSceneImageError(null);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
     } catch {
       // ignore
     }
+    playTone('click', state.soundEnabled);
+  };
+
+  const handleRecordPhase1Hesitation = (
+    patch: Partial<Omit<Phase1HesitationState, 'hesitationLog'>>,
+    note?: string,
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      phase1Hesitations: appendHesitationNote(prev.phase1Hesitations, patch, note),
+    }));
+  };
+
+  const handleSelectTrainingProfile = (profileId: TrainingProfileId) => {
+    setSceneImageError(null);
+    setState((prev) => {
+      if (prev.trainingProfile === profileId) return prev;
+      const spec = TRAINING_PROFILES[profileId];
+      const nextLiving =
+        prev.mode === 'INTRO'
+          ? prev.livingBook
+          : applyLivingBookRewrite(prev.livingBook, {
+              tome: prev.guardias.exitedSubroot ? 3 : 2,
+              location: prev.cwd,
+              action: `perfil_entrenamiento:${profileId}`,
+              rewriteEffect: `Historia base cambiada a «${spec.baseStoryTitle}» (${spec.label}).`,
+              stanza: `Activaste el entrenamiento específico ${spec.shortLabel}: «${spec.baseStoryTitle}».`,
+              deltas: { tecnica: +2, observacion: +2 },
+              dayNumber: prev.expedition.dayNumber,
+            });
+      return {
+        ...prev,
+        trainingProfile: profileId,
+        reinventedScene: null,
+        livingBook: nextLiving,
+      };
+    });
     playTone('click', state.soundEnabled);
   };
 
@@ -472,6 +555,13 @@ export function App() {
         discoveredObservationIds: nextDiscovered,
         earnedGems: nextGems,
         round42: nextRound,
+        phase1Hesitations: correct
+          ? prev.phase1Hesitations
+          : appendHesitationNote(
+              prev.phase1Hesitations,
+              { prologueWrongChoices: 1 },
+              `Dudó al contar fuentes independientes para R17 (respondió ${answer})`,
+            ),
         prologue: {
           ...prev.prologue,
           independentSourceAnswer: answer,
@@ -511,6 +601,13 @@ export function App() {
         ...prev,
         earnedGems: nextGems,
         round42: nextRound,
+        phase1Hesitations: correct
+          ? prev.phase1Hesitations
+          : appendHesitationNote(
+              prev.phase1Hesitations,
+              { prologueWrongChoices: 1 },
+              `Fijó cronología sin NTP en el prólogo (${choice})`,
+            ),
         prologue: {
           ...prev.prologue,
           timelineChoice: choice,
@@ -648,6 +745,14 @@ export function App() {
   const handleLookAgainPasarela = () => {
     setState((prev) => ({
       ...prev,
+      phase1Hesitations:
+        prev.phase1.lookCount >= 2
+          ? appendHesitationNote(
+              prev.phase1Hesitations,
+              { extraLooks: 1 },
+              `Releyó el tablón de Pasarela (${prev.phase1.lookCount + 1} miradas)`,
+            )
+          : prev.phase1Hesitations,
       phase1: {
         ...prev.phase1,
         lookCount: prev.phase1.lookCount + 1,
@@ -665,6 +770,11 @@ export function App() {
     if (!candidate || !candidate.isCorrect) {
       setState((prev) => ({
         ...prev,
+        phase1Hesitations: appendHesitationNote(
+          prev.phase1Hesitations,
+          { pasarelaWrongRecipes: 1 },
+          `Probó receta descartada en Fase 1 (${candidate?.code || recipeId})`,
+        ),
         phase1: {
           ...prev.phase1,
           selectedRecipeId: recipeId,
@@ -682,6 +792,11 @@ export function App() {
     if (!hasB17 || !hasR17) {
       setState((prev) => ({
         ...prev,
+        phase1Hesitations: appendHesitationNote(
+          prev.phase1Hesitations,
+          { pasarelaWrongRecipes: 1 },
+          'Presentó AUX-R2 sin reunir juntos B17 y R17',
+        ),
         phase1: {
           ...prev.phase1,
           selectedRecipeId: recipeId,
@@ -870,6 +985,207 @@ export function App() {
       playTone('error', state.soundEnabled);
     } finally {
       setIsRewritingBook(false);
+    }
+  };
+
+  const handleReinventSceneV3 = async (
+    context: 'laberinto' | 'alpine',
+    playerNote?: string,
+    generateImage = true,
+  ) => {
+    setIsReinventingScene(true);
+    if (generateImage) setIsGeneratingImage(true);
+    setFoxError(null);
+    setSceneImageError(null);
+
+    const engineRequested = state.foxCompanion.engine;
+    const lastEntry = state.livingBook.tomeEntries[state.livingBook.tomeEntries.length - 1];
+    const tome: 1 | 2 | 3 = context === 'alpine' || state.guardias.exitedSubroot ? 3 : 2;
+    const hesitationSummary = summarizePhase1Hesitations(state.phase1Hesitations);
+
+    try {
+      const res = await fetch('/api/reinvent-scene-v3', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          trainingProfile: state.trainingProfile,
+          engine: engineRequested,
+          cwd: state.cwd,
+          dayNumber: state.expedition.dayNumber,
+          rewriteCount: state.livingBook.rewriteCount,
+          lastAction: lastEntry?.action || `exploración en ${state.cwd}`,
+          playerNote: playerNote?.trim() || '',
+          generateImage,
+          foxBook: {
+            bookKeyGrouped: state.foxAccess.bookKeyGrouped,
+            bookPagesCount: state.foxAccess.bookPagesCount,
+            ticketSeal: state.foxAccess.ticketSeal,
+            stationName: state.foxAccess.stationName,
+            travelerAlias: state.foxAccess.travelerAlias || state.helpProfile.alias,
+          },
+          profileAxes: state.livingBook.profileAxes,
+          phase1Hesitations: hesitationSummary,
+        }),
+      });
+
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        profileId?: TrainingProfileId;
+        title?: string;
+        marianeStory?: string;
+        puckTrainingDrill?: string;
+        miniyoMutation?: string;
+        hesitationMirror?: string;
+        visualPrompt?: string;
+        imageUrl?: string;
+        imageEngineLabel?: string;
+        imageError?: string;
+        enginesUsed?: string[];
+        tokenBudget?: TokenBudgetTelemetry;
+      };
+
+      if (!res.ok || !data.marianeStory) {
+        setFoxError(
+          data.error ||
+            'No se pudo reinventar la escena con este motor. Prueba Gemini API o Guion local.',
+        );
+        playTone('error', state.soundEnabled);
+        return;
+      }
+
+      if (data.imageError) {
+        setSceneImageError(data.imageError);
+      }
+
+      const enginesList = Array.isArray(data.enginesUsed) && data.enginesUsed.length > 0
+        ? data.enginesUsed
+        : [engineRequested];
+      const totalTokens = data.tokenBudget?.totalTokens ?? 0;
+      const profileId = data.profileId ?? state.trainingProfile;
+
+      const record: ReinventedSceneRecord = {
+        id: `reinv_${Date.now()}`,
+        timestamp: nowHHMM(),
+        profileId,
+        title: data.title || TRAINING_PROFILES[profileId].baseStoryTitle,
+        marianeStory: data.marianeStory,
+        puckTrainingDrill: data.puckTrainingDrill || '',
+        miniyoMutation: data.miniyoMutation || '',
+        hesitationMirror: data.hesitationMirror || '',
+        visualPrompt: data.visualPrompt || '',
+        imageUrl: data.imageUrl || state.reinventedScene?.imageUrl,
+        imageEngineLabel: data.imageEngineLabel || state.reinventedScene?.imageEngineLabel,
+        enginesUsed: enginesList,
+        totalTokens,
+      };
+
+      const combinedStanza = [
+        `[${profileId.toUpperCase()} · ${record.title}]`,
+        record.marianeStory,
+        record.puckTrainingDrill,
+        record.miniyoMutation,
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      setState((prev) => ({
+        ...prev,
+        reinventedScene: record,
+        reinventedScenesCount: prev.reinventedScenesCount + 1,
+        generatedImagesCount: data.imageUrl ? prev.generatedImagesCount + 1 : prev.generatedImagesCount,
+        livingBook: applyLivingBookRewrite(prev.livingBook, {
+          tome,
+          location: prev.cwd,
+          action: `reinvento_3motores:${profileId} (${enginesList.join(' + ')})`,
+          rewriteEffect: `Escena reinventada (${profileId.toUpperCase()}) reflejando Fase 1${data.imageUrl ? ' + nueva ilustración IA' : ''}.`,
+          stanza: combinedStanza,
+          deltas: { observacion: +3, autonomia: +3, tecnica: +3, verificacion: +2 },
+          dayNumber: prev.expedition.dayNumber,
+          engineLabel: enginesList.join(' + '),
+          modelId: enginesList[0],
+          tokensUsed: totalTokens,
+        }),
+      }));
+      playTone('portal', state.soundEnabled);
+    } catch {
+      setFoxError('No se pudo contactar con /api/reinvent-scene-v3.');
+      playTone('error', state.soundEnabled);
+    } finally {
+      setIsReinventingScene(false);
+      setIsGeneratingImage(false);
+    }
+  };
+
+  const handleRegenerateSceneImageV3 = async (_context: 'laberinto' | 'alpine') => {
+    setIsGeneratingImage(true);
+    setSceneImageError(null);
+    const hesitationSummary = summarizePhase1Hesitations(state.phase1Hesitations);
+    const profileSpec = TRAINING_PROFILES[state.trainingProfile];
+
+    try {
+      const res = await fetch('/api/scene-image-v3', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          trainingProfile: state.trainingProfile,
+          visualPrompt: state.reinventedScene?.visualPrompt || '',
+          sceneSummary: state.reinventedScene?.marianeStory || profileSpec.openingPassage,
+          hesitationDigest: hesitationSummary.compactDigest,
+          cwd: state.cwd,
+        }),
+      });
+
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        imageUrl?: string;
+        imageEngineLabel?: string;
+        visualPrompt?: string;
+      };
+
+      if (!res.ok || !data.imageUrl) {
+        setSceneImageError(data.error || 'No se pudo generar la nueva ilustración de la escena.');
+        playTone('error', state.soundEnabled);
+        return;
+      }
+
+      setState((prev) => {
+        const baseSpec = TRAINING_PROFILES[prev.trainingProfile];
+        const nextRecord: ReinventedSceneRecord = prev.reinventedScene
+          ? {
+              ...prev.reinventedScene,
+              imageUrl: data.imageUrl,
+              imageEngineLabel: data.imageEngineLabel || prev.reinventedScene.imageEngineLabel,
+              visualPrompt: data.visualPrompt || prev.reinventedScene.visualPrompt,
+            }
+          : {
+              id: `img_${Date.now()}`,
+              timestamp: nowHHMM(),
+              profileId: prev.trainingProfile,
+              title: baseSpec.baseStoryTitle,
+              marianeStory: baseSpec.openingPassage,
+              puckTrainingDrill: baseSpec.coreDrills[0] || baseSpec.specificTrainingAim,
+              miniyoMutation: `Miniyo.v2 renueva el espejo visual de ${prev.cwd} para tu entrenamiento ${baseSpec.shortLabel}.`,
+              hesitationMirror: summarizePhase1Hesitations(prev.phase1Hesitations).deliriumMirrorLabel,
+              visualPrompt: data.visualPrompt || baseSpec.visualAtmospherePrompt,
+              imageUrl: data.imageUrl,
+              imageEngineLabel: data.imageEngineLabel,
+              enginesUsed: [data.imageEngineLabel || 'Gemini Image'],
+              totalTokens: 0,
+            };
+        return {
+          ...prev,
+          reinventedScene: nextRecord,
+          generatedImagesCount: prev.generatedImagesCount + 1,
+        };
+      });
+      playTone('clue', state.soundEnabled);
+    } catch {
+      setSceneImageError('No se pudo contactar con /api/scene-image-v3.');
+      playTone('error', state.soundEnabled);
+    } finally {
+      setIsGeneratingImage(false);
     }
   };
 
@@ -1372,9 +1688,16 @@ export function App() {
         onRequestPuckHint={() =>
           setState((prev) => ({
             ...prev,
+            phase1Hesitations: appendHesitationNote(
+              prev.phase1Hesitations,
+              { puckHintsRequested: 1 },
+              'Solicitó ayuda de Puck en la primera fase',
+            ),
             prologue: { ...prev.prologue, puckHintsShown: (prev.prologue.puckHintsShown + 1) % 3 },
           }))
         }
+        onSelectTrainingProfile={handleSelectTrainingProfile}
+        onRecordPhase1Hesitation={handleRecordPhase1Hesitation}
         onVerifyFoxAccess={handleVerifyFoxAccess}
         onEnterFromPrologue={handleEnterFromPrologue}
         onOpenImportGuide={() =>
@@ -1619,12 +1942,16 @@ export function App() {
             state={state}
             isFoxLoading={isFoxLoading}
             isRewritingBook={isRewritingBook}
+            isReinventingScene={isReinventingScene}
+            isGeneratingImage={isGeneratingImage}
             foxError={foxError}
             onRunAlpineCommand={handleRunCommand}
             onSelectFoxEngine={handleSelectFoxEngine}
             onSelectLocalModel={handleSelectLocalModel}
             onSendFoxGuidance={handleSendFoxGuidance}
             onRewriteBookWithAi={handleRewriteBookWithAi}
+            onReinventScene={handleReinventSceneV3}
+            onRegenerateSceneImage={handleRegenerateSceneImageV3}
             onConfirmFoxCommand={handleConfirmFoxCommand}
             onGoToTerminal={() => handleNavSelect('libro')}
             onOpenCore={() => setState((prev) => ({ ...prev, mode: 'CONFRONTATION', activeView: 'libro' }))}
@@ -1694,12 +2021,18 @@ export function App() {
             isSabotageLoading={false}
             isFoxLoading={isFoxLoading}
             isRewritingBook={isRewritingBook}
+            isReinventingScene={isReinventingScene}
+            isGeneratingImage={isGeneratingImage}
+            sceneImageError={sceneImageError}
             foxError={foxError}
             onRunCommand={handleRunCommand}
             onSelectFoxEngine={handleSelectFoxEngine}
             onSelectLocalModel={handleSelectLocalModel}
+            onSelectTrainingProfile={handleSelectTrainingProfile}
             onSendFoxGuidance={handleSendFoxGuidance}
             onRewriteBookWithAi={handleRewriteBookWithAi}
+            onReinventScene={handleReinventSceneV3}
+            onRegenerateSceneImage={handleRegenerateSceneImageV3}
             onConfirmFoxCommand={handleConfirmFoxCommand}
             onSelectPhoto={(photoId) => setState((prev) => ({ ...prev, activePhotoId: photoId }))}
             onToggleSound={() => setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))}
