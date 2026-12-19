@@ -178,9 +178,33 @@ export type FoxVerificationMethod =
   | 'billete_jardin'
   | 'handoff_url'
   | 'handoff_postmessage'
+  | 'handoff_server_transfer'
   | 'sesion_importada';
 
-/** Acreditación de la fase previa obligatoria en fox.t42.pro (sin perfilado privado) */
+export interface FoxBookChapter {
+  index: number;
+  title: string;
+  choice?: string;
+  text: string;
+}
+
+/** Paquete completo extensible t42-fox-handoff-v2 transmitido de servidor a servidor o cliente */
+export interface FoxBookBundle {
+  schemaVersion: string;
+  handoffId?: string;
+  sourceServer?: string;
+  receivedAt?: string;
+  bookTitle?: string;
+  bookEdition?: string;
+  bookFullText?: string;
+  bookChapters?: FoxBookChapter[];
+  bookChoices?: string[];
+  teamName?: string;
+  teamMembers?: string[];
+  extraData?: Record<string, unknown>;
+}
+
+/** Acreditación de la fase previa obligatoria en fox.t42.pro (v1 clave + v2 libro entero y equipo) */
 export interface FoxAccessState {
   verified: boolean;
   method: FoxVerificationMethod | null;
@@ -191,6 +215,12 @@ export interface FoxAccessState {
   travelerAlias: string;
   verifiedAt: string | null;
   embeddedInFox: boolean;
+  /** Identificador de transferencia servidor-a-servidor (POST /api/fox-handoff/transfer) */
+  handoffId?: string | null;
+  /** Paquete completo del libro, equipo y datos extensibles para futuras versiones */
+  fullBook?: FoxBookBundle | null;
+  /** Indica si ya se forjó el guion adaptado al cruzar de la Pasarela iPXE al Laberinto */
+  labyrinthScriptForged?: boolean;
 }
 
 /** Cinco ejes transparentes que conforman el perfil final del jugador a partir de los 3 tomos */

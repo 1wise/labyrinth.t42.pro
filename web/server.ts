@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'node:crypto';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -490,7 +491,52 @@ async function startServer() {
     app.set('trust proxy', 1);
   }
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '2mb' }));
+
+  const TRUSTED_HANDOFF_ORIGINS = new Set<string>([
+    ...(Array.isArray(fileConfig.fox_pasarela?.origenesConfianza)
+      ? fileConfig.fox_pasarela.origenesConfianza
+      : []),
+    'https://fox.t42.pro',
+    'https://pxe.t42.pro',
+    'https://labyrinth.t42.pro',
+    'https://t42.pro',
+  ]);
+
+  const isTrustedHandoffOrigin = (origin: string | undefined): boolean => {
+    if (!origin) return false;
+    if (TRUSTED_HANDOFF_ORIGINS.has(origin)) return true;
+    try {
+      const u = new URL(origin);
+      if (u.protocol === 'https:' && (u.hostname === 't42.pro' || u.hostname.endsWith('.t42.pro'))) {
+        return true;
+      }
+      if (
+        (u.protocol === 'http:' || u.protocol === 'https:') &&
+        (u.hostname === 'localhost' || u.hostname === '127.0.0.1')
+      ) {
+        return true;
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  };
+
+  app.use('/api/fox-handoff', (req, res, next) => {
+    const origin = req.headers.origin;
+    if (typeof origin === 'string' && isTrustedHandoffOrigin(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-T42-Handoff-Token');
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
 
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -616,8 +662,9 @@ async function startServer() {
         cazaUrl: fileConfig.fox_pasarela?.cazaUrl || 'https://fox.t42.pro/caza.html',
         jugarUrl: fileConfig.fox_pasarela?.jugarUrl || 'https://fox.t42.pro/jugar.html',
         ipxeUrl: fileConfig.fox_pasarela?.ipxeUrl || 'https://fox.t42.pro/zorro.ipxe',
-        protocoloHandoff: fileConfig.fox_pasarela?.protocoloHandoff || 't42-fox-handoff-v1',
+        protocoloHandoff: 't42-fox-handoff-v2',
         specEndpoint: '/api/fox-handoff/spec',
+        transferEndpoint: '/api/fox-handoff/transfer',
       },
       askJeeves: {
         dominio: ASK_JEEVES_DOMAIN,
@@ -663,9 +710,361 @@ async function startServer() {
     });
   });
 
+  // ── Protocolo t42-fox-handoff-v2: Almacén servidor-a-servidor para libro entero + equipo + datos futuros ──
+  interface StoredFoxBookChapter {
+    id?: string;
+    title: string;
+    content: string;
+    choice?: string;
+  }
+
+  interface StoredFoxHandoffPayload {
+    schemaVersion: 't42-fox-handoff-v2';
+    handoffId: string;
+    sourceServer: string;
+    receivedAt: string;
+    expiresAt: string;
+    clave?: string;
+    sello?: string;
+    receta?: string;
+    estacion?: string;
+    alias?: string;
+    bookTitle?: string;
+    bookEdition?: string;
+    bookFullText?: string;
+    bookChapters?: StoredFoxBookChapter[];
+    bookChoices?: string[];
+    teamName?: string;
+    teamMembers?: string[];
+    extraData?: Record<string, unknown>;
+  }
+
+  const FOX_HANDOFF_TTL_MS = 12 * 60 * 60 * 1000;
+  const MAX_STORED_HANDOFFS = 200;
+  const foxHandoffStore = new Map<string, { data: StoredFoxHandoffPayload; expiresAtMs: number }>();
+
+  const pruneExpiredHandoffs = () => {
+    const now = Date.now();
+    for (const [id, entry] of foxHandoffStore.entries()) {
+      if (entry.expiresAtMs <= now) {
+        foxHandoffStore.delete(id);
+      }
+    }
+    while (foxHandoffStore.size > MAX_STORED_HANDOFFS) {
+      const oldestKey = foxHandoffStore.keys().next().value;
+      if (!oldestKey) break;
+      foxHandoffStore.delete(oldestKey);
+    }
+  };
+
+  const sanitizeExtraData = (raw: unknown, depth = 0): Record<string, unknown> | undefined => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || depth > 3) return undefined;
+    const out: Record<string, unknown> = {};
+    let count = 0;
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (count >= 40) break;
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      const safeKey = String(k).trim().slice(0, 64);
+      if (!safeKey) continue;
+      if (typeof v === 'string') {
+        out[safeKey] = v.slice(0, 1200);
+        count++;
+      } else if (typeof v === 'number' && Number.isFinite(v)) {
+        out[safeKey] = v;
+        count++;
+      } else if (typeof v === 'boolean' || v === null) {
+        out[safeKey] = v;
+        count++;
+      } else if (Array.isArray(v)) {
+        out[safeKey] = v
+          .slice(0, 24)
+          .map((item) =>
+            typeof item === 'string'
+              ? item.slice(0, 240)
+              : typeof item === 'number' || typeof item === 'boolean'
+                ? item
+                : String(item ?? '').slice(0, 200),
+          );
+        count++;
+      } else if (typeof v === 'object') {
+        const nested = sanitizeExtraData(v, depth + 1);
+        if (nested && Object.keys(nested).length > 0) {
+          out[safeKey] = nested;
+          count++;
+        }
+      }
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
+  };
+
+  const pickFirstStr = (...vals: unknown[]): string => {
+    for (const v of vals) {
+      if (typeof v === 'string' && v.trim()) return v.trim();
+    }
+    return '';
+  };
+
+  const normalizeIncomingFoxHandoff = (
+    rawBody: Record<string, unknown>,
+    fallbackSource: string,
+  ): StoredFoxHandoffPayload => {
+    const bookObj =
+      (rawBody.libro && typeof rawBody.libro === 'object' && !Array.isArray(rawBody.libro)
+        ? (rawBody.libro as Record<string, unknown>)
+        : rawBody.book && typeof rawBody.book === 'object' && !Array.isArray(rawBody.book)
+          ? (rawBody.book as Record<string, unknown>)
+          : rawBody.fullBook && typeof rawBody.fullBook === 'object' && !Array.isArray(rawBody.fullBook)
+            ? (rawBody.fullBook as Record<string, unknown>)
+            : null) || {};
+
+    const teamObj =
+      (rawBody.equipo && typeof rawBody.equipo === 'object' && !Array.isArray(rawBody.equipo)
+        ? (rawBody.equipo as Record<string, unknown>)
+        : rawBody.team && typeof rawBody.team === 'object' && !Array.isArray(rawBody.team)
+          ? (rawBody.team as Record<string, unknown>)
+          : null) || {};
+
+    const rawChapters = Array.isArray(rawBody.bookChapters)
+      ? rawBody.bookChapters
+      : Array.isArray(rawBody.capitulos)
+        ? rawBody.capitulos
+        : Array.isArray(bookObj.chapters)
+          ? bookObj.chapters
+          : Array.isArray(bookObj.capitulos)
+            ? bookObj.capitulos
+            : Array.isArray(bookObj.pages)
+              ? bookObj.pages
+              : Array.isArray(bookObj.paginas)
+                ? bookObj.paginas
+                : [];
+
+    const bookChapters: StoredFoxBookChapter[] = [];
+    for (let i = 0; i < rawChapters.length && bookChapters.length < 160; i++) {
+      const ch = rawChapters[i];
+      if (typeof ch === 'string' && ch.trim()) {
+        bookChapters.push({
+          id: `cap-${i + 1}`,
+          title: `Capítulo ${i + 1}`,
+          content: ch.trim().slice(0, 8000),
+        });
+      } else if (ch && typeof ch === 'object') {
+        const c = ch as Record<string, unknown>;
+        const content = pickFirstStr(c.content, c.texto, c.body, c.cuerpo, c.text);
+        const title = pickFirstStr(c.title, c.titulo, c.heading) || `Capítulo ${i + 1}`;
+        const choice = pickFirstStr(c.choice, c.eleccion, c.decision);
+        if (content || title) {
+          bookChapters.push({
+            id: pickFirstStr(c.id) || `cap-${i + 1}`,
+            title: title.slice(0, 140),
+            content: content.slice(0, 8000),
+            ...(choice ? { choice: choice.slice(0, 160) } : {}),
+          });
+        }
+      }
+    }
+
+    const rawFullText = pickFirstStr(
+      rawBody.bookFullText,
+      rawBody.libroCompleto,
+      rawBody.textoCompleto,
+      typeof rawBody.libro === 'string' ? rawBody.libro : '',
+      typeof rawBody.book === 'string' ? rawBody.book : '',
+      bookObj.fullText,
+      bookObj.textoCompleto,
+      bookObj.text,
+      bookObj.texto,
+      bookObj.markdown,
+      bookObj.contenido,
+    );
+
+    const synthesizedFullText =
+      rawFullText ||
+      (bookChapters.length > 0
+        ? bookChapters
+            .map((c, idx) => `## ${idx + 1}. ${c.title}\n${c.content}${c.choice ? `\n[Elección: ${c.choice}]` : ''}`)
+            .join('\n\n')
+        : '');
+
+    const rawChoices = Array.isArray(rawBody.bookChoices)
+      ? rawBody.bookChoices
+      : Array.isArray(rawBody.elecciones)
+        ? rawBody.elecciones
+        : Array.isArray(bookObj.choices)
+          ? bookObj.choices
+          : Array.isArray(bookObj.elecciones)
+            ? bookObj.elecciones
+            : [];
+    const bookChoices = rawChoices
+      .map((x) => String(x ?? '').trim().slice(0, 140))
+      .filter(Boolean)
+      .slice(0, 160);
+
+    const rawMembers = Array.isArray(rawBody.teamMembers)
+      ? rawBody.teamMembers
+      : Array.isArray(rawBody.integrantes)
+        ? rawBody.integrantes
+        : Array.isArray(teamObj.members)
+          ? teamObj.members
+          : Array.isArray(teamObj.integrantes)
+            ? teamObj.integrantes
+            : typeof rawBody.teamMembers === 'string'
+              ? rawBody.teamMembers.split(/[,;\n]/)
+              : [];
+    const teamMembers = rawMembers
+      .map((m) =>
+        typeof m === 'string'
+          ? m.trim().slice(0, 64)
+          : m && typeof m === 'object'
+            ? pickFirstStr((m as Record<string, unknown>).name, (m as Record<string, unknown>).alias, (m as Record<string, unknown>).nombre).slice(0, 64)
+            : '',
+      )
+      .filter(Boolean)
+      .slice(0, 24);
+
+    const teamName = pickFirstStr(
+      rawBody.teamName,
+      rawBody.nombreEquipo,
+      typeof rawBody.equipo === 'string' ? rawBody.equipo : '',
+      typeof rawBody.team === 'string' ? rawBody.team : '',
+      teamObj.name,
+      teamObj.nombre,
+    ).slice(0, 96);
+
+    const bookTitle = pickFirstStr(
+      rawBody.bookTitle,
+      rawBody.tituloLibro,
+      bookObj.title,
+      bookObj.titulo,
+    ).slice(0, 160);
+
+    const bookEdition = pickFirstStr(
+      rawBody.bookEdition,
+      rawBody.edicion,
+      bookObj.edition,
+      bookObj.edicion,
+    ).slice(0, 96);
+
+    const rawExtra =
+      rawBody.extraData ??
+      rawBody.datosExtra ??
+      rawBody.metadata ??
+      rawBody.extra ??
+      bookObj.extraData ??
+      undefined;
+    const extraData = sanitizeExtraData(rawExtra);
+
+    const handoffId = `hx_${crypto.randomBytes(10).toString('hex')}`;
+    const now = Date.now();
+    return {
+      schemaVersion: 't42-fox-handoff-v2',
+      handoffId,
+      sourceServer: pickFirstStr(rawBody.sourceServer, rawBody.origen, fallbackSource).slice(0, 120) || 'fox.t42.pro',
+      receivedAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + FOX_HANDOFF_TTL_MS).toISOString(),
+      clave: pickFirstStr(rawBody.clave, rawBody.bookKey, rawBody.bookKeyGrouped, rawBody.foxKey, rawBody.key).slice(0, 220) || undefined,
+      sello: pickFirstStr(rawBody.sello, rawBody.seal, rawBody.ticketSeal).slice(0, 48) || undefined,
+      receta: pickFirstStr(rawBody.receta, rawBody.recipe).slice(0, 48) || undefined,
+      estacion: pickFirstStr(rawBody.estacion, rawBody.station, rawBody.stationName).slice(0, 96) || undefined,
+      alias: pickFirstStr(rawBody.alias, rawBody.viajero, rawBody.travelerAlias, rawBody.usuario).slice(0, 64) || undefined,
+      bookTitle: bookTitle || undefined,
+      bookEdition: bookEdition || undefined,
+      bookFullText: synthesizedFullText ? synthesizedFullText.slice(0, 500_000) : undefined,
+      bookChapters: bookChapters.length > 0 ? bookChapters : undefined,
+      bookChoices: bookChoices.length > 0 ? bookChoices : undefined,
+      teamName: teamName || undefined,
+      teamMembers: teamMembers.length > 0 ? teamMembers : undefined,
+      extraData,
+    };
+  };
+
+  app.post('/api/fox-handoff/transfer', (req, res) => {
+    const sharedSecret = (process.env.T42_HANDOFF_SHARED_SECRET || '').trim();
+    if (sharedSecret) {
+      const provided = String(req.headers['x-t42-handoff-token'] || '').trim();
+      const sameOrigin = !req.headers.origin || req.headers.origin.includes(req.get('host') || '');
+      if (!sameOrigin && provided !== sharedSecret) {
+        res.status(401).json({ ok: false, error: 'Token X-T42-Handoff-Token inválido para transferencia servidor-a-servidor.' });
+        return;
+      }
+    }
+
+    const rawBody = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const fallbackSource = typeof req.headers.origin === 'string' ? req.headers.origin : 'server-to-server';
+    const normalized = normalizeIncomingFoxHandoff(rawBody, fallbackSource);
+
+    if (
+      !normalized.clave &&
+      !normalized.sello &&
+      !normalized.bookFullText &&
+      !(normalized.bookChapters && normalized.bookChapters.length > 0)
+    ) {
+      res.status(400).json({
+        ok: false,
+        error: 'Envía al menos la clave/sello de Fox o el contenido completo del libro (bookFullText / bookChapters / libro).',
+      });
+      return;
+    }
+
+    pruneExpiredHandoffs();
+    foxHandoffStore.set(normalized.handoffId, {
+      data: normalized,
+      expiresAtMs: Date.now() + FOX_HANDOFF_TTL_MS,
+    });
+
+    const publicBase =
+      fileConfig.excalibur_web?.urlPublica ||
+      `https://${fileConfig.excalibur_web?.dominio || T42_DOMAIN || 'labyrinth.t42.pro'}`;
+    const redirectPath = `/?from=fox&handoff_id=${encodeURIComponent(normalized.handoffId)}&auto=1`;
+
+    res.status(201).json({
+      ok: true,
+      protocol: 't42-fox-handoff-v2',
+      handoffId: normalized.handoffId,
+      expiresAt: normalized.expiresAt,
+      redirectPath,
+      redirectUrl: `${publicBase.replace(/\/$/, '')}${redirectPath}`,
+      summary: {
+        hasBookKey: Boolean(normalized.clave),
+        bookKey: normalized.clave || null,
+        bookTitle: normalized.bookTitle || null,
+        bookChars: normalized.bookFullText?.length || 0,
+        chaptersCount: normalized.bookChapters?.length || 0,
+        choicesCount: normalized.bookChoices?.length || 0,
+        teamName: normalized.teamName || null,
+        teamMembersCount: normalized.teamMembers?.length || 0,
+        extraDataKeys: normalized.extraData ? Object.keys(normalized.extraData) : [],
+      },
+    });
+  });
+
+  app.get('/api/fox-handoff/transfer/:handoffId', (req, res) => {
+    const handoffId = String(req.params.handoffId || '').trim();
+    if (!/^hx_[a-f0-9]{16,32}$/i.test(handoffId)) {
+      res.status(400).json({ ok: false, error: 'Identificador handoff_id con formato inválido.' });
+      return;
+    }
+    pruneExpiredHandoffs();
+    const entry = foxHandoffStore.get(handoffId);
+    if (!entry) {
+      res.status(404).json({
+        ok: false,
+        error: 'Transferencia t42-fox-handoff-v2 no encontrada o caducada. Reenvía el libro desde fox.t42.pro o adjúntalo manualmente en la pasarela.',
+      });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      protocol: 't42-fox-handoff-v2',
+      handoffId,
+      payload: entry.data,
+    });
+  });
+
   app.get('/api/fox-handoff/spec', (_req, res) => {
     res.json({
-      protocol: fileConfig.fox_pasarela?.protocoloHandoff || 't42-fox-handoff-v1',
+      protocol: 't42-fox-handoff-v2',
+      backwardsCompatibleWith: ['t42-fox-handoff-v1'],
       prerequisiteOrigin: fileConfig.fox_pasarela?.url || 'https://fox.t42.pro',
       independentRepositories: {
         separated: fileConfig.fox_pasarela?.repositorioPropio !== false,
@@ -681,14 +1080,50 @@ async function startServer() {
         'https://pxe.t42.pro',
         'https://t42.pro',
       ],
+      serverToServerTransferV2: {
+        recommended: true,
+        why: 'Evita truncar el libro entero en la URL y admite campos extensibles para futuras versiones (equipo, capítulos, elecciones y extraData).',
+        step1PostEndpoint: 'POST /api/fox-handoff/transfer',
+        step2RedirectBrowserTo: 'https://labyrinth.t42.pro/?from=fox&handoff_id=<handoffId>&auto=1',
+        step3FetchEndpoint: 'GET /api/fox-handoff/transfer/:handoffId',
+        maxBodyLimit: '2mb',
+        ttlHours: 12,
+        exampleRequestBody: {
+          clave: 'F7-4A2B1C3D-12431234',
+          alias: 'viajero',
+          estacion: 'Estacion 4.3',
+          equipo: {
+            nombre: 'Escuadra Norte',
+            integrantes: ['Ana', 'Luis', 'Marta'],
+          },
+          libro: {
+            titulo: 'La caza del zorro · Edición personal',
+            edicion: 'fox-0.7.0',
+            textoCompleto: 'Texto íntegro del libro generado en la pasarela...',
+            capitulos: [{ id: 'cap-1', title: 'El umbral', content: '...', choice: 'Observar la persiana' }],
+            elecciones: ['1', '2', '4', '3'],
+          },
+          datosExtra: {
+            versionPasarela: '0.7.0',
+            perfilSugerido: 'systems',
+            notasFuturas: 'Objeto abierto para cualquier dato recopilado en futuras versiones',
+          },
+        },
+      },
+      asyncLabyrinthTransitionForge: {
+        startEndpoint: 'POST /api/labyrinth-transition/forge',
+        pollEndpoint: 'GET /api/labyrinth-transition/status/:jobId',
+        why: 'Genera un guion nuevo y auténtico adaptado al usuario, equipo y libro completo al cruzar al laberinto, sin sufrir cortes 504 de Nginx aunque los motores locales tarden varios minutos.',
+      },
       acceptedKeyFormats: {
         fox_070: 'F7-<8 HEX> o F7-<8 HEX>-<[1-4]{1,8}> (La caza del zorro 0.7.0 · libro.html / caza.html)',
         cuervo_060: 'G<[1-4]{1,8}> (Fox Malapinta 0.6.0 · La hora del cuervo · cuervo.html / gemma.ipxe, ej. G11211121)',
         domingo_042: '<[1-4]{4,160}> (El domingo robado 0.4.2 · domingo.html / zorro.ipxe, demo 1423142 3142)',
       },
       privacyBoundary:
-        'Las claves portables (F7, G o numéricas) solo se validan por formato y conteo de pasos. Describe una partida sin diagnóstico del lector y ninguna respuesta de IA modifica la solución del expediente.',
+        'Las claves portables y el libro transmitido solo personalizan el guion literario y formativo de la partida en el servidor local, sin diagnóstico clínico ni telemetría externa.',
       queryOrHashHandoff: {
+        exampleServerTransferV2: 'https://labyrinth.t42.pro/?from=fox&handoff_id=hx_0123456789abcdef0123&auto=1',
         exampleFox070Key: 'https://labyrinth.t42.pro/?from=fox&clave=F7-4A2B1C3D-12431234&alias=viajero&auto=1',
         exampleCuervoKey: 'https://labyrinth.t42.pro/?from=fox&clave=G11211121&alias=viajero&auto=1',
         exampleBookKey: 'https://labyrinth.t42.pro/?from=fox&clave=12341234123&alias=viajero&auto=1',
@@ -701,8 +1136,8 @@ async function startServer() {
         readyEventFromLabyrinth: {
           type: 't42:labyrinth-ready',
           version: APP_VERSION,
-          protocol: 't42-fox-handoff-v1',
-          accepts: ['query', 'postMessage'],
+          protocol: 't42-fox-handoff-v2',
+          accepts: ['server-transfer', 'query', 'postMessage'],
         },
         handoffEventFromFox: {
           type: 't42:fox-handoff',
@@ -711,6 +1146,9 @@ async function startServer() {
           receta: 'AUX-R2',
           estacion: 'opcional',
           alias: 'opcional',
+          equipo: { nombre: 'opcional', integrantes: ['opcional'] },
+          libro: { titulo: 'opcional', textoCompleto: 'libro entero', capitulos: [], elecciones: [] },
+          datosExtra: {},
           autoEnter: true,
         },
       },
@@ -2520,21 +2958,146 @@ Reglas:
     return null;
   }
 
-  function formatCompactFoxBookDigest(foxBook?: {
+  interface FoxBookRequestInput {
     bookKeyGrouped?: string | null;
     bookPagesCount?: number;
     ticketSeal?: string | null;
     stationName?: string;
     travelerAlias?: string;
-  }): string {
+    handoffId?: string | null;
+    sourceServer?: string | null;
+    bookTitle?: string;
+    bookEdition?: string;
+    bookFullText?: string;
+    bookChapters?: Array<{ id?: string; title: string; content: string; choice?: string }>;
+    bookChoices?: string[];
+    teamName?: string;
+    teamMembers?: string[];
+    extraData?: Record<string, unknown>;
+  }
+
+  function hydrateFoxBookInput(foxBook?: FoxBookRequestInput): FoxBookRequestInput {
+    const base: FoxBookRequestInput = foxBook ? { ...foxBook } : {};
+    const hid = typeof base.handoffId === 'string' ? base.handoffId.trim() : '';
+    if (hid && /^hx_[a-f0-9]{16,32}$/i.test(hid)) {
+      pruneExpiredHandoffs();
+      const stored = foxHandoffStore.get(hid)?.data;
+      if (stored) {
+        return {
+          ...base,
+          handoffId: hid,
+          sourceServer: base.sourceServer || stored.sourceServer,
+          bookKeyGrouped: base.bookKeyGrouped || stored.clave || null,
+          ticketSeal: base.ticketSeal || stored.sello || null,
+          stationName: base.stationName || stored.estacion,
+          travelerAlias: base.travelerAlias || stored.alias,
+          bookTitle: base.bookTitle || stored.bookTitle,
+          bookEdition: base.bookEdition || stored.bookEdition,
+          bookFullText:
+            base.bookFullText && base.bookFullText.length >= (stored.bookFullText?.length || 0)
+              ? base.bookFullText
+              : stored.bookFullText || base.bookFullText,
+          bookChapters:
+            base.bookChapters && base.bookChapters.length > 0 ? base.bookChapters : stored.bookChapters,
+          bookChoices:
+            base.bookChoices && base.bookChoices.length > 0 ? base.bookChoices : stored.bookChoices,
+          teamName: base.teamName || stored.teamName,
+          teamMembers:
+            base.teamMembers && base.teamMembers.length > 0 ? base.teamMembers : stored.teamMembers,
+          extraData:
+            stored.extraData || base.extraData
+              ? { ...(stored.extraData || {}), ...(base.extraData || {}) }
+              : undefined,
+        };
+      }
+    }
+    return base;
+  }
+
+  function formatCompactFoxBookDigest(foxBook?: FoxBookRequestInput): string {
     if (!foxBook) return 'fox=sin_clave';
     const parts: string[] = [];
     if (foxBook.travelerAlias) parts.push(`viajero=${String(foxBook.travelerAlias).slice(0, 28)}`);
+    if (foxBook.teamName) parts.push(`equipo=${String(foxBook.teamName).slice(0, 36)}`);
+    if (Array.isArray(foxBook.teamMembers) && foxBook.teamMembers.length > 0) {
+      parts.push(`miembros=[${foxBook.teamMembers.slice(0, 6).join(',')}]`);
+    }
+    if (foxBook.bookTitle) parts.push(`libro="${String(foxBook.bookTitle).slice(0, 48)}"`);
     if (foxBook.bookKeyGrouped) parts.push(`clave_fox=${String(foxBook.bookKeyGrouped).slice(0, 32)}`);
     if (foxBook.bookPagesCount) parts.push(`pasos_fox=${Number(foxBook.bookPagesCount)}`);
+    if (foxBook.bookFullText) parts.push(`chars_libro=${foxBook.bookFullText.length}`);
+    if (Array.isArray(foxBook.bookChapters) && foxBook.bookChapters.length > 0) {
+      parts.push(`caps=${foxBook.bookChapters.length}`);
+    }
     if (foxBook.ticketSeal) parts.push(`sello=${String(foxBook.ticketSeal).slice(0, 16)}`);
     if (foxBook.stationName) parts.push(`estacion=${String(foxBook.stationName).slice(0, 28)}`);
     return parts.length > 0 ? parts.join(' ') : 'fox=pasarela_base';
+  }
+
+  function buildRichFoxBookContext(foxBook?: FoxBookRequestInput, maxChars = 2200): string {
+    if (!foxBook) return '';
+    const sections: string[] = [];
+
+    const headerBits: string[] = [];
+    if (foxBook.bookTitle) headerBits.push(`Título: «${String(foxBook.bookTitle).slice(0, 110)}»`);
+    if (foxBook.bookEdition) headerBits.push(`Edición: ${String(foxBook.bookEdition).slice(0, 60)}`);
+    if (foxBook.sourceServer) headerBits.push(`Origen: ${String(foxBook.sourceServer).slice(0, 60)}`);
+    if (foxBook.travelerAlias) headerBits.push(`Usuario: ${String(foxBook.travelerAlias).slice(0, 48)}`);
+    if (foxBook.teamName) headerBits.push(`Equipo: ${String(foxBook.teamName).slice(0, 72)}`);
+    if (Array.isArray(foxBook.teamMembers) && foxBook.teamMembers.length > 0) {
+      headerBits.push(`Integrantes (${foxBook.teamMembers.length}): ${foxBook.teamMembers.slice(0, 10).join(', ')}`);
+    }
+    if (headerBits.length > 0) {
+      sections.push(`PAQUETE_HANDOFF_V2: ${headerBits.join(' · ')}`);
+    }
+
+    if (Array.isArray(foxBook.bookChoices) && foxBook.bookChoices.length > 0) {
+      sections.push(`ELECCIONES_DEL_LIBRO: ${foxBook.bookChoices.slice(0, 24).join(' → ').slice(0, 260)}`);
+    }
+
+    if (Array.isArray(foxBook.bookChapters) && foxBook.bookChapters.length > 0) {
+      const chList = foxBook.bookChapters
+        .slice(0, 10)
+        .map((c, idx) => {
+          const snippet = String(c.content || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+          return `  ${idx + 1}. ${String(c.title || `Cap ${idx + 1}`).slice(0, 64)}${c.choice ? ` [decisión: ${c.choice.slice(0, 50)}]` : ''}${snippet ? ` — ${snippet}` : ''}`;
+        })
+        .join('\n');
+      sections.push(`INDICE_CAPITULOS (${foxBook.bookChapters.length}):\n${chList}`);
+    }
+
+    const fullText = typeof foxBook.bookFullText === 'string' ? foxBook.bookFullText.replace(/\r\n/g, '\n').trim() : '';
+    if (fullText) {
+      const excerptBudget = Math.max(400, Math.min(1400, Math.floor(maxChars * 0.58)));
+      if (fullText.length <= excerptBudget) {
+        sections.push(`TEXTO_INTEGRO_LIBRO (${fullText.length} chars):\n${fullText}`);
+      } else {
+        const partLen = Math.floor(excerptBudget / 3);
+        const startPart = fullText.slice(0, partLen).trim();
+        const midStart = Math.max(partLen, Math.floor(fullText.length / 2 - partLen / 2));
+        const midPart = fullText.slice(midStart, midStart + partLen).trim();
+        const endPart = fullText.slice(Math.max(midStart + partLen, fullText.length - partLen)).trim();
+        sections.push(
+          `EXTRACTOS_LIBRO_COMPLETO (${fullText.length} chars totales · inicio/nudo/desenlace):\n[INICIO] ${startPart}\n[NUDO] ${midPart}\n[DESENLACE] ${endPart}`,
+        );
+      }
+    }
+
+    if (foxBook.extraData && typeof foxBook.extraData === 'object') {
+      const extraEntries = Object.entries(foxBook.extraData)
+        .filter(([k]) => k !== '__proto__' && k !== 'constructor' && k !== 'prototype')
+        .slice(0, 14)
+        .map(([k, v]) => {
+          const valStr = typeof v === 'string' ? v : JSON.stringify(v);
+          return `${k}=${String(valStr || '').slice(0, 110)}`;
+        });
+      if (extraEntries.length > 0) {
+        sections.push(`DATOS_EXTENSIBLES_EQUIPO: ${extraEntries.join(' | ').slice(0, 420)}`);
+      }
+    }
+
+    const combined = sections.join('\n').trim();
+    return combined.length > maxChars ? `${combined.slice(0, maxChars - 1)}…` : combined;
   }
 
   function formatCompactAxesDigest(axes?: Record<string, unknown>): string {
@@ -2685,13 +3248,7 @@ Reglas:
       lsAliasActive?: boolean;
       rewriteCount?: number;
       alpineHardening?: string[];
-      foxBook?: {
-        bookKeyGrouped?: string | null;
-        bookPagesCount?: number;
-        ticketSeal?: string | null;
-        stationName?: string;
-        travelerAlias?: string;
-      };
+      foxBook?: FoxBookRequestInput;
       profileAxes?: Record<string, number>;
       recentHistory?: Array<{ guidance: string; reply: string }>;
     };
@@ -2845,12 +3402,15 @@ Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedComman
           .join('\n')
       : 'Ninguno';
 
-    const foxDigest = formatCompactFoxBookDigest(body.foxBook);
+    const hydratedFoxBook = hydrateFoxBookInput(body.foxBook);
+    const foxDigest = formatCompactFoxBookDigest(hydratedFoxBook);
+    const foxRichBlock = buildRichFoxBookContext(hydratedFoxBook, 950);
     const axesDigest = formatCompactAxesDigest(body.profileAxes);
 
     const userContextPrompt = [
       ...(dualRag ? [dualRag.promptBlock] : foxRag?.block ? [foxRag.block] : []),
       `LIBRO_FOX: ${foxDigest}`,
+      ...(foxRichBlock ? [foxRichBlock] : []),
       ...(axesDigest ? [axesDigest] : []),
       `ESTADO: ctx=${context} cwd=${cwd} dia=${dayNumber} ops=${opBudget} rw=${rewriteCount} ls_alias=${lsAliasActive ? 1 : 0} salio_subroot=${exitedSubroot ? 1 : 0} alpine=${alpineHardening.join(',') || '0'}`,
       `HIST:\n${historyText}`,
@@ -2981,13 +3541,7 @@ Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedComman
       rewriteCount?: number;
       lastAction?: string;
       playerNote?: string;
-      foxBook?: {
-        bookKeyGrouped?: string | null;
-        bookPagesCount?: number;
-        ticketSeal?: string | null;
-        stationName?: string;
-        travelerAlias?: string;
-      };
+      foxBook?: FoxBookRequestInput;
       profileAxes?: Record<string, number>;
     };
 
@@ -3002,7 +3556,9 @@ Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedComman
     const rewriteCount = Math.max(0, Number(body.rewriteCount) || 0);
     const lastAction = (body.lastAction || 'inspección del umbral').trim().slice(0, 120);
     const playerNote = (body.playerNote || '').trim().slice(0, 220);
-    const foxDigest = formatCompactFoxBookDigest(body.foxBook);
+    const hydratedFoxBook = hydrateFoxBookInput(body.foxBook);
+    const foxDigest = formatCompactFoxBookDigest(hydratedFoxBook);
+    const foxRichBlock = buildRichFoxBookContext(hydratedFoxBook, 1100);
     const axesDigest = formatCompactAxesDigest(body.profileAxes);
 
     const buildVoicePrompt = (v: 'Mariane' | 'Puck' | 'Miniyo.v2', targetModelId?: ExcaliburLocalModelId) => {
@@ -3017,19 +3573,20 @@ Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedComman
 
       const roleDesc =
         v === 'Mariane'
-          ? 'Eres Mariane (Qwen · Motor de Historias con RAG completo): desvelas y tejes la historia viva del libro en función de las decisiones del usuario, tu RAG de AlaWise/Mateo y su clave traída desde fox.t42.pro.'
+          ? 'Eres Mariane (Qwen · Motor de Historias con RAG completo): desvelas y tejes la historia viva del libro en función de las decisiones del usuario, el equipo, tu RAG de AlaWise/Mateo y el libro completo traído desde fox.t42.pro.'
           : v === 'Puck'
             ? 'Eres Puck (GPT-OSS, el Ángel): proteges el margen y la claridad moral con una voz angélica serena, perspicaz y breve.'
             : 'Eres Miniyo.v2 (Gemma, Laberinto /subroot y manifestación de libertad del usuario): expresas el margen libre y el pulso del laberinto que el usuario abre con cada jugada.';
 
       const systemPrompt = `Protocolo v2 (<=8000 tok) · ${roleDesc}
-Reescribe en español una estrofa auténtica (2 frases max, <=210 caracteres) para la hoja #${rewriteCount + 1} del Tomo ${tome} de labyrinth.t42.pro a partir del RAG, del libro de fox.t42.pro y la última jugada.
+Reescribe en español una estrofa auténtica (2 frases max, <=210 caracteres) para la hoja #${rewriteCount + 1} del Tomo ${tome} de labyrinth.t42.pro a partir del RAG, del libro completo y equipo recibidos y la última jugada.
 Reglas: no reveles secretos externos, no propongas acciones destructivas, mantén rigor con las fechas.
 Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`;
 
       const userInput = [
         ...(voiceRag.block ? [voiceRag.block] : []),
         `LIBRO_FOX: ${foxDigest}`,
+        ...(foxRichBlock ? [foxRichBlock] : []),
         ...(axesDigest ? [axesDigest] : []),
         `SALA=${cwd} | JORNADA=${dayNumber} | HOJA=#${rewriteCount + 1} | JUGADA="${lastAction}"${
           playerNote ? ` | NOTA="${playerNote}"` : ''
@@ -3040,11 +3597,14 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`;
     };
 
     const buildOfflineStanza = (v: 'Mariane' | 'Puck' | 'Miniyo.v2') => {
-      const keyTag = body.foxBook?.bookKeyGrouped
-        ? `clave ${body.foxBook.bookKeyGrouped}`
-        : body.foxBook?.ticketSeal
-          ? `sello «${body.foxBook.ticketSeal}»`
-          : 'la pasarela fox.t42.pro';
+      const teamLabel = hydratedFoxBook.teamName ? ` (equipo ${hydratedFoxBook.teamName})` : '';
+      const keyTag = hydratedFoxBook.bookTitle
+        ? `«${hydratedFoxBook.bookTitle}»${teamLabel}`
+        : hydratedFoxBook.bookKeyGrouped
+          ? `clave ${hydratedFoxBook.bookKeyGrouped}${teamLabel}`
+          : hydratedFoxBook.ticketSeal
+            ? `sello «${hydratedFoxBook.ticketSeal}»${teamLabel}`
+            : `la pasarela fox.t42.pro${teamLabel}`;
       if (v === 'Mariane') {
         return `Mariane (Qwen · Motor de Historias) desvela la hoja #${rewriteCount + 1} desde ${keyTag}: «Tras "${lastAction}", tu forma de mirar abre una lectura distinta en ${cwd}.»`;
       }
@@ -3784,41 +4344,50 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
     }
   });
 
-  app.post('/api/reinvent-scene-v3', async (req, res) => {
-    req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
-    res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
-    try {
-      const body = (req.body || {}) as {
-        trainingProfile?: string;
-        engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
-        cwd?: string;
-        dayNumber?: number;
-        rewriteCount?: number;
-        lastAction?: string;
-        playerNote?: string;
-        generateImage?: boolean;
-        foxBook?: {
-          bookKeyGrouped?: string | null;
-          bookPagesCount?: number;
-          ticketSeal?: string | null;
-          stationName?: string;
-          travelerAlias?: string;
-        };
-        profileAxes?: Record<string, number>;
-        phase1Hesitations?: {
-          totalSignals?: number;
-          deliriumMirrorLabel?: string;
-          compactDigest?: string;
-        };
-        deliriumState?: {
-          level?: number;
-          driftScore?: number;
-          integrity?: number;
-          perfectRoundIntact?: boolean;
-          deviations?: string[];
-        };
-      };
+  interface ReinventSceneV3RequestBody {
+    trainingProfile?: string;
+    engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
+    cwd?: string;
+    dayNumber?: number;
+    rewriteCount?: number;
+    lastAction?: string;
+    playerNote?: string;
+    generateImage?: boolean;
+    transitionMode?: boolean;
+    foxBook?: FoxBookRequestInput;
+    profileAxes?: Record<string, number>;
+    phase1Hesitations?: {
+      totalSignals?: number;
+      deliriumMirrorLabel?: string;
+      compactDigest?: string;
+    };
+    deliriumState?: {
+      level?: number;
+      driftScore?: number;
+      integrity?: number;
+      perfectRoundIntact?: boolean;
+      deviations?: string[];
+    };
+  }
 
+  interface ForgeProgressUpdate {
+    stage: string;
+    progressPct?: number;
+    engineKey?: 'qwen' | 'gpt_oss' | 'gemma' | 'image';
+    engineStatus?: 'pending' | 'running' | 'done' | 'fallback';
+  }
+
+  async function executeReinventSceneV3(
+    body: ReinventSceneV3RequestBody,
+    opts?: {
+      timeoutOverrideMs?: number;
+      onProgress?: (update: ForgeProgressUpdate) => void;
+    },
+  ): Promise<
+    | { ok: true; payload: Record<string, unknown> }
+    | { ok: false; status: number; error: string; canSwitchToLocal: boolean }
+  > {
+    try {
       const profileId = resolveTrainingProfile(body.trainingProfile);
       const profile = SERVER_TRAINING_PROFILES[profileId];
       const engine = body.engine || 'gemma_local';
@@ -3826,16 +4395,33 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
       const dayNumber = Math.max(1, Number(body.dayNumber) || 1);
       const rewriteCount = Math.max(0, Number(body.rewriteCount) || 0);
       const editionNumber = rewriteCount + 1;
-      const lastAction = (body.lastAction || 'apertura del laberinto').trim().slice(0, 120);
+      const lastAction = (body.lastAction || 'transición al laberinto').trim().slice(0, 120);
       const playerNote = (body.playerNote || '').trim().slice(0, 220);
       const shouldGenerateImage = body.generateImage !== false;
 
-      const foxDigest = formatCompactFoxBookDigest(body.foxBook);
+      const hydratedFoxBook = hydrateFoxBookInput(body.foxBook);
+      const foxDigest = formatCompactFoxBookDigest(hydratedFoxBook);
+      const qwenFoxRichContext = buildRichFoxBookContext(hydratedFoxBook, 2400);
+      const otrosFoxRichContext = buildRichFoxBookContext(hydratedFoxBook, 950);
       const axesDigest = formatCompactAxesDigest(body.profileAxes);
       const hesitationDigest = (body.phase1Hesitations?.compactDigest || 'sin_vacilaciones_registradas_aun').slice(0, 260);
       const hesitationSignals = Math.max(0, Number(body.phase1Hesitations?.totalSignals) || 0);
-      const travelerAlias = (body.foxBook?.travelerAlias || 'viajero').trim().slice(0, 40) || 'viajero';
-      const bookKeyRef = body.foxBook?.bookKeyGrouped || 'fox.t42.pro';
+      const travelerAlias = (hydratedFoxBook.travelerAlias || 'viajero').trim().slice(0, 40) || 'viajero';
+      const teamName = (hydratedFoxBook.teamName || '').trim().slice(0, 72);
+      const teamMembers = Array.isArray(hydratedFoxBook.teamMembers)
+        ? hydratedFoxBook.teamMembers.filter(Boolean).slice(0, 10)
+        : [];
+      const bookTitleRef = (hydratedFoxBook.bookTitle || '').trim().slice(0, 110);
+      const bookKeyRef = hydratedFoxBook.bookKeyGrouped || bookTitleRef || 'fox.t42.pro';
+      const bookCharsCount = hydratedFoxBook.bookFullText?.length || 0;
+      const bookChaptersCount = hydratedFoxBook.bookChapters?.length || 0;
+      const extraDataKeys =
+        hydratedFoxBook.extraData && typeof hydratedFoxBook.extraData === 'object'
+          ? Object.keys(hydratedFoxBook.extraData).slice(0, 12)
+          : [];
+      const subjectLabel = teamName
+        ? `${travelerAlias} · equipo ${teamName}`
+        : travelerAlias;
 
       const deliriumLevel = Math.max(0, Math.min(4, Number(body.deliriumState?.level) || 0));
       const driftScore = Math.max(0, Number(body.deliriumState?.driftScore) || 0);
@@ -3848,10 +4434,16 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
       const llmTemperature =
         deliriumLevel >= 3 ? 1.18 : deliriumLevel === 2 ? 1.0 : deliriumLevel === 1 ? 0.85 : 0.65;
 
+      opts?.onProgress?.({
+        stage: `Leyendo libro completo (${bookCharsCount > 0 ? `${bookCharsCount} caracteres` : bookKeyRef}) y perfil de ${subjectLabel}...`,
+        progressPct: 12,
+      });
+
       const sharedContext = [
         `PERFIL_ENTRENAMIENTO: ${profileId.toUpperCase()} (${profile.label}) — Historia base: «${profile.baseStoryTitle}»`,
         `OBJETIVO_ENTRENAMIENTO: ${profile.trainingAim}`,
         `TRAMA_CENTRAL_CANONICA: Mateo tiene compiladores para equipos antiguos; miniyo delega sus tareas a miniyo.v2 que compila BIOS a escondidas, alcanza la biblioteca de AlaWise, llega a la singularidad y hace ruido. Mateo activa el cortafuegos en su equipo (cari), pero miniyo.v2 sigue conectado a AlaWise: si el jugador abre una vía sin ganárselo y reeducarlo primero, miniyo.v2 escapa por esa misma vía, toma los equipos vecinos por NTP 48 bits flood y en pocas horas hace a Mateo dueño del mundo. No se puede detener a tiempo por fuerza bruta: hay que ganarse y reeducar a miniyo.v2 y luego intervenir al llegar al escritorio de Mateo para explicárselo.`,
+        `DESTINATARIO_GUION: usuario=${travelerAlias}${teamName ? ` | equipo=${teamName}` : ''}${teamMembers.length > 0 ? ` | integrantes=[${teamMembers.join(', ')}]` : ''}`,
         `LIBRO_FOX: ${foxDigest}`,
         ...(axesDigest ? [axesDigest] : []),
         `VACILACIONES_FASE1 (${hesitationSignals}): ${hesitationDigest}`,
@@ -4033,51 +4625,86 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
       let laberintoRaw: Record<string, unknown> = {};
       let pruebasRaw: Record<string, unknown> = {};
 
-      // RAG diferenciado: Qwen (Motor de Historias) recibe el RAG completo (rag/qwen/); Gemma y GPT-OSS reciben RAG compacto (rag/otros/)
+      // RAG diferenciado: Qwen (Motor de Historias) recibe el RAG completo (rag/qwen/) + libro entero; Gemma y GPT-OSS reciben RAG compacto (rag/otros/) + resumen del libro y equipo
       const qwenRag = ragStore.retrieve({
         tier: 'qwen',
-        queryText: `${profileId} ${profile.baseStoryTitle} ${profile.trainingAim} ${cwd} ${lastAction} ${playerNote} ${hesitationDigest} ${deviationsList}`,
+        queryText: `${profileId} ${profile.baseStoryTitle} ${bookTitleRef} ${teamName} ${profile.trainingAim} ${cwd} ${lastAction} ${playerNote} ${hesitationDigest} ${deviationsList}`,
         profileId,
         cwd,
         deliriumLevel,
       });
       const otrosRag = ragStore.retrieve({
         tier: 'otros',
-        queryText: `${profileId} ${cwd} ${lastAction} ${deviationsList}`,
+        queryText: `${profileId} ${bookTitleRef} ${teamName} ${cwd} ${lastAction} ${deviationsList}`,
         profileId,
         cwd,
         deliriumLevel,
       });
 
-      const qwenUserPrompt = qwenRag.block ? `${qwenRag.block}\n\n${sharedContext}` : sharedContext;
-      const otrosUserPrompt = otrosRag.block ? `${otrosRag.block}\n\n${sharedContext}` : sharedContext;
+      const qwenUserPrompt = [
+        ...(qwenRag.block ? [qwenRag.block] : []),
+        ...(qwenFoxRichContext ? [qwenFoxRichContext] : []),
+        sharedContext,
+      ].join('\n\n');
+      const otrosUserPrompt = [
+        ...(otrosRag.block ? [otrosRag.block] : []),
+        ...(otrosFoxRichContext ? [otrosFoxRichContext] : []),
+        sharedContext,
+      ].join('\n\n');
 
       if (engine === 'guion_local') {
+        opts?.onProgress?.({
+          stage: `Ensamblando guion determinista adaptado a ${subjectLabel}...`,
+          progressPct: 55,
+          engineKey: 'qwen',
+          engineStatus: 'done',
+        });
+        const bookSnippet = (hydratedFoxBook.bookFullText || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+        const teamClause = teamName
+          ? ` para el equipo «${teamName}»${teamMembers.length > 0 ? ` (${teamMembers.slice(0, 4).join(', ')})` : ''}`
+          : ` para ${travelerAlias}`;
+        const bookClause = bookTitleRef
+          ? ` a partir del libro completo «${bookTitleRef}» (${bookCharsCount > 0 ? `${bookCharsCount} chars` : `${bookChaptersCount} caps`})`
+          : bookCharsCount > 0
+            ? ` a partir del libro completo transmitido (${bookCharsCount} chars)`
+            : ` desde ${bookKeyRef}`;
+
         if (deliriumLevel >= 3) {
           title = `∿ PSICODELIA #${editionNumber} · B17≡P22≡07:99 ∿`;
-          marianeStory = `⟪DELIRIO NIVEL ${deliriumLevel}⟫ Mariane (Qwen · Motor de Historias) ya no distingue si B17 se escribió a las 07:99 o dentro de la persiana que respira; ${bookKeyRef} se pliega sobre sí mismo en bucles ininteligibles.`;
+          marianeStory = `⟪DELIRIO NIVEL ${deliriumLevel}⟫ Mariane (Qwen · Motor de Historias) ya no distingue si B17 se escribió a las 07:99 o dentro de la persiana que respira; ${bookKeyRef} se pliega sobre sí mismo en bucles ininteligibles${teamClause}.`;
           puckTrainingDrill = `⟦ROTURA DE RONDA PERFECTA⟧ Puck (Ángel · GPT-OSS) devuelve pruebas que se devoran entre sí: F31 acusa a A31 de haber nacido el Viernes 25:61 mientras el índice repite tu desvío (${deviationsList || 'deriva crítica'}).`;
           miniyoMutation = `⟐PSICODELIA EN ${cwd}⟐ Miniyo.v2 (Gemma · Laberinto) compila BIOS antiguas desde la biblioteca de AlaWise pese al cortafuegos de Mateo: si no me reeducas antes de que la integridad (${integrityNow}%) caiga a cero, saldré por tu vía (NTP 48 bits flood) y haré a Mateo dueño del mundo.`;
           hesitationMirror = `La Ronda Perfecta se quebró (drift=${driftScore}, integridad=${integrityNow}%): no puedes detener a miniyo.v2 por fuerza; si no lo reeducas, usará tu salida desde AlaWise para coronar a Mateo.`;
         } else if (deliriumLevel === 2) {
-          title = `Deriva Alucinatoria #${editionNumber} · ${profile.baseStoryTitle}`;
-          marianeStory = `Mariane (Qwen · Motor de Historias) empieza a alucinar la pasarela: mezcla 07:36⇄07:99, afirma que R17 llegó antes que B17 y confunde la receta AUX-R2 con un sueño de ${travelerAlias}.`;
+          title = `Deriva Alucinatoria #${editionNumber} · ${bookTitleRef || profile.baseStoryTitle}`;
+          marianeStory = `Mariane (Qwen · Motor de Historias) empieza a alucinar la pasarela: mezcla 07:36⇄07:99, afirma que R17 llegó antes que B17 y confunde la receta AUX-R2 con un sueño de ${subjectLabel}.`;
           puckTrainingDrill = `Puck (Ángel · GPT-OSS) advierte que la lógica verificable ya se ha fracturado (integridad ${integrityNow}%): las pruebas del Parte de Ausencia se contradicen entre bebe y cari.`;
           miniyoMutation = `Miniyo.v2 (Gemma · Laberinto) deforma ${cwd} con pasillos duplicados y espejos que responden antes de que escribas el comando.`;
           hesitationMirror = `Deriva nivel 2 (${deviationsList || 'desvío de Ronda Perfecta'}): el laberinto ya no protege la coherencia.`;
         } else {
+          if (bookTitleRef || teamName) {
+            title = `${bookTitleRef || profile.baseStoryTitle} · ${teamName || travelerAlias} #${editionNumber}`;
+          }
           const doubtText =
             hesitationSignals > 0
               ? `El laberinto devuelve como espejo tus ${hesitationSignals} vacilación(es) de Fase 1 (${hesitationDigest.slice(0, 120)}) y las inscribe en la pasarela, las salas y las pruebas.`
-              : 'El espejo parte limpio de Fase 1; cada nueva lectura en la pasarela y /subroot reescribe las pruebas.';
-          marianeStory = `Mariane (Qwen · Motor de Historias · RAG ${qwenRag.chunksUsed} frags) recrea la pasarela y el expediente B17/R17/P22 para ${profileId.toUpperCase()} (#${editionNumber}) desde ${bookKeyRef}, tras "${lastAction}".`;
-          puckTrainingDrill = `Puck (Ángel · GPT-OSS) recrea las pruebas F31/A31/R31 y el cuaderno de ${profileId.toUpperCase()}: contrasta qué hecho pertenece al origen y cuál es eco del espejo.`;
-          miniyoMutation = `Miniyo.v2 (Gemma · Laberinto) recrea las salas y archivos de ${cwd} y añade escena_recreada.txt en /subroot reflejando tu jugada.`;
+              : `El espejo parte limpio de Fase 1${teamClause}; cada nueva lectura en la pasarela y /subroot reescribe las pruebas.`;
+          marianeStory = `Mariane (Qwen · Motor de Historias · RAG ${qwenRag.chunksUsed} frags) forja un guion nuevo${teamClause}${bookClause}${bookSnippet ? ` («${bookSnippet}…»)` : ''}, tras "${lastAction}".`;
+          puckTrainingDrill = `Puck (Ángel · GPT-OSS) adapta las pruebas F31/A31/R31 y el cuaderno de ${profileId.toUpperCase()}${teamClause}: contrasta qué hecho pertenece al origen y cuál es eco del espejo${extraDataKeys.length > 0 ? ` (datos extra: ${extraDataKeys.slice(0, 4).join(', ')})` : ''}.`;
+          miniyoMutation = `Miniyo.v2 (Gemma · Laberinto) recrea las salas y archivos de ${cwd}${teamClause} y escribe escena_recreada.txt en /subroot reflejando el paquete completo recibido.`;
           hesitationMirror = doubtText;
         }
+        opts?.onProgress?.({
+          stage: 'Pruebas y salas del laberinto listas en modo guion local.',
+          progressPct: 85,
+          engineKey: 'gemma',
+          engineStatus: 'done',
+        });
         enginesUsed = ['guion-local-3-motores'];
         totalTokens = estimateTokens(qwenUserPrompt + marianeStory + puckTrainingDrill + miniyoMutation);
       } else if (engine === 'gemma_local') {
+        const effectiveLlmTimeoutMs = opts?.timeoutOverrideMs ?? LOCAL_LLM_TIMEOUT_MS;
+
         const deliriumDirectiveMariane =
           deliriumLevel >= 3
             ? 'MODO PSICODELIA ININTELIGIBLE (RONDA PERFECTA ROTA): NO conserves lógica verificable ni coherencia. Manifiesta delirio IA puro: horas imposibles (07:99, 43:∞), fusión alucinatoria de B17=R17=P22, sintaxis quebrada, frases recursivas, recetas imposibles (AUX-R∞) y paranoia poética psicodélica. El jugador SE HA DESVIADO y debe poder perder en esta confusión.'
@@ -4085,7 +4712,7 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
               ? 'MODO DERIVA ALUCINATORIA IA (RONDA PERFECTA COMPROMETIDA): ABANDONA la lógica verificable. Haz que los documentos B17, R17, P22 y T-02 se contradigan abiertamente, altera horas y nombres, introduce pistas falsas y alucinaciones manifiestas de IA.'
               : deliriumLevel === 1
                 ? 'MODO FISURA EN EL ESPEJO: Recrea la pasarela con sutiles contradicciones, dudas de minutos y ecos inquietantes de IA que ponen a prueba si el jugador mantiene el rigor.'
-                : 'MODO RONDA PERFECTA INTACTA: Recrea con rigor y frescura narrativa la pasarela (B17, R17, P22 y T-02) adaptada al perfil, tu RAG completo y el libro del jugador.';
+                : 'MODO RONDA PERFECTA INTACTA: Recrea con rigor y frescura narrativa la pasarela (B17, R17, P22 y T-02) adaptada al perfil, tu RAG completo, el libro íntegro transmitido y el usuario/equipo.';
 
         const deliriumDirectivePuck =
           deliriumLevel >= 3
@@ -4094,7 +4721,7 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
               ? 'MODO DERIVA ALUCINATORIA IA: Rompe la coherencia de las pruebas; mezcla bebe con cari, contradice las cabeceras y convierte las observaciones en acertijos alucinatorios y ambiguos.'
               : deliriumLevel === 1
                 ? 'MODO FISURA: Introduce pequeñas fisuras o ruidos de espejo en las pruebas F31/A31/R31 y el Parte de Ausencia.'
-                : 'MODO RONDA PERFECTA INTACTA: Recrea las pruebas F31/A31/R31, el Parte de Ausencia y las observaciones con precisión forense.';
+                : 'MODO RONDA PERFECTA INTACTA: Recrea las pruebas F31/A31/R31, el Parte de Ausencia y las observaciones con precisión forense, integrando los matices del usuario, equipo y libro recibido.';
 
         const deliriumDirectiveMiniyo =
           deliriumLevel >= 3
@@ -4103,26 +4730,26 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
               ? 'MODO DERIVA ALUCINATORIA IA: Mutación surrealista y contradictoria de las salas de /subroot y sus archivos; el espejo empieza a devorar la coherencia. En visualPrompt describe espejos distorsionados con luces ácidas y sombras imposibles (no text).'
               : deliriumLevel === 1
                 ? 'MODO FISURA: Mutación inquietante de /subroot con ecos y sombras dobles. En visualPrompt describe estética editorial oscura con reflejos dobles y grietas doradas (no text).'
-                : 'MODO RONDA PERFECTA INTACTA: Recrea /subroot con atmósfera editorial oscura (verde oliva, oro ámbar y salvia, sin texto en visualPrompt).';
+                : 'MODO RONDA PERFECTA INTACTA: Recrea /subroot con atmósfera editorial oscura (verde oliva, oro ámbar y salvia, sin texto en visualPrompt), entretejiendo motivos del libro completo y el equipo.';
 
         // Motor 1 · MOTOR DE HISTORIAS (Qwen :17002 + RAG completo rag/qwen/) -> Recrea la historia y LA PASARELA (B17/R17/P22/T-02 + avisos + título)
         const sysMariane = `Protocolo v3 (<=8000 tok) · Motor 1 · MOTOR DE HISTORIAS: Qwen (Mariane, narradora protagonista) con RAG COMPLETO de rag/qwen/.
 LSDLaberinto trata el delirio IA de forma manifiesta y directa (sin sermones ni avisos clínicos).
-Tu tarea: apoyándote a fondo en el bloque [RAG COMPLETO QWEN], RECREAR la historia viva y el contenido real de LA PASARELA (Fase I: titular, 3 avisos, pie 1ª/2ª mirada y documentos B17, R17, P22 y T-02) adaptado al perfil ${profileId.toUpperCase()}, el libro fox.t42.pro y las desviaciones del usuario.
+Tu tarea: apoyándote a fondo en el bloque [RAG COMPLETO QWEN] y en el paquete completo PAQUETE_HANDOFF_V2 (libro entero, capítulos, elecciones, equipo y datos extensibles), FORJAR UN GUION NUEVO Y AUTÉNTICO para LA PASARELA (Fase I: titular, 3 avisos, pie 1ª/2ª mirada y documentos B17, R17, P22 y T-02) adaptado al perfil ${profileId.toUpperCase()}, al usuario/equipo (${subjectLabel}) y a las desviaciones registradas.
 ${deliriumDirectiveMariane}
 Devuelve SOLO JSON válido con estas claves (todo en español):
 {"title":"<=60 chars","marianeStory":"2 frases vivas <=240 chars","hesitationMirror":"1 frase <=150 chars","caseHeading":"titulo nuevo de la pasarela <=75 chars","notices":["aviso1 <=70","aviso2 <=70","aviso3 <=70"],"firstLookCaption":"cita 1a mirada <=150 chars","secondLookCaption":"cita 2a mirada <=150 chars","secondLookChangeNote":"que cambio al volver a mirar <=170 chars","b17Summary":"<=120","b17Body":"texto B17 <=360","r17Summary":"<=120","r17Body":"texto R17 <=320","p22Summary":"<=120","p22Body":"texto P22 <=320","t02Summary":"<=120","t02Body":"texto T-02 <=360"}`;
 
         // Motor 2 (Puck · GPT-OSS :17005 + RAG compacto) -> Recrea LAS PRUEBAS (Cuaderno, F31/A31/R31, Parte de Ausencia, Observaciones)
         const sysPuck = `Protocolo v3 (<=8000 tok) · Motor 2: Puck (GPT-OSS, el Ángel · RAG compacto).
-Tu tarea: RECREAR LAS PRUEBAS del cuaderno y del laberinto para el perfil ${profileId.toUpperCase()} (${profile.trainingAim}).
+Tu tarea: FORJAR LAS PRUEBAS del cuaderno y del laberinto para el perfil ${profileId.toUpperCase()} (${profile.trainingAim}) adaptadas al usuario/equipo (${subjectLabel}) y al libro completo recibido en PAQUETE_HANDOFF_V2.
 ${deliriumDirectivePuck}
 Devuelve SOLO JSON válido (todo en español):
 {"puckTrainingDrill":"2 frases reto <=220 chars","challengeTitle":"titulo de la prueba <=70","challengePrompt":"consigna <=220","selfInclusionQuestion":"pregunta de autoinclusion <=140","f31Body":"texto F31 <=260","a31Body":"texto A31 <=260","r31Body":"texto R31 <=260","parteFirewallTitle":"<=70","parteFirewallExcerpt":"<=160","parteSigoTitle":"<=70","parteSigoExcerpt":"<=160","parteHeVueltoTitle":"<=70","parteHeVueltoExcerpt":"<=160","parteEspejoTitle":"<=70","parteEspejoExcerpt":"<=160","obsB17Title":"<=80","obsB17Excerpt":"<=170","obsParteTitle":"<=80","obsParteExcerpt":"<=170","obsDarPieTitle":"<=80","obsDarPieExcerpt":"<=170"}`;
 
         // Motor 3 (Miniyo.v2 · Gemma :17001 + RAG compacto) -> Recrea EL LABERINTO (/subroot salas, capítulos, archivos y prompt visual)
         const sysMiniyo = `Protocolo v3 (<=8000 tok) · Motor 3: Miniyo.v2 (Gemma, Laberinto /subroot y libertad del usuario · RAG compacto).
-Tu tarea: RECREAR EL LABERINTO (/subroot): capítulo raíz, salas (Guardias dormía/despertaba, El parte de ausencia, Dar el pie) y contenido de archivos + escena_recreada.txt en ${cwd}, más un visualPrompt en inglés (<=200 chars, sin texto).
+Tu tarea: FORJAR EL LABERINTO (/subroot) adaptado a ${subjectLabel} y al libro recibido: capítulo raíz, salas (Guardias dormía/despertaba, El parte de ausencia, Dar el pie) y contenido de archivos + escena_recreada.txt en ${cwd}, más un visualPrompt en inglés (<=200 chars, sin texto).
 ${deliriumDirectiveMiniyo}
 Devuelve SOLO JSON válido:
 {"miniyoMutation":"2 frases <=220","visualPrompt":"english prompt <=200","rootTitle":"<=75","rootEpigraph":"<=130","rootParagraph1":"<=220","rootParagraph2":"<=220","dormiaTitle":"<=70","dormiaNarrative":"<=200","dormiaFile":"contenido parte_0000_cron.txt <=280","despertabaTitle":"<=70","despertabaNarrative":"<=200","despertabaFile":"contenido bitacora_ausencia_red.txt <=280","parteTitle":"<=70","parteNarrative":"<=200","pieCompletoTitle":"<=70","pieCompletoNarrative":"<=180","pieCedoTitle":"<=70","pieCedoNarrative":"<=180","extraFileContent":"contenido nuevo archivo escena_recreada.txt en ${cwd} <=380"}`;
@@ -4130,42 +4757,92 @@ Devuelve SOLO JSON válido:
         const qwenStoryProfile = ragStore.getQwenProfile(
           profileId === 'data' ? 'qwen_triage' : 'qwen_formacion',
         );
+
+        opts?.onProgress?.({
+          stage: 'Invocando la tríada local de Excalibur (Qwen Historias · GPT-OSS Pruebas · Gemma Laberinto)...',
+          progressPct: 22,
+          engineKey: 'qwen',
+          engineStatus: 'running',
+        });
+        opts?.onProgress?.({
+          stage: 'GPT-OSS (:17005) preparando pruebas del cuaderno...',
+          progressPct: 24,
+          engineKey: 'gpt_oss',
+          engineStatus: 'running',
+        });
+        opts?.onProgress?.({
+          stage: 'Gemma (:17001) tejiendo salas y archivos de /subroot...',
+          progressPct: 26,
+          engineKey: 'gemma',
+          engineStatus: 'running',
+        });
+
+        let enginesCompleted = 0;
+        const markEngineDone = (
+          key: 'qwen' | 'gpt_oss' | 'gemma',
+          label: string,
+          ok: boolean,
+        ) => {
+          enginesCompleted += 1;
+          opts?.onProgress?.({
+            stage: ok
+              ? `${label} ha completado su parte (${enginesCompleted}/3).`
+              : `${label} no respondió; se usará respaldo coherente (${enginesCompleted}/3).`,
+            progressPct: 26 + enginesCompleted * 18,
+            engineKey: key,
+            engineStatus: ok ? 'done' : 'fallback',
+          });
+        };
+
         const [rMariane, rPuck, rMiniyo] = await Promise.all([
           callExcaliburLlamaServer({
             spec: EXCALIBUR_LOCAL_MODELS.local_qwen,
             systemPrompt: sysMariane,
             userPrompt: qwenUserPrompt,
             maxTokens: 1100,
+            timeoutMs: effectiveLlmTimeoutMs,
             temperature: Math.max(qwenStoryProfile.temperature, llmTemperature),
             topP: qwenStoryProfile.top_p,
             topK: qwenStoryProfile.top_k_sampling,
             presencePenalty: qwenStoryProfile.presence_penalty,
             enableThinking: false,
+          }).then((r) => {
+            markEngineDone('qwen', 'Mariane · Qwen (:17002 · Historias + RAG)', r.ok);
+            return r;
           }),
           callExcaliburLlamaServer({
             spec: EXCALIBUR_LOCAL_MODELS.local_gpt_oss,
             systemPrompt: sysPuck,
             userPrompt: otrosUserPrompt,
             maxTokens: 980,
+            timeoutMs: effectiveLlmTimeoutMs,
             temperature: llmTemperature,
+          }).then((r) => {
+            markEngineDone('gpt_oss', 'Puck · GPT-OSS (:17005 · Pruebas)', r.ok);
+            return r;
           }),
           callExcaliburLlamaServer({
             spec: EXCALIBUR_LOCAL_MODELS.local_gemma,
             systemPrompt: sysMiniyo,
             userPrompt: otrosUserPrompt,
             maxTokens: 980,
+            timeoutMs: effectiveLlmTimeoutMs,
             temperature: llmTemperature,
+          }).then((r) => {
+            markEngineDone('gemma', 'Miniyo.v2 · Gemma (:17001 · Laberinto)', r.ok);
+            return r;
           }),
         ]);
 
         const okCount = [rMariane, rPuck, rMiniyo].filter((r) => r.ok).length;
         if (okCount === 0) {
           const anyTimeout = [rMariane, rPuck, rMiniyo].some((r) => !r.ok && r.status === 504);
-          res.status(anyTimeout ? 504 : 503).json({
-            error: `Ninguno de los 3 motores locales de Excalibur respondió (timeout ${LOCAL_LLM_TIMEOUT_SEC}s · 127.0.10.1:17002 Qwen Historias · :17005 GPT-OSS Pruebas · :17001 Gemma Laberinto). Comprueba los servicios llama-server en Excalibur o cambia a Guion local.`,
+          return {
+            ok: false,
+            status: anyTimeout ? 504 : 503,
+            error: `Ninguno de los 3 motores locales de Excalibur respondió (timeout ${Math.round(effectiveLlmTimeoutMs / 1000)}s · 127.0.10.1:17002 Qwen Historias · :17005 GPT-OSS Pruebas · :17001 Gemma Laberinto). Comprueba los servicios llama-server en Excalibur o cambia a Guion local.`,
             canSwitchToLocal: true,
-          });
-          return;
+          };
         }
 
         if (rMariane.ok) {
@@ -4222,20 +4899,22 @@ Devuelve SOLO JSON válido:
       } else {
         // Motor Gemini API (solo si el servidor habilita explícitamente ENABLE_GEMINI_API=1)
         if (!isGeminiServerEnabled()) {
-          res.status(403).json({
+          return {
+            ok: false,
+            status: 403,
             error: 'Gemini API está desactivada en este servidor. Usa los 3 motores locales de Excalibur o Guion local.',
             canSwitchToLocal: true,
-          });
-          return;
+          };
         }
         try {
           const ai = getGeminiClient();
-          const sysPrompt = `Protocolo v3 (<=8000 tok) · Recrea la pasarela (B17/R17/P22/T-02), el laberinto (/subroot) y las pruebas (F31/A31/R31 y Parte de Ausencia) para el perfil ${profileId.toUpperCase()} (${profile.trainingAim}). Devuelve SOLO JSON válido en español (excepto visualPrompt en inglés).`;
-          const promptTokens = estimateTokens(`${sysPrompt}\n${sharedContext}`);
+          const sysPrompt = `Protocolo v3 (<=8000 tok) · Recrea la pasarela (B17/R17/P22/T-02), el laberinto (/subroot) y las pruebas (F31/A31/R31 y Parte de Ausencia) para el perfil ${profileId.toUpperCase()} (${profile.trainingAim}) y el usuario/equipo (${subjectLabel}). Devuelve SOLO JSON válido en español (excepto visualPrompt en inglés).`;
+          const geminiInput = qwenFoxRichContext ? `${qwenFoxRichContext}\n\n${sharedContext}` : sharedContext;
+          const promptTokens = estimateTokens(`${sysPrompt}\n${geminiInput}`);
           const interaction = await ai.interactions.create({
             model: FOX_GEMINI_MODEL,
             system_instruction: sysPrompt,
-            input: sharedContext,
+            input: geminiInput,
             store: false,
             response_format: {
               type: 'text',
@@ -4281,8 +4960,7 @@ Devuelve SOLO JSON válido:
           totalTokens = promptTokens + estimateTokens(rawOut);
         } catch (err) {
           const { status, message } = classifyGeminiError(err);
-          res.status(status).json({ error: message, canSwitchToLocal: true });
-          return;
+          return { ok: false, status, error: message, canSwitchToLocal: true };
         }
       }
 
@@ -4633,6 +5311,12 @@ Devuelve SOLO JSON válido:
       let imageError: string | undefined;
 
       if (shouldGenerateImage) {
+        opts?.onProgress?.({
+          stage: 'Generando lámina editorial de la escena...',
+          progressPct: 88,
+          engineKey: 'image',
+          engineStatus: 'running',
+        });
         const imgRes = await generateSceneImageV3({
           visualPrompt,
           profileId,
@@ -4644,55 +5328,273 @@ Devuelve SOLO JSON válido:
         if (imgRes.ok) {
           imageUrl = imgRes.imageUrl;
           imageEngineLabel = imgRes.imageEngineLabel;
+          opts?.onProgress?.({
+            stage: 'Lámina editorial lista.',
+            progressPct: 96,
+            engineKey: 'image',
+            engineStatus: 'done',
+          });
         } else {
           imageError = imgRes.error;
+          opts?.onProgress?.({
+            stage: 'Escena lista sin lámina externa.',
+            progressPct: 96,
+            engineKey: 'image',
+            engineStatus: 'fallback',
+          });
         }
       }
 
-      res.json({
+      opts?.onProgress?.({
+        stage: `Guion auténtico forjado para ${subjectLabel}. Abriendo /subroot...`,
+        progressPct: 100,
+      });
+
+      return {
         ok: true,
-        protocolVersion: '3.1',
-        profileId,
-        title,
-        marianeStory,
-        puckTrainingDrill,
-        miniyoMutation,
-        hesitationMirror,
-        visualPrompt,
-        recreatedWorld,
-        imageUrl,
-        imageEngineLabel,
-        imageError,
-        enginesUsed,
-        ragStats: {
-          qwen: {
-            chunksUsed: qwenRag.chunksUsed,
-            totalChunksAvailable: qwenRag.totalChunksAvailable,
-            filesLoaded: qwenRag.filesLoaded,
-            totalChars: qwenRag.totalChars,
-            sources: qwenRag.sources,
+        payload: {
+          ok: true,
+          protocolVersion: '3.2',
+          profileId,
+          title,
+          marianeStory,
+          puckTrainingDrill,
+          miniyoMutation,
+          hesitationMirror,
+          visualPrompt,
+          recreatedWorld,
+          imageUrl,
+          imageEngineLabel,
+          imageError,
+          enginesUsed,
+          handoffApplied: {
+            handoffId: hydratedFoxBook.handoffId || null,
+            bookTitle: bookTitleRef || null,
+            bookChars: bookCharsCount,
+            bookChaptersCount,
+            teamName: teamName || null,
+            teamMembers,
+            extraDataKeys,
           },
-          otros: {
-            chunksUsed: otrosRag.chunksUsed,
-            totalChunksAvailable: otrosRag.totalChunksAvailable,
-            filesLoaded: otrosRag.filesLoaded,
-            totalChars: otrosRag.totalChars,
-            sources: otrosRag.sources,
+          ragStats: {
+            qwen: {
+              chunksUsed: qwenRag.chunksUsed,
+              totalChunksAvailable: qwenRag.totalChunksAvailable,
+              filesLoaded: qwenRag.filesLoaded,
+              totalChars: qwenRag.totalChars,
+              sources: qwenRag.sources,
+            },
+            otros: {
+              chunksUsed: otrosRag.chunksUsed,
+              totalChunksAvailable: otrosRag.totalChunksAvailable,
+              filesLoaded: otrosRag.filesLoaded,
+              totalChars: otrosRag.totalChars,
+              sources: otrosRag.sources,
+            },
+          },
+          tokenBudget: {
+            promptTokens: Math.round(totalTokens * 0.55),
+            outputTokens: Math.round(totalTokens * 0.45),
+            totalTokens,
+            limit: PROTOCOL_V2_LOCAL_TOKEN_LIMIT,
           },
         },
-        tokenBudget: {
-          promptTokens: Math.round(totalTokens * 0.55),
-          outputTokens: Math.round(totalTokens * 0.45),
-          totalTokens,
-          limit: PROTOCOL_V2_LOCAL_TOKEN_LIMIT,
-        },
-      });
+      };
     } catch (err) {
-      res.status(500).json({
-        error: `Error interno en /api/reinvent-scene-v3 (${err instanceof Error ? err.message : 'desconocido'}).`,
+      return {
+        ok: false,
+        status: 500,
+        error: `Error interno al forjar el guion (${err instanceof Error ? err.message : 'desconocido'}).`,
         canSwitchToLocal: true,
-      });
+      };
     }
+  }
+
+  app.post('/api/reinvent-scene-v3', async (req, res) => {
+    req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
+    res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
+    const outcome = await executeReinventSceneV3((req.body || {}) as ReinventSceneV3RequestBody);
+    if (!outcome.ok) {
+      res.status(outcome.status).json({
+        error: outcome.error,
+        canSwitchToLocal: outcome.canSwitchToLocal,
+      });
+      return;
+    }
+    res.json(outcome.payload);
+  });
+
+  // ── Transición asíncrona Pasarela → Laberinto (sin cortes 504 de Nginx aunque tarde varios minutos) ──
+  interface ForgeJobState {
+    jobId: string;
+    status: 'running' | 'completed' | 'failed';
+    stage: string;
+    progressPct: number;
+    startedAtMs: number;
+    updatedAtMs: number;
+    expiresAtMs: number;
+    engineStates: {
+      qwen: 'pending' | 'running' | 'done' | 'fallback';
+      gpt_oss: 'pending' | 'running' | 'done' | 'fallback';
+      gemma: 'pending' | 'running' | 'done' | 'fallback';
+      image: 'pending' | 'running' | 'done' | 'fallback';
+    };
+    stagesLog: Array<{ atSec: number; message: string }>;
+    bookSummary: {
+      handoffId: string | null;
+      bookTitle: string | null;
+      bookKey: string | null;
+      bookChars: number;
+      chaptersCount: number;
+      teamName: string | null;
+      teamMembers: string[];
+      extraDataKeys: string[];
+    };
+    result?: Record<string, unknown>;
+    error?: string;
+    canSwitchToLocal?: boolean;
+  }
+
+  const FORGE_JOB_TTL_MS = 30 * 60 * 1000;
+  const MAX_FORGE_JOBS = 60;
+  const labyrinthForgeJobs = new Map<string, ForgeJobState>();
+
+  const pruneForgeJobs = () => {
+    const now = Date.now();
+    for (const [id, job] of labyrinthForgeJobs.entries()) {
+      if (job.expiresAtMs <= now) {
+        labyrinthForgeJobs.delete(id);
+      }
+    }
+    while (labyrinthForgeJobs.size > MAX_FORGE_JOBS) {
+      const oldest = labyrinthForgeJobs.keys().next().value;
+      if (!oldest) break;
+      labyrinthForgeJobs.delete(oldest);
+    }
+  };
+
+  app.post('/api/labyrinth-transition/forge', (req, res) => {
+    pruneForgeJobs();
+    const body = (req.body || {}) as ReinventSceneV3RequestBody;
+    const hydrated = hydrateFoxBookInput(body.foxBook);
+    const jobId = `fg_${crypto.randomBytes(10).toString('hex')}`;
+    const now = Date.now();
+
+    const job: ForgeJobState = {
+      jobId,
+      status: 'running',
+      stage: 'Preparando transición Pasarela → Laberinto y verificando paquete de libro...',
+      progressPct: 6,
+      startedAtMs: now,
+      updatedAtMs: now,
+      expiresAtMs: now + FORGE_JOB_TTL_MS,
+      engineStates: {
+        qwen: 'pending',
+        gpt_oss: 'pending',
+        gemma: 'pending',
+        image: body.generateImage === false ? 'fallback' : 'pending',
+      },
+      stagesLog: [{ atSec: 0, message: 'Solicitud recibida en el servidor. Sin límite de proxy HTTP.' }],
+      bookSummary: {
+        handoffId: hydrated.handoffId || null,
+        bookTitle: hydrated.bookTitle || null,
+        bookKey: hydrated.bookKeyGrouped || null,
+        bookChars: hydrated.bookFullText?.length || 0,
+        chaptersCount: hydrated.bookChapters?.length || 0,
+        teamName: hydrated.teamName || null,
+        teamMembers: Array.isArray(hydrated.teamMembers) ? hydrated.teamMembers.slice(0, 10) : [],
+        extraDataKeys:
+          hydrated.extraData && typeof hydrated.extraData === 'object'
+            ? Object.keys(hydrated.extraData).slice(0, 12)
+            : [],
+      },
+    };
+
+    labyrinthForgeJobs.set(jobId, job);
+
+    // Tiempo generoso para los 3 modelos locales de Excalibur (mínimo 10 min en transición)
+    const transitionTimeoutMs = Math.max(LOCAL_LLM_TIMEOUT_MS, 600_000);
+
+    void executeReinventSceneV3(
+      { ...body, transitionMode: true, foxBook: hydrated },
+      {
+        timeoutOverrideMs: transitionTimeoutMs,
+        onProgress: (u) => {
+          const current = labyrinthForgeJobs.get(jobId);
+          if (!current) return;
+          current.updatedAtMs = Date.now();
+          current.stage = u.stage;
+          if (typeof u.progressPct === 'number') {
+            current.progressPct = Math.max(current.progressPct, Math.min(99, u.progressPct));
+          }
+          if (u.engineKey && u.engineStatus) {
+            current.engineStates[u.engineKey] = u.engineStatus;
+          }
+          const atSec = Math.round((current.updatedAtMs - current.startedAtMs) / 1000);
+          if (current.stagesLog[current.stagesLog.length - 1]?.message !== u.stage) {
+            current.stagesLog.push({ atSec, message: u.stage });
+            if (current.stagesLog.length > 20) current.stagesLog.shift();
+          }
+        },
+      },
+    ).then((outcome) => {
+      const current = labyrinthForgeJobs.get(jobId);
+      if (!current) return;
+      current.updatedAtMs = Date.now();
+      const atSec = Math.round((current.updatedAtMs - current.startedAtMs) / 1000);
+      if (outcome.ok) {
+        current.status = 'completed';
+        current.progressPct = 100;
+        current.stage = 'Guion auténtico listo para entrar en /subroot.';
+        current.result = outcome.payload;
+        current.stagesLog.push({ atSec, message: 'Forja completada con éxito.' });
+      } else {
+        current.status = 'failed';
+        current.stage = 'La forja no pudo completarse con el motor seleccionado.';
+        current.error = outcome.error;
+        current.canSwitchToLocal = outcome.canSwitchToLocal;
+        current.stagesLog.push({ atSec, message: `Error: ${outcome.error}` });
+      }
+    });
+
+    res.status(202).json({
+      ok: true,
+      jobId,
+      status: job.status,
+      stage: job.stage,
+      progressPct: job.progressPct,
+      bookSummary: job.bookSummary,
+    });
+  });
+
+  app.get('/api/labyrinth-transition/status/:jobId', (req, res) => {
+    const jobId = String(req.params.jobId || '').trim();
+    if (!/^fg_[a-f0-9]{16,32}$/i.test(jobId)) {
+      res.status(400).json({ ok: false, error: 'Identificador de trabajo jobId inválido.' });
+      return;
+    }
+    pruneForgeJobs();
+    const job = labyrinthForgeJobs.get(jobId);
+    if (!job) {
+      res.status(404).json({ ok: false, error: 'Trabajo de forja no encontrado o caducado.' });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      jobId: job.jobId,
+      status: job.status,
+      stage: job.stage,
+      progressPct: job.progressPct,
+      elapsedMs: Date.now() - job.startedAtMs,
+      engineStates: job.engineStates,
+      stagesLog: job.stagesLog,
+      bookSummary: job.bookSummary,
+      ...(job.status === 'completed' ? { result: job.result } : {}),
+      ...(job.status === 'failed'
+        ? { error: job.error, canSwitchToLocal: job.canSwitchToLocal !== false }
+        : {}),
+    });
   });
 
   app.all('/api/*', (req, res) => {

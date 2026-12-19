@@ -2,8 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   ExternalLink,
   Eye,
@@ -17,9 +20,12 @@ import {
   Server,
   Sparkles,
   Terminal,
+  Upload,
+  Users,
 } from 'lucide-react';
 import {
   FOX_URLS,
+  extractFoxBookBundle,
   formatFoxPassportSummary,
 } from '../data/foxCoordination';
 import {
@@ -30,7 +36,7 @@ import {
 } from '../data/ipxeTreasureHunt';
 import { assessDeliriumState, distortTextForDelirium } from '../engine/delirium';
 import { resolvePasarelaContent } from '../engine/worldContent';
-import type { EntryTrack, GameState } from '../types/game';
+import type { EntryTrack, FoxBookBundle, GameState } from '../types/game';
 import { NoviceIpxeVmEmulator } from './NoviceIpxeVmEmulator';
 
 interface IpxeBootViewProps {
@@ -38,6 +44,7 @@ interface IpxeBootViewProps {
   isReinventingScene?: boolean;
   foxError?: string | null;
   onReinventScene?: (context: 'laberinto' | 'alpine', playerNote?: string, generateImage?: boolean) => void;
+  onUpdateFoxBookBundle?: (bundle: FoxBookBundle, syncServer?: boolean) => Promise<void> | void;
   onSelectEntryTrack: (track: EntryTrack) => void;
   onInspectPasarelaDoc: (docId: 'B17' | 'R17' | 'P22' | 'FICHA_TALLER') => void;
   onLookAgainPasarela: () => void;
@@ -67,6 +74,7 @@ export function IpxeBootView({
   isReinventingScene = false,
   foxError = null,
   onReinventScene,
+  onUpdateFoxBookBundle,
   onSelectEntryTrack,
   onInspectPasarelaDoc,
   onLookAgainPasarela,
@@ -89,6 +97,113 @@ export function IpxeBootView({
   const [isBootingSsh, setIsBootingSsh] = useState(false);
   const [bootLinesShown, setBootLinesShown] = useState<string[]>([]);
   const [mariaHintLevel, setMariaHintLevel] = useState<number>(0);
+
+  // Paquete t42-fox-handoff-v2 (libro completo + equipo + datos extensibles)
+  const existingBundle = state.foxAccess.fullBook;
+  const [showBookBundleEditor, setShowBookBundleEditor] = useState(false);
+  const [bundleTitle, setBundleTitle] = useState(existingBundle?.bookTitle || '');
+  const [bundleTeamName, setBundleTeamName] = useState(existingBundle?.teamName || '');
+  const [bundleTeamMembersText, setBundleTeamMembersText] = useState(
+    (existingBundle?.teamMembers || []).join(', '),
+  );
+  const [bundleBookText, setBundleBookText] = useState(existingBundle?.bookFullText || '');
+  const [bundleExtraNotes, setBundleExtraNotes] = useState(
+    existingBundle?.extraData ? JSON.stringify(existingBundle.extraData, null, 2) : '',
+  );
+  const [bundleSavedNotice, setBundleSavedNotice] = useState<string | null>(null);
+  const [isSyncingBundle, setIsSyncingBundle] = useState(false);
+
+  useEffect(() => {
+    if (!existingBundle) return;
+    setBundleTitle(existingBundle.bookTitle || '');
+    setBundleTeamName(existingBundle.teamName || '');
+    setBundleTeamMembersText((existingBundle.teamMembers || []).join(', '));
+    setBundleBookText(existingBundle.bookFullText || '');
+    if (existingBundle.extraData) {
+      setBundleExtraNotes(JSON.stringify(existingBundle.extraData, null, 2));
+    }
+  }, [existingBundle]);
+
+  const handleUploadBookFile = async (file: File | null) => {
+    if (!file) return;
+    try {
+      const rawText = await file.text();
+      if (file.name.toLowerCase().endsWith('.json')) {
+        try {
+          const parsed = JSON.parse(rawText) as Record<string, unknown>;
+          const extracted = extractFoxBookBundle(parsed);
+          if (extracted) {
+            setBundleTitle(extracted.bookTitle || file.name.replace(/\.json$/i, ''));
+            if (extracted.teamName) setBundleTeamName(extracted.teamName);
+            if (extracted.teamMembers?.length) setBundleTeamMembersText(extracted.teamMembers.join(', '));
+            setBundleBookText(extracted.bookFullText || rawText.slice(0, 200_000));
+            if (extracted.extraData) setBundleExtraNotes(JSON.stringify(extracted.extraData, null, 2));
+            setBundleSavedNotice(`JSON cargado (${file.name}). Pulsa «Guardar paquete» para sincronizarlo.`);
+            return;
+          }
+        } catch {
+          // Fall back to plain text
+        }
+      }
+      setBundleTitle((prev) => prev || file.name.replace(/\.(md|txt|json)$/i, ''));
+      setBundleBookText(rawText.slice(0, 250_000));
+      setBundleSavedNotice(`Libro cargado desde ${file.name} (${rawText.length.toLocaleString('es-ES')} caracteres). Pulsa «Guardar paquete».`);
+    } catch {
+      setBundleSavedNotice('No se pudo leer el archivo seleccionado.');
+    }
+  };
+
+  const handleSaveBookBundle = async () => {
+    if (!onUpdateFoxBookBundle) return;
+    setIsSyncingBundle(true);
+    setBundleSavedNotice(null);
+    let parsedExtra: Record<string, unknown> | undefined = existingBundle?.extraData;
+    const trimmedExtra = bundleExtraNotes.trim();
+    if (trimmedExtra) {
+      try {
+        const obj = JSON.parse(trimmedExtra);
+        if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+          parsedExtra = obj as Record<string, unknown>;
+        } else {
+          parsedExtra = { notasEquipo: trimmedExtra };
+        }
+      } catch {
+        parsedExtra = { notasEquipo: trimmedExtra };
+      }
+    } else {
+      parsedExtra = undefined;
+    }
+
+    const members = bundleTeamMembersText
+      .split(/[,;\n]/)
+      .map((m) => m.trim())
+      .filter(Boolean)
+      .slice(0, 20);
+
+    const nextBundle: FoxBookBundle = {
+      schemaVersion: 't42-fox-handoff-v2',
+      handoffId: existingBundle?.handoffId || state.foxAccess.handoffId || undefined,
+      sourceServer: existingBundle?.sourceServer || 'pasarela-web',
+      receivedAt: new Date().toISOString(),
+      bookTitle: bundleTitle.trim() || undefined,
+      bookEdition: existingBundle?.bookEdition,
+      bookFullText: bundleBookText.trim() || undefined,
+      bookChapters: existingBundle?.bookChapters,
+      bookChoices: existingBundle?.bookChoices,
+      teamName: bundleTeamName.trim() || undefined,
+      teamMembers: members.length > 0 ? members : undefined,
+      extraData: parsedExtra,
+    };
+
+    try {
+      await onUpdateFoxBookBundle(nextBundle, true);
+      setBundleSavedNotice(
+        'Paquete t42-fox-handoff-v2 guardado y sincronizado con el servidor. Al cruzar a /subroot se forjará un guion adaptado a este libro y equipo.',
+      );
+    } finally {
+      setIsSyncingBundle(false);
+    }
+  };
 
   const handleSwitchPhilosophy = (track: EntryTrack) => {
     onSelectEntryTrack(track);
@@ -262,39 +377,173 @@ export function IpxeBootView({
         </div>
       )}
 
-      {/* Verified Fox Continuity & Direct SSH Gateway into miniyo.v2 */}
+      {/* Verified Fox Continuity & Direct SSH Gateway into miniyo.v2 + t42-fox-handoff-v2 Full Book Packet */}
       {state.foxAccess.verified && (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#52B788]/45 bg-[#121C18] px-5 py-4 text-xs">
-          <div className="space-y-1 text-[#C8D5CE]">
-            <div className="flex flex-wrap items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#52B788]" aria-hidden="true" />
-              <span className="font-semibold text-[#E8E6E1]">Tomo I acreditado ({formatFoxPassportSummary(state.foxAccess)})</span>
-              <span className="font-terminal text-[#52B788]">· miniyo.v2:/subroot</span>
+        <div className="rounded-xl border border-[#52B788]/45 bg-[#121C18] px-5 py-4 text-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1 text-[#C8D5CE]">
+              <div className="flex flex-wrap items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-[#52B788]" aria-hidden="true" />
+                <span className="font-semibold text-[#E8E6E1]">
+                  Tomo I acreditado ({formatFoxPassportSummary(state.foxAccess)})
+                </span>
+                <span className="font-terminal text-[#52B788]">· miniyo.v2:/subroot</span>
+              </div>
+              <p className="text-[#9AA8A0]">
+                {existingBundle?.bookFullText
+                  ? `Libro completo cargado (${existingBundle.bookFullText.length.toLocaleString('es-ES')} chars${existingBundle.bookChapters?.length ? ` · ${existingBundle.bookChapters.length} caps` : ''}${existingBundle.teamName ? ` · equipo «${existingBundle.teamName}»` : ''}). Al cruzar a /subroot se forjará un guion nuevo y auténtico adaptado a vosotros.`
+                  : 'Solo llegó la clave desde la pasarela: puedes entrar ya o adjuntar el libro completo y los datos de tu equipo (t42-fox-handoff-v2) para forjar un guion adaptado al cruzar al laberinto.'}
+              </p>
             </div>
-            <p className="text-[#9AA8A0]">
-              Puerta SSH 2222 lista: conecta por terminal real (<code className="text-[#E8E6E1]">ssh -p 2222 angelito@labyrinth.t42.pro</code>) o entra directamente al laberinto vivo en el navegador ({state.livingBook.rewriteCount} reescrituras).
-            </p>
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              {onUpdateFoxBookBundle && (
+                <button
+                  type="button"
+                  onClick={() => setShowBookBundleEditor((v) => !v)}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#E5A93C]/50 bg-[#1B221D] px-3 py-1.5 text-xs font-medium text-[#E5A93C] transition-colors hover:bg-[#242D26] whitespace-nowrap shrink-0"
+                >
+                  <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                  {existingBundle?.bookFullText ? 'Libro y equipo (v2)' : 'Adjuntar libro y equipo (v2)'}
+                  {showBookBundleEditor ? (
+                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onEnterNoviceWeb}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#52B788] px-3.5 py-1.5 text-xs font-semibold text-[#0B120E] transition-colors hover:bg-[#66C799] whitespace-nowrap shrink-0"
+              >
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                Cruzar a /subroot y forjar guion
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <a
+                href={FOX_URLS.home}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-terminal text-[11px] text-[#939DA7] hover:text-[#E5A93C] whitespace-nowrap shrink-0"
+              >
+                fox.t42.pro
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </a>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={onEnterNoviceWeb}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#52B788] px-3.5 py-1.5 text-xs font-semibold text-[#0B120E] transition-colors hover:bg-[#66C799] whitespace-nowrap shrink-0"
-            >
-              <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
-              Abrir /subroot en miniyo.v2
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-            <a
-              href={FOX_URLS.home}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-terminal text-[11px] text-[#939DA7] hover:text-[#E5A93C] whitespace-nowrap shrink-0"
-            >
-              fox.t42.pro
-              <ExternalLink className="h-3 w-3" aria-hidden="true" />
-            </a>
-          </div>
+
+          {showBookBundleEditor && onUpdateFoxBookBundle && (
+            <div className="border-t border-[#2A3A31] pt-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-terminal text-[11px] text-[#E5A93C]">
+                  Paquete extensible t42-fox-handoff-v2 · Transferencia servidor-a-servidor (POST /api/fox-handoff/transfer)
+                </p>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#3B4B41] bg-[#0F1713] px-2.5 py-1.5 font-terminal text-[11px] text-[#E8E6E1] hover:border-[#E5A93C]">
+                  <Upload className="h-3.5 w-3.5 text-[#E5A93C]" aria-hidden="true" />
+                  <span>Cargar archivo (.json / .md / .txt)</span>
+                  <input
+                    type="file"
+                    accept=".json,.md,.txt,text/plain,application/json"
+                    className="sr-only"
+                    onChange={(e) => {
+                      void handleUploadBookFile(e.target.files?.[0] || null);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                <div className="space-y-1">
+                  <label htmlFor="v2-book-title" className="block text-[11px] text-[#9AA8A0]">
+                    Título del libro transmitido
+                  </label>
+                  <input
+                    id="v2-book-title"
+                    type="text"
+                    value={bundleTitle}
+                    onChange={(e) => setBundleTitle(e.target.value)}
+                    placeholder="Ej. La caza del zorro · Edición personal"
+                    className="w-full rounded-lg border border-[#2F3F36] bg-[#0B120E] px-3 py-2 text-xs text-[#E8E6E1] placeholder:text-[#66736C] focus:border-[#E5A93C] focus:outline-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="v2-team-name" className="flex items-center gap-1 text-[11px] text-[#9AA8A0]">
+                    <Users className="h-3 w-3 text-[#52B788]" aria-hidden="true" />
+                    Nombre del equipo
+                  </label>
+                  <input
+                    id="v2-team-name"
+                    type="text"
+                    value={bundleTeamName}
+                    onChange={(e) => setBundleTeamName(e.target.value)}
+                    placeholder="Ej. Escuadra Norte"
+                    className="w-full rounded-lg border border-[#2F3F36] bg-[#0B120E] px-3 py-2 text-xs text-[#E8E6E1] placeholder:text-[#66736C] focus:border-[#E5A93C] focus:outline-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="v2-team-members" className="block text-[11px] text-[#9AA8A0]">
+                    Integrantes (separados por coma)
+                  </label>
+                  <input
+                    id="v2-team-members"
+                    type="text"
+                    value={bundleTeamMembersText}
+                    onChange={(e) => setBundleTeamMembersText(e.target.value)}
+                    placeholder="Ana, Luis, Marta"
+                    className="w-full rounded-lg border border-[#2F3F36] bg-[#0B120E] px-3 py-2 text-xs text-[#E8E6E1] placeholder:text-[#66736C] focus:border-[#E5A93C] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+                <div className="md:col-span-8 space-y-1">
+                  <label htmlFor="v2-book-fulltext" className="block text-[11px] text-[#9AA8A0]">
+                    Texto completo del libro ({bundleBookText.length.toLocaleString('es-ES')} caracteres)
+                  </label>
+                  <textarea
+                    id="v2-book-fulltext"
+                    rows={4}
+                    value={bundleBookText}
+                    onChange={(e) => setBundleBookText(e.target.value)}
+                    placeholder="Pega aquí el libro entero generado en fox.t42.pro o carga el archivo arriba..."
+                    className="w-full rounded-lg border border-[#2F3F36] bg-[#0B120E] px-3 py-2 font-terminal text-[11px] leading-relaxed text-[#E8E6E1] placeholder:text-[#66736C] focus:border-[#E5A93C] focus:outline-none"
+                  />
+                </div>
+                <div className="md:col-span-4 space-y-1">
+                  <label htmlFor="v2-extra-data" className="block text-[11px] text-[#9AA8A0]">
+                    Datos extra / futuras versiones (JSON o notas)
+                  </label>
+                  <textarea
+                    id="v2-extra-data"
+                    rows={4}
+                    value={bundleExtraNotes}
+                    onChange={(e) => setBundleExtraNotes(e.target.value)}
+                    placeholder='{"nivelEquipo":"avanzado","objetivo":"auditoria"}'
+                    className="w-full rounded-lg border border-[#2F3F36] bg-[#0B120E] px-3 py-2 font-terminal text-[11px] leading-relaxed text-[#E8E6E1] placeholder:text-[#66736C] focus:border-[#E5A93C] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-[11px] text-[#9AA8A0]">
+                  {bundleSavedNotice ||
+                    (state.foxAccess.handoffId
+                      ? `ID de transferencia en servidor: ${state.foxAccess.handoffId}`
+                      : 'Al guardar se registra en el servidor para alimentar a Qwen, GPT-OSS y Gemma al entrar al laberinto.')}
+                </p>
+                <button
+                  type="button"
+                  disabled={isSyncingBundle}
+                  onClick={() => void handleSaveBookBundle()}
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#E5A93C] px-3.5 py-1.5 text-xs font-semibold text-[#141914] transition-colors hover:bg-[#F1BF63] disabled:opacity-60"
+                >
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  {isSyncingBundle ? 'Sincronizando...' : 'Guardar paquete v2'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

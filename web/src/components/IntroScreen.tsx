@@ -28,6 +28,7 @@ import {
   FOX_TAZAS_OPTIONS,
   FOX_TICKET_SEALS,
   FOX_URLS,
+  extractFoxBookBundle,
   formatFoxPassportSummary,
   isDemoFoxKey,
   validateFoxBookKey,
@@ -45,6 +46,7 @@ import {
 } from '../data/trainingProfiles';
 import { TRAINING_BASE_STORY_IMAGES } from '../data/trainingStoryImages';
 import type {
+  FoxBookBundle,
   FoxTicketSeal,
   GameState,
   Phase1HesitationState,
@@ -58,6 +60,7 @@ export interface FoxManualVerificationPayload {
   ticketSeal: FoxTicketSeal | null;
   stationName: string;
   travelerAlias: string;
+  fullBook?: FoxBookBundle | null;
 }
 
 interface IntroScreenProps {
@@ -121,6 +124,74 @@ export function IntroScreen({
   const [stationInput, setStationInput] = useState(foxAccess.stationName || '');
   const [gateError, setGateError] = useState<string | null>(null);
   const [showPrologueWarmup, setShowPrologueWarmup] = useState(false);
+  const [showFullBookAttach, setShowFullBookAttach] = useState(false);
+  const [attachedBookTitle, setAttachedBookTitle] = useState(foxAccess.fullBook?.bookTitle || '');
+  const [attachedTeamName, setAttachedTeamName] = useState(foxAccess.fullBook?.teamName || '');
+  const [attachedTeamMembers, setAttachedTeamMembers] = useState(
+    (foxAccess.fullBook?.teamMembers || []).join(', '),
+  );
+  const [attachedBookText, setAttachedBookText] = useState(foxAccess.fullBook?.bookFullText || '');
+  const [attachedExtraData, setAttachedExtraData] = useState<Record<string, unknown> | undefined>(
+    foxAccess.fullBook?.extraData,
+  );
+  const [attachedFileNote, setAttachedFileNote] = useState<string | null>(null);
+
+  const buildAttachedBundle = (): FoxBookBundle | null => {
+    const title = attachedBookTitle.trim();
+    const teamName = attachedTeamName.trim();
+    const members = attachedTeamMembers
+      .split(/[,;\n]/)
+      .map((m) => m.trim())
+      .filter(Boolean)
+      .slice(0, 20);
+    const fullText = attachedBookText.trim();
+    if (!title && !teamName && members.length === 0 && !fullText && !attachedExtraData) {
+      return foxAccess.fullBook || null;
+    }
+    return {
+      schemaVersion: 't42-fox-handoff-v2',
+      handoffId: foxAccess.handoffId || undefined,
+      sourceServer: 'manual-intro',
+      receivedAt: new Date().toISOString(),
+      bookTitle: title || undefined,
+      bookFullText: fullText || undefined,
+      teamName: teamName || undefined,
+      teamMembers: members.length > 0 ? members : undefined,
+      extraData: attachedExtraData,
+    };
+  };
+
+  const handleAttachIntroBookFile = async (file: File | null) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      if (file.name.toLowerCase().endsWith('.json')) {
+        try {
+          const parsed = JSON.parse(text) as Record<string, unknown>;
+          const extracted = extractFoxBookBundle(parsed);
+          if (extracted) {
+            setAttachedBookTitle(extracted.bookTitle || file.name.replace(/\.json$/i, ''));
+            if (extracted.teamName) setAttachedTeamName(extracted.teamName);
+            if (extracted.teamMembers?.length) setAttachedTeamMembers(extracted.teamMembers.join(', '));
+            setAttachedBookText(extracted.bookFullText || text.slice(0, 200_000));
+            if (extracted.extraData) setAttachedExtraData(extracted.extraData);
+            if (typeof parsed.clave === 'string' && !bookKeyInput.trim()) {
+              setBookKeyInput(parsed.clave);
+            }
+            setAttachedFileNote(`Paquete JSON cargado (${file.name}).`);
+            return;
+          }
+        } catch {
+          // Fall back to raw text
+        }
+      }
+      setAttachedBookTitle((prev) => prev || file.name.replace(/\.(md|txt|json)$/i, ''));
+      setAttachedBookText(text.slice(0, 250_000));
+      setAttachedFileNote(`Libro cargado (${file.name} · ${text.length.toLocaleString('es-ES')} chars).`);
+    } catch {
+      setAttachedFileNote('No se pudo leer el archivo del libro.');
+    }
+  };
 
   const handleUseDemoKey = () => {
     const check = validateFoxBookKey(FOX_DEMO_KEY);
@@ -134,6 +205,7 @@ export function IntroScreen({
       ticketSeal: 'mano',
       stationName: 'Estación Demo · 4.3',
       travelerAlias: aliasInput.trim().slice(0, 36) || 'Viajero Demo',
+      fullBook: buildAttachedBundle(),
     });
   };
 
@@ -154,6 +226,7 @@ export function IntroScreen({
       ticketSeal: demoUsed ? 'mano' : null,
       stationName: demoUsed ? 'Estación Demo · 4.3' : '',
       travelerAlias: aliasInput.trim().slice(0, 36) || (demoUsed ? 'Viajero Demo' : ''),
+      fullBook: buildAttachedBundle(),
     });
   };
 
@@ -678,6 +751,74 @@ export function IntroScreen({
                         maxLength={36}
                         className="w-full rounded-lg border border-[#454d40] bg-[#0f1410] px-3.5 py-2 text-xs text-[#f3eddc] placeholder:text-[#7c8475] focus:border-[#e1be7a] focus:outline-none"
                       />
+                    </div>
+
+                    {/* Optional Full Book + Team attachment (t42-fox-handoff-v2) */}
+                    <div className="rounded-lg border border-[#3a4236] bg-[#121812] p-3 space-y-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowFullBookAttach((v) => !v)}
+                        className="flex w-full items-center justify-between gap-2 text-left text-xs font-medium text-[#e1be7a]"
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                          Adjuntar libro completo y equipo (t42-fox-handoff-v2 · opcional)
+                        </span>
+                        {showFullBookAttach ? (
+                          <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                      </button>
+
+                      {showFullBookAttach && (
+                        <div className="space-y-2.5 border-t border-[#2c342a] pt-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] text-[#c6c8b6]">
+                              Si solo llegó la clave, puedes cargar aquí el libro entero (.json / .md / .txt) y tu equipo.
+                            </span>
+                            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#454d40] bg-[#182017] px-2.5 py-1 font-terminal text-[11px] text-[#f3eddc] hover:border-[#e1be7a]">
+                              <Upload className="h-3 w-3 text-[#e1be7a]" aria-hidden="true" />
+                              Cargar libro
+                              <input
+                                type="file"
+                                accept=".json,.md,.txt,text/plain,application/json"
+                                className="sr-only"
+                                onChange={(e) => {
+                                  void handleAttachIntroBookFile(e.target.files?.[0] || null);
+                                  e.target.value = '';
+                                }}
+                              />
+                            </label>
+                          </div>
+                          {attachedFileNote && (
+                            <p className="font-terminal text-[11px] text-[#a7dca4]">{attachedFileNote}</p>
+                          )}
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <input
+                              type="text"
+                              value={attachedTeamName}
+                              onChange={(e) => setAttachedTeamName(e.target.value)}
+                              placeholder="Nombre del equipo (opcional)"
+                              className="w-full rounded-lg border border-[#3a4236] bg-[#0f1410] px-3 py-1.5 text-xs text-[#f3eddc] placeholder:text-[#7c8475] focus:border-[#e1be7a] focus:outline-none"
+                            />
+                            <input
+                              type="text"
+                              value={attachedTeamMembers}
+                              onChange={(e) => setAttachedTeamMembers(e.target.value)}
+                              placeholder="Integrantes (Ana, Luis...)"
+                              className="w-full rounded-lg border border-[#3a4236] bg-[#0f1410] px-3 py-1.5 text-xs text-[#f3eddc] placeholder:text-[#7c8475] focus:border-[#e1be7a] focus:outline-none"
+                            />
+                          </div>
+                          <textarea
+                            rows={3}
+                            value={attachedBookText}
+                            onChange={(e) => setAttachedBookText(e.target.value)}
+                            placeholder="Texto íntegro del libro (o súbelo con «Cargar libro»)"
+                            className="w-full rounded-lg border border-[#3a4236] bg-[#0f1410] px-3 py-1.5 font-terminal text-[11px] text-[#f3eddc] placeholder:text-[#7c8475] focus:border-[#e1be7a] focus:outline-none"
+                          />
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3">

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Award, Clock, ExternalLink, RotateCcw } from 'lucide-react';
 import { ConfrontationView } from './components/ConfrontationView';
 import { DefeatView } from './components/DefeatView';
@@ -6,6 +6,11 @@ import { DossierView } from './components/DossierView';
 import { DownloadAndGuideView } from './components/DownloadAndGuideView';
 import { IntroScreen, type FoxManualVerificationPayload } from './components/IntroScreen';
 import { IpxeBootView } from './components/IpxeBootView';
+import {
+  LabyrinthTransitionOverlay,
+  type ForgeEngineStatus,
+  type LabyrinthTransitionBookSummary,
+} from './components/LabyrinthTransitionOverlay';
 import { NotebookView } from './components/NotebookView';
 import { TeaTableView } from './components/TeaTableView';
 import { TerminalWorkspace } from './components/TerminalWorkspace';
@@ -51,6 +56,7 @@ import type {
   DualRagCitationPayload,
   EntryTrack,
   EventAuditEntry,
+  FoxBookBundle,
   FoxGuideEngine,
   GameState,
   GemId,
@@ -399,6 +405,81 @@ export function App() {
   const [foxError, setFoxError] = useState<string | null>(null);
   const [serverHasGemini, setServerHasGemini] = useState(false);
 
+  // Estado de transición asíncrona Pasarela iPXE -> Laberinto (sin cortes 504)
+  const [transitionForge, setTransitionForge] = useState<{
+    open: boolean;
+    jobId: string | null;
+    status: 'running' | 'completed' | 'failed';
+    stage: string;
+    progressPct: number;
+    elapsedSec: number;
+    engineMode: FoxGuideEngine;
+    fromSshBridge: boolean;
+    engineStates: {
+      qwen: ForgeEngineStatus;
+      gpt_oss: ForgeEngineStatus;
+      gemma: ForgeEngineStatus;
+      image: ForgeEngineStatus;
+    };
+    stagesLog: Array<{ atSec: number; message: string }>;
+    bookSummary: LabyrinthTransitionBookSummary;
+    error: string | null;
+  }>({
+    open: false,
+    jobId: null,
+    status: 'running',
+    stage: 'Preparando transición al laberinto...',
+    progressPct: 0,
+    elapsedSec: 0,
+    engineMode: 'gemma_local',
+    fromSshBridge: false,
+    engineStates: { qwen: 'pending', gpt_oss: 'pending', gemma: 'pending', image: 'fallback' },
+    stagesLog: [],
+    bookSummary: {
+      handoffId: null,
+      bookTitle: null,
+      bookKey: null,
+      bookChars: 0,
+      chaptersCount: 0,
+      teamName: null,
+      teamMembers: [],
+      extraDataKeys: [],
+    },
+    error: null,
+  });
+  const transitionRunIdRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!transitionForge.open || transitionForge.status !== 'running') return;
+    const timer = window.setInterval(() => {
+      setTransitionForge((prev) =>
+        prev.open && prev.status === 'running' ? { ...prev, elapsedSec: prev.elapsedSec + 1 } : prev,
+      );
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [transitionForge.open, transitionForge.status]);
+
+  const buildFoxBookRequestPayload = (currentState: GameState) => {
+    const fb = currentState.foxAccess.fullBook;
+    return {
+      bookKeyGrouped: currentState.foxAccess.bookKeyGrouped,
+      bookPagesCount: currentState.foxAccess.bookPagesCount,
+      ticketSeal: currentState.foxAccess.ticketSeal,
+      stationName: currentState.foxAccess.stationName,
+      travelerAlias: currentState.foxAccess.travelerAlias || currentState.helpProfile.alias,
+      handoffId: currentState.foxAccess.handoffId || fb?.handoffId || null,
+      sourceServer: fb?.sourceServer || null,
+      bookTitle: fb?.bookTitle,
+      bookEdition: fb?.bookEdition,
+      bookFullText: fb?.bookFullText,
+      bookChapters: fb?.bookChapters,
+      bookChoices: fb?.bookChoices,
+      teamName: fb?.teamName,
+      teamMembers: fb?.teamMembers,
+      extraData: fb?.extraData,
+    };
+  };
+
   // Detectar si el servidor tiene GEMINI_API_KEY habilitada; si no, operar 100% local en Excalibur sin mostrar Gemini
   useEffect(() => {
     let cancelled = false;
@@ -436,19 +517,29 @@ export function App() {
         : advanceRound42(prev.round42, 60, { preliminaryCompleted: true });
       const nextAlias = handoff.travelerAlias || prev.foxAccess.travelerAlias;
       const shouldAutoEnter = handoff.autoEnter && prev.mode === 'INTRO';
+      const nextFullBook = handoff.fullBook ?? prev.foxAccess.fullBook ?? null;
+      const nextHandoffId = handoff.handoffId ?? nextFullBook?.handoffId ?? prev.foxAccess.handoffId ?? null;
+      const bookSummaryTag = nextFullBook?.bookTitle
+        ? `libro «${nextFullBook.bookTitle}» (${nextFullBook.bookFullText?.length || 0} chars${nextFullBook.teamName ? ` · equipo ${nextFullBook.teamName}` : ''})`
+        : handoff.bookPagesCount > 0
+          ? `${handoff.bookPagesCount} pasos de libro`
+          : 'billete de La Marmota + AUX-R2';
+
       const nextLiving = applyLivingBookRewrite(prev.livingBook, {
         tome: 1,
         location: 'fox.t42.pro → pasarela SSH 2222',
         action: `handoff:${handoff.method}`,
-        rewriteEffect: 'Tomo I sellado automáticamente desde fox.t42.pro y puerta SSH hacia miniyo.v2 abierta.',
-        stanza: `Llegaste desde fox.t42.pro con traspaso verificado (${handoff.bookPagesCount > 0 ? `${handoff.bookPagesCount} pasos de libro` : 'billete de La Marmota + AUX-R2'}) y abriste el umbral hacia miniyo.v2.`,
+        rewriteEffect: nextFullBook?.bookFullText
+          ? `Paquete completo t42-fox-handoff-v2 recibido (${bookSummaryTag}) y puerta SSH hacia miniyo.v2 abierta.`
+          : 'Tomo I sellado automáticamente desde fox.t42.pro y puerta SSH hacia miniyo.v2 abierta.',
+        stanza: `Llegaste desde fox.t42.pro con traspaso verificado (${bookSummaryTag}) y abriste el umbral hacia miniyo.v2.`,
         deltas: { observacion: +4, verificacion: +4, tecnica: +3 },
         dayNumber: prev.expedition.dayNumber,
       });
       return {
         ...prev,
         mode: shouldAutoEnter ? 'EXPLORING' : prev.mode,
-        activeView: shouldAutoEnter ? 'libro' : prev.activeView,
+        activeView: shouldAutoEnter ? 'ipxe' : prev.activeView,
         livingBook: nextLiving,
         round42: nextRound,
         prologue: {
@@ -465,6 +556,9 @@ export function App() {
           travelerAlias: nextAlias,
           verifiedAt: nowHHMM(),
           embeddedInFox: detectEmbeddedFrame(),
+          handoffId: nextHandoffId,
+          fullBook: nextFullBook,
+          labyrinthScriptForged: false,
         },
         helpProfile:
           nextAlias && !prev.helpProfile.alias
@@ -475,8 +569,8 @@ export function App() {
           createAuditEntry(
             'Ronda 42h',
             'Pasarela Fox',
-            `Traspaso verificado desde fox.t42.pro (${handoff.method})`,
-            'Fase previa acreditada (01:00 / 42:00) · Acceso a Pasarela y /subroot desbloqueado',
+            `Traspaso verificado desde fox.t42.pro (${handoff.method} · ${bookSummaryTag})`,
+            'Fase previa acreditada (01:00 / 42:00) · Listo para forjar guion al cruzar a /subroot',
           ),
         ],
       };
@@ -484,14 +578,57 @@ export function App() {
     setHandoffNotice(null);
   };
 
-  // Coordinación automática con fox.t42.pro (URL query/hash y postMessage desde jugar.html)
+  // Coordinación automática con fox.t42.pro (transferencia servidor-a-servidor v2, URL query/hash y postMessage)
   useEffect(() => {
-    const { handoff, hadHandoffParams } = parseFoxHandoffFromLocation();
-    if (handoff) {
+    let cancelled = false;
+    const { handoff, serverTransferId, hadHandoffParams } = parseFoxHandoffFromLocation();
+
+    if (serverTransferId) {
+      setHandoffNotice('Descargando paquete completo del libro y equipo desde la pasarela (t42-fox-handoff-v2)...');
+      fetch(`/api/fox-handoff/transfer/${encodeURIComponent(serverTransferId)}`)
+        .then(async (res) => {
+          const data = (await res.json()) as {
+            ok?: boolean;
+            error?: string;
+            payload?: Record<string, unknown>;
+          };
+          if (cancelled) return;
+          if (!res.ok || !data?.ok || !data.payload) {
+            if (handoff) {
+              applyFoxHandoff(handoff);
+            } else {
+              setHandoffNotice(
+                data?.error ||
+                  'No se pudo recuperar el paquete completo de transferencia (handoff_id caducado o inválido). Puedes adjuntar el libro manualmente abajo.',
+              );
+            }
+            return;
+          }
+          const parsed = parseFoxHandoffPayload(
+            { ...data.payload, handoffId: serverTransferId, autoEnter: true },
+            'handoff_server_transfer',
+          );
+          if (parsed) {
+            applyFoxHandoff(parsed);
+          } else if (handoff) {
+            applyFoxHandoff(handoff);
+          }
+        })
+        .catch(() => {
+          if (cancelled) return;
+          if (handoff) {
+            applyFoxHandoff(handoff);
+          } else {
+            setHandoffNotice(
+              'Error de red al descargar el paquete t42-fox-handoff-v2. Puedes acreditar tu clave y adjuntar el libro manualmente abajo.',
+            );
+          }
+        });
+    } else if (handoff) {
       applyFoxHandoff(handoff);
     } else if (hadHandoffParams) {
       setHandoffNotice(
-        'Hemos detectado tu llegada desde fox.t42.pro, pero faltaba la clave del libro o el billete completo (sello + AUX-R2). Acredítalo abajo para abrir la Pasarela.',
+        'Hemos detectado tu llegada desde fox.t42.pro, pero faltaba la clave del libro, el paquete completo o el billete (sello + AUX-R2). Acredítalo abajo para abrir la Pasarela.',
       );
     }
 
@@ -524,7 +661,7 @@ export function App() {
             type: 't42:labyrinth-ready',
             version: '2.9.0',
             protocol: FOX_HANDOFF_PROTOCOL_VERSION,
-            accepts: ['query', 'postMessage'],
+            accepts: ['server-transfer', 'query', 'postMessage'],
           },
           '*',
         );
@@ -534,23 +671,39 @@ export function App() {
     }
 
     return () => {
+      cancelled = true;
       window.removeEventListener('message', onMessage);
     };
   }, []);
 
   useEffect(() => {
     try {
-      // Avoid overflowing localStorage quota with large inline base64 scene images
-      const stateForStorage: GameState =
-        state.reinventedScene?.imageUrl && state.reinventedScene.imageUrl.startsWith('data:image/')
-          ? {
-              ...state,
-              reinventedScene: {
-                ...state.reinventedScene,
-                imageUrl: undefined,
-              },
-            }
-          : state;
+      // Avoid overflowing localStorage quota with large inline base64 scene images or huge full books
+      let stateForStorage: GameState = state;
+      if (stateForStorage.reinventedScene?.imageUrl && stateForStorage.reinventedScene.imageUrl.startsWith('data:image/')) {
+        stateForStorage = {
+          ...stateForStorage,
+          reinventedScene: {
+            ...stateForStorage.reinventedScene,
+            imageUrl: undefined,
+          },
+        };
+      }
+      if (
+        stateForStorage.foxAccess.fullBook?.bookFullText &&
+        stateForStorage.foxAccess.fullBook.bookFullText.length > 32_000
+      ) {
+        stateForStorage = {
+          ...stateForStorage,
+          foxAccess: {
+            ...stateForStorage.foxAccess,
+            fullBook: {
+              ...stateForStorage.foxAccess.fullBook,
+              bookFullText: stateForStorage.foxAccess.fullBook.bookFullText.slice(0, 32_000),
+            },
+          },
+        };
+      }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(stateForStorage));
       setSavedExists(true);
     } catch {
@@ -742,7 +895,61 @@ export function App() {
     playTone(correct ? 'clue' : 'error', state.soundEnabled);
   };
 
+  const handleUpdateFoxBookBundle = async (bundle: FoxBookBundle, syncServer = true) => {
+    setState((prev) => ({
+      ...prev,
+      foxAccess: {
+        ...prev.foxAccess,
+        fullBook: bundle,
+        handoffId: bundle.handoffId ?? prev.foxAccess.handoffId ?? null,
+        labyrinthScriptForged: false,
+      },
+    }));
+
+    if (syncServer) {
+      try {
+        const res = await fetch('/api/fox-handoff/transfer', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            clave: state.foxAccess.bookKeyGrouped || undefined,
+            sello: state.foxAccess.ticketSeal || undefined,
+            estacion: state.foxAccess.stationName || undefined,
+            alias: state.foxAccess.travelerAlias || state.helpProfile.alias || undefined,
+            sourceServer: bundle.sourceServer || 'pasarela-web',
+            bookTitle: bundle.bookTitle,
+            bookEdition: bundle.bookEdition,
+            bookFullText: bundle.bookFullText,
+            bookChapters: bundle.bookChapters,
+            bookChoices: bundle.bookChoices,
+            teamName: bundle.teamName,
+            teamMembers: bundle.teamMembers,
+            extraData: bundle.extraData,
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { ok?: boolean; handoffId?: string };
+          if (data?.ok && data.handoffId) {
+            setState((prev) => ({
+              ...prev,
+              foxAccess: {
+                ...prev.foxAccess,
+                handoffId: data.handoffId!,
+                fullBook: prev.foxAccess.fullBook
+                  ? { ...prev.foxAccess.fullBook, handoffId: data.handoffId! }
+                  : { ...bundle, handoffId: data.handoffId! },
+              },
+            }));
+          }
+        }
+      } catch {
+        // Keep local state even if server sync fails transiently
+      }
+    }
+  };
+
   const handleVerifyFoxAccess = (payload: FoxManualVerificationPayload) => {
+    const nextBundle = payload.fullBook ?? state.foxAccess.fullBook ?? null;
     setState((prev) => {
       const nextRound = prev.round42.preliminaryCompleted
         ? prev.round42
@@ -759,10 +966,12 @@ export function App() {
         tome: 1,
         location: 'fox.t42.pro → miniyo.v2:/subroot',
         action: payload.method === 'clave_demo' ? 'acceso_clave_demo' : `acceso_${payload.method}`,
-        rewriteEffect: 'Tomo I sellado: puerta SSH 2222 abierta y primera edición de /subroot/folio_vivo.txt lista en miniyo.v2.',
+        rewriteEffect: nextBundle?.bookFullText
+          ? `Tomo I sellado con libro completo (${nextBundle.bookFullText.length} chars) listo para forjar el guion en la pasarela.`
+          : 'Tomo I sellado: puerta SSH 2222 abierta y primera edición de /subroot/folio_vivo.txt lista en miniyo.v2.',
         stanza:
           payload.method === 'clave_demo'
-            ? 'Abriste el Tomo I con la clave de demostración oficial para entrar directamente al laberinto vivo de miniyo.v2.'
+            ? 'Abriste el Tomo I con la clave de demostración oficial para entrar al laberinto vivo de miniyo.v2.'
             : payload.method === 'clave_libro'
               ? `Sellaste el Tomo I con tu clave portable de fox.t42.pro (${payload.bookPagesCount} decisiones del libro) y cruzaste hacia la pasarela SSH.`
               : `Sellaste el Tomo I acreditando el billete de La Marmota y «La taza del ausente» (AUX-R2) para cruzar la pasarela SSH.`,
@@ -776,7 +985,7 @@ export function App() {
       return {
         ...prev,
         mode: 'EXPLORING',
-        activeView: 'libro',
+        activeView: 'ipxe',
         livingBook: nextLiving,
         round42: nextRound,
         prologue: {
@@ -793,6 +1002,9 @@ export function App() {
           travelerAlias: nextAlias,
           verifiedAt: nowHHMM(),
           embeddedInFox: detectEmbeddedFrame(),
+          handoffId: nextBundle?.handoffId ?? prev.foxAccess.handoffId ?? null,
+          fullBook: nextBundle,
+          labyrinthScriptForged: false,
         },
         helpProfile:
           nextAlias && !prev.helpProfile.alias
@@ -809,14 +1021,337 @@ export function App() {
         ],
       };
     });
+    if (nextBundle?.bookFullText) {
+      void handleUpdateFoxBookBundle(nextBundle, true);
+    }
     setHandoffNotice(null);
     playTone('portal', state.soundEnabled);
+  };
+
+  const handleEnterLabyrinthDirectly = (fromSshBridge: boolean) => {
+    transitionRunIdRef.current += 1;
+    setTransitionForge((prev) => ({ ...prev, open: false }));
+    setState((prev) => ({
+      ...prev,
+      ipxeCompleted: fromSshBridge ? true : prev.ipxeCompleted,
+      mode: prev.mode === 'VICTORY' || prev.mode === 'DEFEAT' ? prev.mode : 'EXPLORING',
+      activeView: 'libro',
+      round42:
+        fromSshBridge && !prev.round42.preliminaryCompleted
+          ? advanceRound42(prev.round42, 60, { preliminaryCompleted: true })
+          : prev.round42,
+      eventAuditLog: fromSshBridge
+        ? [
+            ...prev.eventAuditLog,
+            createAuditEntry(
+              'Fase I',
+              'Participante',
+              'Puente SSH 2222 abierto hacia /subroot',
+              'Inicio de Fase II · El Laberinto (Jornada 1)',
+            ),
+          ]
+        : prev.eventAuditLog,
+    }));
+    playTone('portal', state.soundEnabled);
+  };
+
+  const handleStartLabyrinthTransition = async (opts?: {
+    fromSshBridge?: boolean;
+    engineOverride?: FoxGuideEngine;
+  }) => {
+    const fromSshBridge = Boolean(opts?.fromSshBridge);
+    const engineRequested: FoxGuideEngine = opts?.engineOverride ?? state.foxCompanion.engine;
+    const runId = transitionRunIdRef.current + 1;
+    transitionRunIdRef.current = runId;
+
+    const fb = state.foxAccess.fullBook;
+    const initialSummary: LabyrinthTransitionBookSummary = {
+      handoffId: state.foxAccess.handoffId || fb?.handoffId || null,
+      bookTitle: fb?.bookTitle || null,
+      bookKey: state.foxAccess.bookKeyGrouped || null,
+      bookChars: fb?.bookFullText?.length || 0,
+      chaptersCount: fb?.bookChapters?.length || 0,
+      teamName: fb?.teamName || null,
+      teamMembers: fb?.teamMembers || [],
+      extraDataKeys: fb?.extraData ? Object.keys(fb.extraData).slice(0, 12) : [],
+    };
+
+    setTransitionForge({
+      open: true,
+      jobId: null,
+      status: 'running',
+      stage: 'Enviando libro completo y datos del equipo al servidor de forja...',
+      progressPct: 6,
+      elapsedSec: 0,
+      engineMode: engineRequested,
+      fromSshBridge,
+      engineStates: {
+        qwen: 'pending',
+        gpt_oss: 'pending',
+        gemma: 'pending',
+        image: 'fallback',
+      },
+      stagesLog: [{ atSec: 0, message: 'Iniciando transición Pasarela iPXE → /subroot...' }],
+      bookSummary: initialSummary,
+      error: null,
+    });
+
+    const lastEntry = state.livingBook.tomeEntries[state.livingBook.tomeEntries.length - 1];
+    const hesitationSummary = summarizePhase1Hesitations(state.phase1Hesitations);
+    const currentDelirium = assessDeliriumState(state);
+
+    try {
+      const startRes = await fetch('/api/labyrinth-transition/forge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          trainingProfile: state.trainingProfile,
+          engine: engineRequested,
+          cwd: '/subroot',
+          dayNumber: state.expedition.dayNumber,
+          rewriteCount: state.livingBook.rewriteCount,
+          lastAction: fromSshBridge
+            ? 'transición SSH 2222 desde la pasarela iPXE hacia /subroot'
+            : lastEntry?.action || 'transición pasarela → laberinto',
+          playerNote: fb?.teamName ? `Equipo ${fb.teamName}` : '',
+          generateImage: false,
+          foxBook: buildFoxBookRequestPayload(state),
+          profileAxes: state.livingBook.profileAxes,
+          phase1Hesitations: hesitationSummary,
+          deliriumState: {
+            level: currentDelirium.level,
+            driftScore: currentDelirium.driftScore,
+            integrity: currentDelirium.integrity,
+            perfectRoundIntact: currentDelirium.perfectRoundIntact,
+            deviations: currentDelirium.deviations,
+          },
+        }),
+      });
+
+      const startData = (await startRes.json()) as {
+        ok?: boolean;
+        jobId?: string;
+        stage?: string;
+        progressPct?: number;
+        bookSummary?: LabyrinthTransitionBookSummary;
+        error?: string;
+      };
+
+      if (transitionRunIdRef.current !== runId) return;
+
+      if (!startRes.ok || !startData?.ok || !startData.jobId) {
+        setTransitionForge((prev) => ({
+          ...prev,
+          status: 'failed',
+          stage: 'No se pudo iniciar el trabajo de forja.',
+          error: startData?.error || 'El servidor no pudo arrancar la transición asíncrona.',
+        }));
+        playTone('error', state.soundEnabled);
+        return;
+      }
+
+      const jobId = startData.jobId;
+      setTransitionForge((prev) => ({
+        ...prev,
+        jobId,
+        stage: startData.stage || prev.stage,
+        progressPct: startData.progressPct ?? 10,
+        bookSummary: startData.bookSummary || prev.bookSummary,
+      }));
+
+      type ForgeStatusPayload = {
+        ok?: boolean;
+        status?: 'running' | 'completed' | 'failed';
+        stage?: string;
+        progressPct?: number;
+        engineStates?: {
+          qwen: ForgeEngineStatus;
+          gpt_oss: ForgeEngineStatus;
+          gemma: ForgeEngineStatus;
+          image: ForgeEngineStatus;
+        };
+        stagesLog?: Array<{ atSec: number; message: string }>;
+        bookSummary?: LabyrinthTransitionBookSummary;
+        error?: string;
+        result?: {
+          profileId?: TrainingProfileId;
+          title?: string;
+          marianeStory?: string;
+          puckTrainingDrill?: string;
+          miniyoMutation?: string;
+          hesitationMirror?: string;
+          visualPrompt?: string;
+          recreatedWorld?: RecreatedWorldContent;
+          enginesUsed?: string[];
+          tokenBudget?: TokenBudgetTelemetry;
+        };
+      };
+
+      // Polling indefinido cada 2s (sin timeout corto de proxy HTTP) hasta que termine o el usuario cancele
+      while (transitionRunIdRef.current === runId) {
+        await new Promise((resolve) => window.setTimeout(resolve, 2000));
+        if (transitionRunIdRef.current !== runId) return;
+
+        let statusData: ForgeStatusPayload | null = null;
+        try {
+          const pollRes = await fetch(`/api/labyrinth-transition/status/${encodeURIComponent(jobId)}`);
+          statusData = (await pollRes.json()) as ForgeStatusPayload;
+        } catch {
+          // Transient network blip during long Excalibur inference — keep polling calmly
+          continue;
+        }
+
+        if (transitionRunIdRef.current !== runId) return;
+        if (!statusData) continue;
+
+        if (statusData.status === 'running') {
+          setTransitionForge((prev) => ({
+            ...prev,
+            stage: statusData?.stage || prev.stage,
+            progressPct: statusData?.progressPct ?? prev.progressPct,
+            engineStates: statusData?.engineStates || prev.engineStates,
+            stagesLog: statusData?.stagesLog || prev.stagesLog,
+            bookSummary: statusData?.bookSummary || prev.bookSummary,
+          }));
+          continue;
+        }
+
+        if (statusData.status === 'failed' || !statusData.result) {
+          setTransitionForge((prev) => ({
+            ...prev,
+            status: 'failed',
+            stage: statusData?.stage || 'La forja encontró un error.',
+            engineStates: statusData?.engineStates || prev.engineStates,
+            stagesLog: statusData?.stagesLog || prev.stagesLog,
+            error:
+              statusData?.error ||
+              'Los motores locales no respondieron a tiempo. Puedes reintentar o forjar al instante con Guion local.',
+          }));
+          playTone('error', state.soundEnabled);
+          return;
+        }
+
+        // Completed!
+        const resPayload = statusData.result;
+        const enginesList =
+          Array.isArray(resPayload.enginesUsed) && resPayload.enginesUsed.length > 0
+            ? resPayload.enginesUsed
+            : [engineRequested];
+        const totalTokens = resPayload.tokenBudget?.totalTokens ?? 0;
+        const profileId = resPayload.profileId ?? state.trainingProfile;
+
+        const record: ReinventedSceneRecord = {
+          id: `forge_${Date.now()}`,
+          timestamp: nowHHMM(),
+          profileId,
+          title: resPayload.title || TRAINING_PROFILES[profileId].baseStoryTitle,
+          marianeStory: resPayload.marianeStory || '',
+          puckTrainingDrill: resPayload.puckTrainingDrill || '',
+          miniyoMutation: resPayload.miniyoMutation || '',
+          hesitationMirror: resPayload.hesitationMirror || '',
+          visualPrompt: resPayload.visualPrompt || '',
+          enginesUsed: enginesList,
+          totalTokens,
+        };
+
+        const combinedStanza = [
+          `[GUION FORJADO · ${profileId.toUpperCase()} · ${record.title}]`,
+          record.marianeStory,
+          record.puckTrainingDrill,
+          record.miniyoMutation,
+        ]
+          .filter(Boolean)
+          .join(' ');
+
+        setState((prev) => ({
+          ...prev,
+          ipxeCompleted: true,
+          mode: prev.mode === 'VICTORY' || prev.mode === 'DEFEAT' ? prev.mode : 'EXPLORING',
+          activeView: 'libro',
+          foxCompanion:
+            engineRequested !== prev.foxCompanion.engine
+              ? { ...prev.foxCompanion, engine: engineRequested }
+              : prev.foxCompanion,
+          foxAccess: {
+            ...prev.foxAccess,
+            labyrinthScriptForged: true,
+          },
+          reinventedScene: record,
+          recreatedWorld: resPayload.recreatedWorld ?? prev.recreatedWorld,
+          reinventedScenesCount: prev.reinventedScenesCount + 1,
+          round42: prev.round42.preliminaryCompleted
+            ? prev.round42
+            : advanceRound42(prev.round42, 60, { preliminaryCompleted: true }),
+          terminalLines: [
+            ...prev.terminalLines,
+            {
+              id: `forge_enter_${Date.now()}`,
+              type: 'mutation',
+              text: `[TRANSICIÓN PASARELA → /subroot · GUION AUTÉNTICO #${resPayload.recreatedWorld?.editionNumber ?? prev.reinventedScenesCount + 1}] Forjado con ${enginesList.join(' + ')} a partir del paquete t42-fox-handoff-v2${fb?.teamName ? ` (equipo ${fb.teamName})` : ''}.`,
+            },
+          ],
+          livingBook: applyLivingBookRewrite(prev.livingBook, {
+            tome: 2,
+            location: '/subroot',
+            action: `transicion_laberinto:${profileId}`,
+            rewriteEffect: `Guion nuevo y auténtico forjado al cruzar la pasarela (${enginesList.join(' + ')}).`,
+            stanza: combinedStanza,
+            deltas: { observacion: +4, autonomia: +3, tecnica: +3, verificacion: +2 },
+            dayNumber: prev.expedition.dayNumber,
+            engineLabel: enginesList.join(' + '),
+            modelId: enginesList[0],
+            tokensUsed: totalTokens,
+          }),
+          eventAuditLog: [
+            ...prev.eventAuditLog,
+            createAuditEntry(
+              'Fase II',
+              'Tríada Excalibur',
+              `Guion adaptado forjado al cruzar a /subroot (${enginesList.join(' + ')})`,
+              fb?.bookTitle
+                ? `Libro «${fb.bookTitle}»${fb.teamName ? ` · equipo ${fb.teamName}` : ''} integrado`
+                : 'Inicio de Fase II · El Laberinto',
+            ),
+          ],
+        }));
+
+        setTransitionForge((prev) => ({
+          ...prev,
+          status: 'completed',
+          progressPct: 100,
+          stage: 'Guion auténtico listo · Entrando en /subroot...',
+          engineStates: statusData?.engineStates || prev.engineStates,
+          stagesLog: statusData?.stagesLog || prev.stagesLog,
+        }));
+        playTone('portal', state.soundEnabled);
+
+        window.setTimeout(() => {
+          if (transitionRunIdRef.current === runId) {
+            setTransitionForge((prev) => ({ ...prev, open: false }));
+          }
+        }, 550);
+        return;
+      }
+    } catch {
+      if (transitionRunIdRef.current !== runId) return;
+      setTransitionForge((prev) => ({
+        ...prev,
+        status: 'failed',
+        stage: 'Error de conexión con el servidor de forja.',
+        error: 'No se pudo contactar con /api/labyrinth-transition/forge. Puedes reintentar o entrar directamente.',
+      }));
+      playTone('error', state.soundEnabled);
+    }
   };
 
   const handleEnterFromPrologue = (target: 'ipxe' | 'libro') => {
     if (!state.foxAccess.verified) {
       setHandoffNotice('Primero debes acreditar tu paso por fox.t42.pro para desbloquear la Pasarela y /subroot.');
       playTone('error', state.soundEnabled);
+      return;
+    }
+    if (target === 'libro' && !state.foxAccess.labyrinthScriptForged) {
+      void handleStartLabyrinthTransition({ fromSshBridge: false });
       return;
     }
     setState((prev) => ({
@@ -1075,13 +1610,7 @@ export function App() {
           rewriteCount: state.livingBook.rewriteCount,
           lastAction: lastEntry?.action || `exploración en ${state.cwd}`,
           playerNote: playerNote?.trim() || '',
-          foxBook: {
-            bookKeyGrouped: state.foxAccess.bookKeyGrouped,
-            bookPagesCount: state.foxAccess.bookPagesCount,
-            ticketSeal: state.foxAccess.ticketSeal,
-            stationName: state.foxAccess.stationName,
-            travelerAlias: state.foxAccess.travelerAlias || state.helpProfile.alias,
-          },
+          foxBook: buildFoxBookRequestPayload(state),
           profileAxes: state.livingBook.profileAxes,
         }),
       });
@@ -1178,13 +1707,7 @@ export function App() {
         lastAction: lastEntry?.action || `exploración en ${state.cwd}`,
         playerNote: playerNote?.trim() || '',
         generateImage: false,
-        foxBook: {
-          bookKeyGrouped: state.foxAccess.bookKeyGrouped,
-          bookPagesCount: state.foxAccess.bookPagesCount,
-          ticketSeal: state.foxAccess.ticketSeal,
-          stationName: state.foxAccess.stationName,
-          travelerAlias: state.foxAccess.travelerAlias || state.helpProfile.alias,
-        },
+        foxBook: buildFoxBookRequestPayload(state),
         profileAxes: state.livingBook.profileAxes,
         phase1Hesitations: hesitationSummary,
         deliriumState: {
@@ -1420,13 +1943,7 @@ export function App() {
           lsAliasActive: !state.neutralizedAliases.includes('ls'),
           rewriteCount: state.livingBook.rewriteCount,
           alpineHardening: state.alpineHardening,
-          foxBook: {
-            bookKeyGrouped: state.foxAccess.bookKeyGrouped,
-            bookPagesCount: state.foxAccess.bookPagesCount,
-            ticketSeal: state.foxAccess.ticketSeal,
-            stationName: state.foxAccess.stationName,
-            travelerAlias: state.foxAccess.travelerAlias || state.helpProfile.alias,
-          },
+          foxBook: buildFoxBookRequestPayload(state),
           profileAxes: state.livingBook.profileAxes,
           recentHistory: state.foxCompanion.history.slice(-2).map((t) => ({
             guidance: t.guidance,
@@ -1945,51 +2462,82 @@ export function App() {
     }
   };
 
+  const transitionOverlayNode = (
+    <LabyrinthTransitionOverlay
+      open={transitionForge.open}
+      status={transitionForge.status}
+      stage={transitionForge.stage}
+      progressPct={transitionForge.progressPct}
+      elapsedSec={transitionForge.elapsedSec}
+      engineMode={transitionForge.engineMode}
+      engineStates={transitionForge.engineStates}
+      stagesLog={transitionForge.stagesLog}
+      bookSummary={transitionForge.bookSummary}
+      travelerAlias={state.foxAccess.travelerAlias || state.helpProfile.alias || 'Viajero'}
+      trainingProfileLabel={TRAINING_PROFILES[state.trainingProfile].label}
+      error={transitionForge.error}
+      onRetryWithEngine={(engine) => {
+        void handleStartLabyrinthTransition({
+          fromSshBridge: transitionForge.fromSshBridge,
+          engineOverride: engine,
+        });
+      }}
+      onEnterWithoutReforge={() => handleEnterLabyrinthDirectly(transitionForge.fromSshBridge)}
+      onCancel={() => {
+        transitionRunIdRef.current += 1;
+        setTransitionForge((prev) => ({ ...prev, open: false }));
+      }}
+    />
+  );
+
   // ── Render INTRO (Paso previo fox.t42.pro + Prólogo «La hora del cuarto») ──
   if (state.mode === 'INTRO') {
     return (
-      <IntroScreen
-        state={state}
-        hasSavedSession={savedExists}
-        handoffNotice={handoffNotice}
-        onMarkNoticeRead={handleMarkNoticeRead}
-        onInspectTestimony={handleInspectTestimony}
-        onAnswerIndependentSources={handleAnswerIndependentSources}
-        onAnswerTimeline={handleAnswerTimeline}
-        onTogglePuckSilent={() =>
-          setState((prev) => ({
-            ...prev,
-            prologue: { ...prev.prologue, puckSilent: !prev.prologue.puckSilent },
-          }))
-        }
-        onRequestPuckHint={() =>
-          setState((prev) => ({
-            ...prev,
-            phase1Hesitations: appendHesitationNote(
-              prev.phase1Hesitations,
-              { puckHintsRequested: 1 },
-              'Solicitó ayuda de Puck en la primera fase',
-            ),
-            prologue: { ...prev.prologue, puckHintsShown: (prev.prologue.puckHintsShown + 1) % 3 },
-          }))
-        }
-        onSelectTrainingProfile={handleSelectTrainingProfile}
-        onRecordPhase1Hesitation={handleRecordPhase1Hesitation}
-        onVerifyFoxAccess={handleVerifyFoxAccess}
-        onEnterFromPrologue={handleEnterFromPrologue}
-        onOpenImportGuide={() =>
-          setState((prev) => ({
-            ...prev,
-            mode: 'EXPLORING',
-            activeView: 'descargas',
-          }))
-        }
-        onContinueSaved={() => {
-          if (!state.foxAccess.verified) return;
-          setState((prev) => ({ ...prev, mode: 'EXPLORING' }));
-        }}
-        onResetGame={handleResetGame}
-      />
+      <>
+        <IntroScreen
+          state={state}
+          hasSavedSession={savedExists}
+          handoffNotice={handoffNotice}
+          onMarkNoticeRead={handleMarkNoticeRead}
+          onInspectTestimony={handleInspectTestimony}
+          onAnswerIndependentSources={handleAnswerIndependentSources}
+          onAnswerTimeline={handleAnswerTimeline}
+          onTogglePuckSilent={() =>
+            setState((prev) => ({
+              ...prev,
+              prologue: { ...prev.prologue, puckSilent: !prev.prologue.puckSilent },
+            }))
+          }
+          onRequestPuckHint={() =>
+            setState((prev) => ({
+              ...prev,
+              phase1Hesitations: appendHesitationNote(
+                prev.phase1Hesitations,
+                { puckHintsRequested: 1 },
+                'Solicitó ayuda de Puck en la primera fase',
+              ),
+              prologue: { ...prev.prologue, puckHintsShown: (prev.prologue.puckHintsShown + 1) % 3 },
+            }))
+          }
+          onSelectTrainingProfile={handleSelectTrainingProfile}
+          onRecordPhase1Hesitation={handleRecordPhase1Hesitation}
+          onVerifyFoxAccess={handleVerifyFoxAccess}
+          onEnterFromPrologue={handleEnterFromPrologue}
+          onOpenImportGuide={() =>
+            setState((prev) => ({
+              ...prev,
+              mode: 'EXPLORING',
+              activeView: 'descargas',
+            }))
+          }
+          onContinueSaved={() => {
+            if (!state.foxAccess.verified) return;
+            setState((prev) => ({ ...prev, mode: 'EXPLORING' }));
+          }}
+          onResetGame={handleResetGame}
+        />
+        {transitionOverlayNode}
+      </>
     );
   }
 
@@ -2007,6 +2555,10 @@ export function App() {
       setHandoffNotice('Acredita tu paso por fox.t42.pro o importa un cuaderno guardado antes de entrar a la partida.');
       setState((prev) => ({ ...prev, mode: 'INTRO' }));
       playTone('error', state.soundEnabled);
+      return;
+    }
+    if (view === 'libro' && state.activeView === 'ipxe' && !state.foxAccess.labyrinthScriptForged) {
+      void handleStartLabyrinthTransition({ fromSshBridge: false });
       return;
     }
     setState((prev) => ({
@@ -2160,33 +2712,18 @@ export function App() {
             isReinventingScene={isReinventingScene}
             foxError={foxError}
             onReinventScene={handleReinventSceneV3}
+            onUpdateFoxBookBundle={handleUpdateFoxBookBundle}
             onSelectEntryTrack={(track: EntryTrack) => setState((prev) => ({ ...prev, entryTrack: track }))}
             onInspectPasarelaDoc={handleInspectPasarelaDoc}
             onLookAgainPasarela={handleLookAgainPasarela}
             onValidatePasarela={handleValidatePasarela}
             onUnlockRecipeFromEmulator={handleUnlockRecipeFromEmulator}
             onConnectSshToSubroot={() => {
-              setState((prev) => ({
-                ...prev,
-                ipxeCompleted: true,
-                mode: 'EXPLORING',
-                activeView: 'libro',
-                round42: prev.round42.preliminaryCompleted
-                  ? prev.round42
-                  : advanceRound42(prev.round42, 60, { preliminaryCompleted: true }),
-                eventAuditLog: [
-                  ...prev.eventAuditLog,
-                  createAuditEntry(
-                    'Fase I',
-                    'Participante',
-                    'Puente SSH 2222 abierto hacia /subroot',
-                    'Inicio de Fase II · El Laberinto (Jornada 1)',
-                  ),
-                ],
-              }));
-              playTone('portal', state.soundEnabled);
+              void handleStartLabyrinthTransition({ fromSshBridge: true });
             }}
-            onEnterNoviceWeb={() => handleNavSelect('libro')}
+            onEnterNoviceWeb={() => {
+              void handleStartLabyrinthTransition({ fromSshBridge: false });
+            }}
           />
         ) : state.mode === 'CONFRONTATION' && state.activeView === 'libro' ? (
           <ConfrontationView
@@ -2421,6 +2958,7 @@ export function App() {
           </div>
         </div>
       </footer>
+      {transitionOverlayNode}
     </div>
   );
 }

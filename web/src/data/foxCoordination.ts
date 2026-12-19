@@ -33,7 +33,7 @@ export function isDemoFoxKey(raw: string): boolean {
   return norm === FOX_DEMO_KEY_CLEAN || norm === FOX_CUERVO_DEMO_KEY;
 }
 
-export const FOX_HANDOFF_PROTOCOL_VERSION = 't42-fox-handoff-v1';
+export const FOX_HANDOFF_PROTOCOL_VERSION = 't42-fox-handoff-v2';
 
 export const TRUSTED_FOX_ORIGINS = new Set<string>([
   'https://fox.t42.pro',
@@ -97,6 +97,9 @@ export function createInitialFoxAccess(): FoxAccessState {
     travelerAlias: '',
     verifiedAt: null,
     embeddedInFox: detectEmbeddedFrame(),
+    handoffId: null,
+    fullBook: null,
+    labyrinthScriptForged: false,
   };
 }
 
@@ -265,13 +268,15 @@ export function validateFoxGardenTicket(input: {
 }
 
 export interface ParsedFoxHandoff {
-  method: 'handoff_url' | 'handoff_postmessage';
+  method: 'handoff_url' | 'handoff_postmessage' | 'handoff_server_transfer';
+  handoffId?: string | null;
   bookKeyGrouped: string | null;
   bookPagesCount: number;
   ticketSeal: FoxTicketSeal | null;
   stationName: string;
   travelerAlias: string;
   autoEnter: boolean;
+  fullBook?: import('../types/game').FoxBookBundle | null;
 }
 
 function sanitizeShortText(raw: unknown, maxLen: number): string {
@@ -279,13 +284,164 @@ function sanitizeShortText(raw: unknown, maxLen: number): string {
   return raw.replace(/[\r\n\t<>]/g, ' ').trim().slice(0, maxLen);
 }
 
+function sanitizeLongBookText(raw: unknown, maxLen = 180000): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/\u0000/g, '').trim().slice(0, maxLen);
+}
+
+function decodeBase64Utf8(b64: string): string | null {
+  try {
+    const clean = b64.replace(/-/g, '+').replace(/_/g, '/').trim();
+    const binary = atob(clean);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    return new TextDecoder('utf-8').decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+export function extractFoxBookBundle(payload: Record<string, unknown>): import('../types/game').FoxBookBundle | null {
+  let working = payload;
+
+  // Allow base64-encoded JSON bundle in URL/hash (`bundle_b64` or `libro_b64`)
+  const rawB64 = payload.bundle_b64 ?? payload.libro_b64 ?? payload.book_b64;
+  if (typeof rawB64 === 'string' && rawB64.trim()) {
+    const decoded = decodeBase64Utf8(rawB64);
+    if (decoded) {
+      try {
+        const parsed = JSON.parse(decoded) as Record<string, unknown>;
+        if (parsed && typeof parsed === 'object') {
+          working = { ...working, ...parsed };
+        }
+      } catch {
+        working = { ...working, bookFullText: decoded };
+      }
+    }
+  }
+
+  const rawBookObj = (working.libro ?? working.book) as Record<string, unknown> | string | undefined;
+  const bookObj = rawBookObj && typeof rawBookObj === 'object' ? (rawBookObj as Record<string, unknown>) : null;
+  const bookStr = typeof rawBookObj === 'string' ? rawBookObj : '';
+
+  const rawTeamObj = (working.equipo ?? working.team) as Record<string, unknown> | string | undefined;
+  const teamObj = rawTeamObj && typeof rawTeamObj === 'object' ? (rawTeamObj as Record<string, unknown>) : null;
+  const teamName = sanitizeShortText(
+    working.teamName ?? working.nombre_equipo ?? (typeof rawTeamObj === 'string' ? rawTeamObj : teamObj?.name ?? teamObj?.nombre),
+    64,
+  );
+
+  const rawMembers =
+    working.teamMembers ?? working.miembros ?? working.members ?? teamObj?.members ?? teamObj?.miembros;
+  const teamMembers = Array.isArray(rawMembers)
+    ? rawMembers
+        .map((m) => sanitizeShortText(typeof m === 'string' ? m : (m as { name?: string })?.name, 40))
+        .filter(Boolean)
+        .slice(0, 24)
+    : typeof rawMembers === 'string'
+      ? rawMembers
+          .split(/[,;]+/)
+          .map((m) => sanitizeShortText(m, 40))
+          .filter(Boolean)
+          .slice(0, 24)
+      : [];
+
+  const rawChapters = working.bookChapters ?? working.capitulos ?? working.chapters ?? bookObj?.chapters ?? bookObj?.capitulos ?? bookObj?.pages;
+  const bookChapters: import('../types/game').FoxBookChapter[] = Array.isArray(rawChapters)
+    ? rawChapters
+        .slice(0, 120)
+        .map((item, idx) => {
+          if (typeof item === 'string') {
+            return { index: idx + 1, title: `Capítulo ${idx + 1}`, text: sanitizeLongBookText(item, 8000) };
+          }
+          const rec = (item || {}) as Record<string, unknown>;
+          return {
+            index: Number(rec.index) || idx + 1,
+            title: sanitizeShortText(rec.title ?? rec.titulo ?? `Capítulo ${idx + 1}`, 96) || `Capítulo ${idx + 1}`,
+            choice: sanitizeShortText(rec.choice ?? rec.eleccion ?? '', 96) || undefined,
+            text: sanitizeLongBookText(rec.text ?? rec.texto ?? rec.body ?? rec.contenido ?? '', 8000),
+          };
+        })
+        .filter((ch) => ch.text.length > 0 || ch.title.length > 0)
+    : [];
+
+  const rawChoices = working.bookChoices ?? working.elecciones ?? working.choices ?? bookObj?.choices ?? bookObj?.elecciones;
+  const bookChoices = Array.isArray(rawChoices)
+    ? rawChoices.map((c) => sanitizeShortText(String(c), 96)).filter(Boolean).slice(0, 120)
+    : [];
+
+  let bookFullText = sanitizeLongBookText(
+    working.bookFullText ??
+      working.libro_texto ??
+      working.fullText ??
+      bookObj?.fullText ??
+      bookObj?.text ??
+      bookObj?.texto ??
+      bookObj?.content ??
+      bookObj?.contenido ??
+      bookStr,
+    180000,
+  );
+  if (!bookFullText && bookChapters.length > 0) {
+    bookFullText = bookChapters
+      .map((ch) => `## ${ch.title}${ch.choice ? ` [${ch.choice}]` : ''}\n${ch.text}`)
+      .join('\n\n')
+      .slice(0, 180000);
+  }
+
+  const bookTitle = sanitizeShortText(
+    working.bookTitle ?? working.titulo_libro ?? bookObj?.title ?? bookObj?.titulo,
+    120,
+  );
+  const bookEdition = sanitizeShortText(
+    working.bookEdition ?? working.edicion ?? bookObj?.edition ?? bookObj?.edicion,
+    60,
+  );
+  const sourceServer = sanitizeShortText(
+    working.sourceServer ?? working.servidor_origen ?? working.from,
+    64,
+  );
+  const handoffId = sanitizeShortText(working.handoffId ?? working.handoff_id ?? working.transfer_id, 64);
+
+  const rawExtra = working.extraData ?? working.datosExtra ?? working.extra ?? working.metadata;
+  const extraData =
+    rawExtra && typeof rawExtra === 'object' && !Array.isArray(rawExtra)
+      ? (rawExtra as Record<string, unknown>)
+      : undefined;
+
+  const hasContent = Boolean(
+    bookTitle ||
+      bookFullText ||
+      bookChapters.length > 0 ||
+      bookChoices.length > 0 ||
+      teamName ||
+      teamMembers.length > 0 ||
+      (extraData && Object.keys(extraData).length > 0),
+  );
+  if (!hasContent) return null;
+
+  return {
+    schemaVersion: sanitizeShortText(working.schemaVersion ?? working.protocol, 32) || FOX_HANDOFF_PROTOCOL_VERSION,
+    handoffId: handoffId || undefined,
+    sourceServer: sourceServer || undefined,
+    receivedAt: new Date().toISOString(),
+    bookTitle: bookTitle || undefined,
+    bookEdition: bookEdition || undefined,
+    bookFullText: bookFullText || undefined,
+    bookChapters: bookChapters.length > 0 ? bookChapters : undefined,
+    bookChoices: bookChoices.length > 0 ? bookChoices : undefined,
+    teamName: teamName || undefined,
+    teamMembers: teamMembers.length > 0 ? teamMembers : undefined,
+    extraData,
+  };
+}
+
 /**
- * Valida un payload de traspaso recibido por parámetros URL o postMessage desde fox.t42.pro.
- * Requiere al menos una prueba válida de Fox: clave de libro [1-4]{4,} O billete válido (sello + AUX-R2).
+ * Valida un payload de traspaso recibido por parámetros URL, postMessage o transferencia servidor-a-servidor.
+ * Acepta: clave de libro, billete válido (sello + AUX-R2), o un libro completo (bookFullText / bookChapters).
  */
 export function parseFoxHandoffPayload(
   payload: Record<string, unknown>,
-  method: 'handoff_url' | 'handoff_postmessage',
+  method: 'handoff_url' | 'handoff_postmessage' | 'handoff_server_transfer',
 ): ParsedFoxHandoff | null {
   const rawKey = payload.clave ?? payload.key ?? payload.fox_key;
   const rawSeal = payload.sello ?? payload.billete ?? payload.seal;
@@ -293,15 +449,20 @@ export function parseFoxHandoffPayload(
   const rawStation = payload.estacion ?? payload.destino ?? payload.station;
   const rawAlias = payload.alias ?? payload.exlibris ?? payload.viajero;
   const rawAuto = payload.auto ?? payload.autoEnter ?? payload.fase;
+  const rawHandoffId = payload.handoffId ?? payload.handoff_id ?? payload.transfer_id;
 
   const keyCheck = typeof rawKey === 'string' && rawKey.trim() ? validateFoxBookKey(rawKey) : null;
   const seal = normalizeFoxSeal(rawSeal);
   const recipeOk = typeof rawRecipe === 'string' && rawRecipe.trim().toUpperCase() === 'AUX-R2';
+  const fullBook = extractFoxBookBundle(payload);
 
   const hasValidBookKey = Boolean(keyCheck?.ok);
   const hasValidTicket = Boolean(seal && recipeOk);
+  const hasFullBook = Boolean(
+    fullBook && ((fullBook.bookFullText && fullBook.bookFullText.length >= 24) || (fullBook.bookChapters && fullBook.bookChapters.length > 0)),
+  );
 
-  if (!hasValidBookKey && !hasValidTicket) {
+  if (!hasValidBookKey && !hasValidTicket && !hasFullBook) {
     return null;
   }
 
@@ -310,32 +471,42 @@ export function parseFoxHandoffPayload(
     rawAuto === '1' ||
     rawAuto === 'true' ||
     rawAuto === 'pasarela' ||
-    rawAuto === 'ipxe';
+    rawAuto === 'ipxe' ||
+    rawAuto === 'laberinto';
+
+  const pagesFromBundle =
+    fullBook?.bookChapters?.length ||
+    fullBook?.bookChoices?.length ||
+    (fullBook?.bookFullText ? Math.max(1, Math.ceil(fullBook.bookFullText.length / 650)) : 0);
 
   return {
     method,
+    handoffId: sanitizeShortText(rawHandoffId, 64) || fullBook?.handoffId || null,
     bookKeyGrouped: hasValidBookKey && keyCheck ? keyCheck.grouped : null,
-    bookPagesCount: hasValidBookKey && keyCheck ? keyCheck.pagesCount : 0,
+    bookPagesCount: hasValidBookKey && keyCheck ? keyCheck.pagesCount : pagesFromBundle,
     ticketSeal: seal,
     stationName: sanitizeShortText(rawStation, 48),
     travelerAlias: sanitizeShortText(rawAlias, 36),
     autoEnter,
+    fullBook,
   };
 }
 
 /**
- * Lee parámetros de traspaso desde window.location.search o hash (?from=fox&clave=...&sello=...&receta=AUX-R2).
+ * Lee parámetros de traspaso desde window.location.search o hash:
+ * - Transferencia servidor-a-servidor: ?handoff_id=hx_... (o ?transfer_id=...)
+ * - Parámetros directos / base64: ?from=fox&clave=...&bundle_b64=...
  */
 export function parseFoxHandoffFromLocation(): {
   handoff: ParsedFoxHandoff | null;
+  serverTransferId: string | null;
   hadHandoffParams: boolean;
 } {
   if (typeof window === 'undefined') {
-    return { handoff: null, hadHandoffParams: false };
+    return { handoff: null, serverTransferId: null, hadHandoffParams: false };
   }
 
   const params = new URLSearchParams(window.location.search);
-  // También permite hash estilo #from=fox&clave=... para enlaces sin tocar el servidor
   if (window.location.hash && window.location.hash.includes('=')) {
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     hashParams.forEach((value, key) => {
@@ -343,10 +514,32 @@ export function parseFoxHandoffFromLocation(): {
     });
   }
 
-  const keys = ['from', 'clave', 'key', 'fox_key', 'sello', 'billete', 'receta', 'estacion', 'destino', 'alias'];
+  const serverTransferId = sanitizeShortText(
+    params.get('handoff_id') ?? params.get('transfer_id') ?? params.get('transfer') ?? '',
+    64,
+  );
+  if (serverTransferId) {
+    return { handoff: null, serverTransferId, hadHandoffParams: true };
+  }
+
+  const keys = [
+    'from',
+    'clave',
+    'key',
+    'fox_key',
+    'sello',
+    'billete',
+    'receta',
+    'estacion',
+    'destino',
+    'alias',
+    'bundle_b64',
+    'libro_b64',
+    'equipo',
+  ];
   const hadHandoffParams = keys.some((k) => params.has(k));
   if (!hadHandoffParams) {
-    return { handoff: null, hadHandoffParams: false };
+    return { handoff: null, serverTransferId: null, hadHandoffParams: false };
   }
 
   const payload: Record<string, unknown> = {};
@@ -356,6 +549,7 @@ export function parseFoxHandoffFromLocation(): {
 
   return {
     handoff: parseFoxHandoffPayload(payload, 'handoff_url'),
+    serverTransferId: null,
     hadHandoffParams: true,
   };
 }
@@ -367,12 +561,24 @@ export function formatFoxPassportSummary(fox: FoxAccessState): string {
   if (seal) {
     parts.push(`Sello ${seal.glyph}`);
   }
-  if (fox.bookKeyGrouped?.startsWith('F7-')) {
+  if (fox.fullBook?.bookFullText) {
+    const chars = fox.fullBook.bookFullText.length;
+    const chCount = fox.fullBook.bookChapters?.length || 0;
+    parts.push(
+      `Libro completo (${fox.fullBook.bookTitle ? `«${fox.fullBook.bookTitle.slice(0, 26)}» · ` : ''}${
+        chCount > 0 ? `${chCount} cap.` : `${chars} car.`
+      })`,
+    );
+  } else if (fox.bookKeyGrouped?.startsWith('F7-')) {
     parts.push(`Fox 0.7.0 (${fox.bookKeyGrouped})`);
   } else if (fox.bookKeyGrouped?.startsWith('G')) {
     parts.push(`La hora del cuervo (${fox.bookKeyGrouped})`);
   } else if (fox.bookPagesCount > 0) {
     parts.push(`Clave Fox (${fox.bookPagesCount} pasos)`);
+  }
+  if (fox.fullBook?.teamName) {
+    const count = fox.fullBook.teamMembers?.length || 0;
+    parts.push(`Equipo ${fox.fullBook.teamName}${count > 0 ? ` (${count})` : ''}`);
   }
   if (fox.stationName) {
     parts.push(fox.stationName);
