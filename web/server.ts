@@ -178,7 +178,37 @@ function loadConfigFile(): T42ConfigFile {
         ...local.facciones_ia?.angelitos,
       },
     },
-    zorro_ia: { ...base.zorro_ia, ...catalog.zorro_ia, ...local.zorro_ia },
+    zorro_ia: {
+      ...base.zorro_ia,
+      ...catalog.zorro_ia,
+      ...local.zorro_ia,
+      rag: {
+        ...base.zorro_ia?.rag,
+        ...catalog.zorro_ia?.rag,
+        ...local.zorro_ia?.rag,
+      },
+      triadaRoles: {
+        ...base.zorro_ia?.triadaRoles,
+        ...catalog.zorro_ia?.triadaRoles,
+        ...local.zorro_ia?.triadaRoles,
+      },
+      motoresExcalibur: (() => {
+        const keys = new Set<string>([
+          ...Object.keys(base.zorro_ia?.motoresExcalibur || {}),
+          ...Object.keys(catalog.zorro_ia?.motoresExcalibur || {}),
+          ...Object.keys(local.zorro_ia?.motoresExcalibur || {}),
+        ]);
+        const merged: NonNullable<NonNullable<T42ConfigFile['zorro_ia']>['motoresExcalibur']> = {};
+        for (const k of keys) {
+          merged[k] = {
+            ...base.zorro_ia?.motoresExcalibur?.[k],
+            ...catalog.zorro_ia?.motoresExcalibur?.[k],
+            ...local.zorro_ia?.motoresExcalibur?.[k],
+          };
+        }
+        return merged;
+      })(),
+    },
     ia: { ...base.ia, ...catalog.ia, ...local.ia },
   };
 }
@@ -234,10 +264,18 @@ function sanitizeLoopbackOrHttpsUrl(raw: string | undefined): string {
   try {
     const parsed = new URL(trimmed);
     const isHttps = parsed.protocol === 'https:';
-    const isLoopbackHttp =
+    const host = parsed.hostname.toLowerCase();
+    const isLocalOrLanHttp =
       parsed.protocol === 'http:' &&
-      (parsed.hostname === 'localhost' || parsed.hostname.startsWith('127.'));
-    if (!isHttps && !isLoopbackHttp) return '';
+      (host === 'localhost' ||
+        host === '::1' ||
+        host === '[::1]' ||
+        host === 'host.docker.internal' ||
+        host.startsWith('127.') ||
+        host.startsWith('10.') ||
+        host.startsWith('192.168.') ||
+        /^172\.(1[6-9]|2\d|3[0-1])\./.test(host));
+    if (!isHttps && !isLocalOrLanHttp) return '';
     return trimmed.replace(/\/+$/, '');
   } catch {
     return '';
@@ -272,7 +310,7 @@ const DEFAULT_EXCALIBUR_LOCAL_MODELS: Record<ExcaliburLocalModelId, ExcaliburLoc
     envKeyName: '',
     defaultModel: 'gemma-3-12b-it-Q4_K_M.gguf',
     defaultBaseUrl: 'http://127.0.10.1:17001/v1',
-    role: 'Miniyo.v2 · Laberinto /subroot y libertad del usuario (RAG compacto)',
+    role: 'Miniyo.v2 · Laberinto /subroot y delirio controlado (selecciones Core RAG Alawise)',
   },
   local_qwen: {
     id: 'local_qwen',
@@ -326,26 +364,51 @@ const DEFAULT_EXCALIBUR_LOCAL_MODELS: Record<ExcaliburLocalModelId, ExcaliburLoc
   },
 };
 
+const EXCALIBUR_LLM_HOST_OVERRIDE = (
+  process.env.EXCALIBUR_LLM_HOST ||
+  process.env.LOCAL_LLM_HOST ||
+  ''
+).trim();
+
+function applyLocalLlmHostOverride(rawUrl: string): string {
+  if (!EXCALIBUR_LLM_HOST_OVERRIDE) return rawUrl;
+  try {
+    const parsed = new URL(rawUrl);
+    parsed.hostname = EXCALIBUR_LLM_HOST_OVERRIDE;
+    return parsed.toString().replace(/\/+$/, '');
+  } catch {
+    return rawUrl;
+  }
+}
+
 const EXCALIBUR_LOCAL_MODELS: Record<ExcaliburLocalModelId, ExcaliburLocalModelSpec> = (
   Object.keys(DEFAULT_EXCALIBUR_LOCAL_MODELS) as ExcaliburLocalModelId[]
 ).reduce(
   (acc, key) => {
     const def = DEFAULT_EXCALIBUR_LOCAL_MODELS[key];
     const cfg = fileConfig.zorro_ia?.motoresExcalibur?.[key];
-    const envUrlVar = process.env[`${key.toUpperCase()}_URL`];
-    const envModelVar = process.env[`${key.toUpperCase()}_MODEL`];
+    const envUrlVar =
+      process.env[`${key.toUpperCase()}_URL`] ||
+      (key === 'local_gemma' ? process.env.GEMMA_LOCAL_URL || process.env.LOCAL_LLM_BASE_URL : undefined);
+    const envModelVar =
+      process.env[`${key.toUpperCase()}_MODEL`] ||
+      (key === 'local_gemma' ? process.env.GEMMA_LOCAL_MODEL : undefined);
+    const legacyCfgUrl = key === 'local_gemma' ? fileConfig.zorro_ia?.gemmaLocalUrl : undefined;
+    const legacyCfgModel = key === 'local_gemma' ? fileConfig.zorro_ia?.gemmaLocalModel : undefined;
     const safeUrl =
       sanitizeLoopbackOrHttpsUrl(envUrlVar) ||
       sanitizeLoopbackOrHttpsUrl(cfg?.defaultBaseUrl) ||
+      sanitizeLoopbackOrHttpsUrl(legacyCfgUrl) ||
       def.defaultBaseUrl;
+    const resolvedBaseUrl = envUrlVar ? safeUrl : sanitizeLoopbackOrHttpsUrl(applyLocalLlmHostOverride(safeUrl)) || safeUrl;
     acc[key] = {
       id: key,
       name: (cfg?.name || def.name).trim(),
       vendor: (cfg?.vendor || def.vendor).trim(),
       protocol: 'openai_compat',
       envKeyName: (cfg?.envKeyName ?? def.envKeyName).trim(),
-      defaultModel: (envModelVar || cfg?.defaultModel || def.defaultModel).trim(),
-      defaultBaseUrl: safeUrl,
+      defaultModel: (envModelVar || cfg?.defaultModel || legacyCfgModel || def.defaultModel).trim(),
+      defaultBaseUrl: resolvedBaseUrl,
       role: (cfg?.role || def.role).trim(),
     };
     return acc;
@@ -353,13 +416,9 @@ const EXCALIBUR_LOCAL_MODELS: Record<ExcaliburLocalModelId, ExcaliburLocalModelS
   {} as Record<ExcaliburLocalModelId, ExcaliburLocalModelSpec>,
 );
 
-const GEMMA_LOCAL_URL =
-  sanitizeLoopbackOrHttpsUrl(process.env.GEMMA_LOCAL_URL || process.env.LOCAL_LLM_BASE_URL) ||
-  EXCALIBUR_LOCAL_MODELS.local_gemma.defaultBaseUrl;
-const GEMMA_LOCAL_MODEL = (
-  process.env.GEMMA_LOCAL_MODEL ||
-  EXCALIBUR_LOCAL_MODELS.local_gemma.defaultModel
-).trim();
+const EXCALIBUR_PARALLEL_LLMS = ['1', 'true', 'yes'].includes(
+  (process.env.EXCALIBUR_PARALLEL_LLMS || '').trim().toLowerCase(),
+);
 const FOX_GEMINI_MODEL = (fileConfig.zorro_ia?.geminiModel || 'gemini-4-hydrogen').trim();
 /** Timeout al límite PHP (5 minutos = 300s) para los llama-server locales de Excalibur */
 const LOCAL_LLM_TIMEOUT_MS = Math.max(
@@ -684,11 +743,11 @@ async function startServer() {
         rag: ragStore.getStatus(),
         localModels: Object.keys(EXCALIBUR_LOCAL_MODELS),
         excaliburModels: Object.values(EXCALIBUR_LOCAL_MODELS),
-        gemmaLocalConfigured: Boolean(GEMMA_LOCAL_URL),
-        gemmaLocalModel: GEMMA_LOCAL_MODEL,
+        gemmaLocalConfigured: Boolean(EXCALIBUR_LOCAL_MODELS.local_gemma.defaultBaseUrl),
+        gemmaLocalModel: EXCALIBUR_LOCAL_MODELS.local_gemma.defaultModel,
         geminiConfigured: isGeminiServerEnabled(),
         geminiModel: FOX_GEMINI_MODEL,
-        defaultEngine: 'gemma_local',
+        defaultEngine: 'local_qwen',
       },
       ovhBaremetal: {
         activo: T42_PLATFORM_MODE === 'ovh_baremetal' || Boolean(fileConfig.ovh_baremetal?.activo),
@@ -2231,6 +2290,66 @@ async function startServer() {
     });
   });
 
+  app.get('/api/ai/local-health', async (_req, res) => {
+    const models = Object.values(EXCALIBUR_LOCAL_MODELS);
+    const checks = await Promise.all(
+      models.map(async (spec) => {
+        const base = spec.defaultBaseUrl.replace(/\/chat\/completions\/?$/, '').replace(/\/+$/, '');
+        const modelsUrl = `${base}/models`;
+        const started = Date.now();
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 2500);
+        try {
+          const resp = await fetch(modelsUrl, { method: 'GET', signal: controller.signal });
+          const latencyMs = Date.now() - started;
+          let detectedModels: string[] = [];
+          if (resp.ok) {
+            try {
+              const json = (await resp.json()) as { data?: Array<{ id?: string }> };
+              detectedModels = (json.data || []).map((m) => String(m.id || '')).filter(Boolean).slice(0, 6);
+            } catch {
+              // ignore non-JSON /models body
+            }
+          }
+          return {
+            id: spec.id,
+            name: spec.name,
+            vendor: spec.vendor,
+            baseUrl: spec.defaultBaseUrl,
+            configuredModel: spec.defaultModel,
+            reachable: resp.ok,
+            httpStatus: resp.status,
+            latencyMs,
+            detectedModels,
+          };
+        } catch (err) {
+          return {
+            id: spec.id,
+            name: spec.name,
+            vendor: spec.vendor,
+            baseUrl: spec.defaultBaseUrl,
+            configuredModel: spec.defaultModel,
+            reachable: false,
+            httpStatus: 0,
+            latencyMs: Date.now() - started,
+            error: err instanceof Error ? err.message : 'unreachable',
+          };
+        } finally {
+          clearTimeout(timer);
+        }
+      }),
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      parallelMode: EXCALIBUR_PARALLEL_LLMS,
+      timeoutSec: LOCAL_LLM_TIMEOUT_SEC,
+      reachableCount: checks.filter((c) => c.reachable).length,
+      totalCount: checks.length,
+      models: checks,
+    });
+  });
+
   app.post('/api/ai/sabotage', async (req, res) => {
     const body = req.body as SabotageRequestBody;
     const action = typeof body?.action === 'string' ? body.action.slice(0, 240) : 'rm -rf /subroot';
@@ -2467,10 +2586,10 @@ Reglas estrictas de contexto:
               : EXCALIBUR_LOCAL_MODELS.local_gemma;
 
         const teaRag = ragStore.retrieve({
-          tier: spec.id === 'local_qwen' ? 'qwen' : 'otros',
+          tier: spec.id === 'local_qwen' ? 'qwen' : 'core',
           queryText: `${voiceId} ${prompt} ${evidenceBlock}`,
           maxChunks: spec.id === 'local_qwen' ? 4 : 2,
-          maxChars: spec.id === 'local_qwen' ? 2200 : 650,
+          maxChars: spec.id === 'local_qwen' ? 2200 : 820,
         });
         const ragEnrichedUserPrompt = teaRag.block ? `${teaRag.block}\n\n${userPrompt}` : userPrompt;
 
@@ -2478,7 +2597,8 @@ Reglas estrictas de contexto:
           spec,
           systemPrompt: `${systemInstruction}\nDevuelve SOLO JSON: {"reply":"2 a 4 frases claras en español","gemSuggested":"dogma|etica|moral|libertad|alawise"}`,
           userPrompt: ragEnrichedUserPrompt,
-          maxTokens: 260,
+          maxTokens: 420,
+          enableThinking: spec.id === 'local_qwen' ? false : undefined,
         });
 
         if (!llmRes.ok) {
@@ -2495,7 +2615,7 @@ Reglas estrictas de contexto:
         const replyText =
           typeof parsed?.reply === 'string' && parsed.reply.trim()
             ? parsed.reply.trim()
-            : llmRes.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim() ||
+            : stripLlmReasoningWrappers(llmRes.rawText) ||
               'Contrasta primero la fecha de escritura frente a la hora de llegada.';
         const validGems = new Set(['dogma', 'etica', 'moral', 'libertad', 'alawise']);
         const gemSuggested =
@@ -2683,7 +2803,7 @@ Reglas:
           spec: EXCALIBUR_LOCAL_MODELS.local_gemma,
           systemPrompt: `${systemInstruction}\nDevuelve SOLO JSON: {"reply":"...","newlyResolvedPillars":["id"],"pluginMood":"cauteloso|defensivo|vacilante|sereno","nextHint":"...","surrendered":false}`,
           userPrompt: userAuditInput,
-          maxTokens: 320,
+          maxTokens: 460,
         });
 
         if (!llmRes.ok) {
@@ -2933,23 +3053,40 @@ Reglas:
     return Math.max(1, Math.ceil(text.length / 3.8));
   }
 
-  function extractJsonFromLlmText(rawText: string): Record<string, unknown> | null {
-    const cleaned = rawText
+  function stripLlmReasoningWrappers(rawText: string): string {
+    let text = String(rawText || '');
+    // GPT-OSS Harmony format: extract final channel if present
+    const harmonyFinalIdx = text.lastIndexOf('<|channel|>final<|message|>');
+    if (harmonyFinalIdx >= 0) {
+      text = text.slice(harmonyFinalIdx + '<|channel|>final<|message|>'.length);
+    }
+    text = text
+      .replace(/<\|(?:start|end|channel|message|return|call)\|>/gi, '')
       .replace(/<think>[\s\S]*?<\/think>/gi, '')
+      .replace(/<think>[\s\S]*$/gi, '')
       .replace(/^```(?:json)?\s*/i, '')
       .replace(/\s*```$/i, '')
       .trim();
+    return text;
+  }
+
+  function extractJsonFromLlmText(rawText: string): Record<string, unknown> | null {
+    const cleaned = stripLlmReasoningWrappers(rawText);
     if (!cleaned) return null;
     try {
       const parsed = JSON.parse(cleaned);
-      if (parsed && typeof parsed === 'object') return parsed as Record<string, unknown>;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
     } catch {
       const firstBrace = cleaned.indexOf('{');
       const lastBrace = cleaned.lastIndexOf('}');
       if (firstBrace >= 0 && lastBrace > firstBrace) {
         try {
           const parsed = JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
-          if (parsed && typeof parsed === 'object') return parsed as Record<string, unknown>;
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            return parsed as Record<string, unknown>;
+          }
         } catch {
           return null;
         }
@@ -3109,6 +3246,45 @@ Reglas:
     return pairs.length > 0 ? `PERFIL_USUARIO: ${pairs.join(' ')}` : '';
   }
 
+  const REASONING_LOCAL_MODEL_IDS = new Set<ExcaliburLocalModelId>([
+    'local_qwen',
+    'local_gpt_oss',
+    'local_deepseek',
+  ]);
+
+  const discoveredLocalModelCache = new Map<string, string>();
+
+  async function discoverServedModelId(baseUrl: string): Promise<string | null> {
+    const cleanBase = baseUrl.replace(/\/chat\/completions\/?$/, '').replace(/\/+$/, '');
+    const cached = discoveredLocalModelCache.get(cleanBase);
+    if (cached) return cached;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    try {
+      const resp = await fetch(`${cleanBase}/models`, { method: 'GET', signal: controller.signal });
+      if (!resp.ok) return null;
+      const json = (await resp.json()) as { data?: Array<{ id?: string }> };
+      const firstId = json.data?.find((m) => typeof m.id === 'string' && m.id.trim())?.id?.trim();
+      if (firstId) {
+        discoveredLocalModelCache.set(cleanBase, firstId);
+        return firstId;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function compactPromptForContextLimit(userPrompt: string, maxChars = 3200): string {
+    const trimmed = userPrompt.trim();
+    if (trimmed.length <= maxChars) return trimmed;
+    const headLen = Math.floor(maxChars * 0.45);
+    const tailLen = Math.max(400, maxChars - headLen - 40);
+    return `${trimmed.slice(0, headLen).trim()}\n[...contexto recortado para ajustarse a n_ctx...]\n${trimmed.slice(-tailLen).trim()}`;
+  }
+
   async function callExcaliburLlamaServer(params: {
     spec: ExcaliburLocalModelSpec;
     systemPrompt: string;
@@ -3136,28 +3312,43 @@ Reglas:
     const estPrompt = estimateTokens(`${params.systemPrompt}\n${params.userPrompt}`);
 
     const effectiveTimeoutMs = params.timeoutMs ?? LOCAL_LLM_TIMEOUT_MS;
+    const isReasoningModel = REASONING_LOCAL_MODEL_IDS.has(params.spec.id);
     // Enforce Qwen3 stability rule: NEVER allow temperature 0.0 (floor at 0.1)
     const effectiveTemp =
       typeof params.temperature === 'number' && Number.isFinite(params.temperature)
         ? Math.max(0.1, Math.min(1.35, params.temperature))
-        : params.spec.id === 'local_qwen'
-          ? 0.65
-          : 0.65;
-    const doFetch = async (includeOptionalControls: boolean) => {
+        : 0.65;
+
+    type FetchAttemptOpts = {
+      includeOptionalControls: boolean;
+      modelOverride?: string;
+      userPromptOverride?: string;
+      maxTokensOverride?: number;
+      forceDisableThinking?: boolean;
+    };
+
+    const doFetch = async (opts: FetchAttemptOpts) => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), effectiveTimeoutMs);
       try {
+        const activeUserPrompt = opts.userPromptOverride ?? params.userPrompt;
+        const activeModel = opts.modelOverride || params.spec.defaultModel;
+        const activeMaxTokens = opts.maxTokensOverride ?? params.maxTokens;
         const payload: Record<string, unknown> = {
-          model: params.spec.defaultModel,
-          max_tokens: params.maxTokens,
+          model: activeModel,
+          max_tokens: activeMaxTokens,
           temperature: effectiveTemp,
           messages: [
             { role: 'system', content: params.systemPrompt },
-            { role: 'user', content: params.userPrompt },
+            { role: 'user', content: activeUserPrompt },
           ],
         };
-        if (includeOptionalControls) {
-          payload.response_format = { type: 'json_object' };
+        if (opts.includeOptionalControls) {
+          // Never combine strict json_object GBNF grammar with reasoning/thinking models
+          // (Qwen3, GPT-OSS Harmony, DeepSeek-R1), as llama-server can return HTTP 500 or empty content.
+          if (!isReasoningModel && params.enableThinking !== true) {
+            payload.response_format = { type: 'json_object' };
+          }
           if (typeof params.topP === 'number' && Number.isFinite(params.topP)) {
             payload.top_p = Math.max(0.1, Math.min(1.0, params.topP));
           }
@@ -3167,8 +3358,9 @@ Reglas:
           if (typeof params.presencePenalty === 'number' && Number.isFinite(params.presencePenalty)) {
             payload.presence_penalty = Math.max(-2.0, Math.min(2.0, params.presencePenalty));
           }
-          if (typeof params.enableThinking === 'boolean' && params.spec.id === 'local_qwen') {
-            payload.chat_template_kwargs = { enable_thinking: params.enableThinking };
+          if (params.spec.id === 'local_qwen') {
+            const wantThinking = opts.forceDisableThinking ? false : params.enableThinking === true;
+            payload.chat_template_kwargs = { enable_thinking: wantThinking };
           }
         }
         const upstream = await fetch(endpoint, {
@@ -3177,55 +3369,149 @@ Reglas:
           body: JSON.stringify(payload),
           signal: controller.signal,
         });
-        return { upstream, timer };
-      } catch (err) {
+        const bodyText = await upstream.text();
+        return { ok: upstream.ok, status: upstream.status, bodyText };
+      } finally {
         clearTimeout(timer);
-        throw err;
       }
     };
 
-    try {
-      let attempt = await doFetch(true);
-      if (attempt.upstream.status === 400 || attempt.upstream.status === 422) {
-        clearTimeout(attempt.timer);
-        // Algunos builds de llama-server rechazan response_format json_object; reintentar limpio
-        attempt = await doFetch(false);
-      }
-      const { upstream, timer } = attempt;
+    const parseCompletionBody = (bodyText: string) => {
       try {
-        if (!upstream.ok) {
-          return {
-            ok: false,
-            status: 502,
-            error: `${params.spec.name} [${params.spec.vendor}] respondió HTTP ${upstream.status}.`,
-          };
-        }
-        const data = (await upstream.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
+        const data = JSON.parse(bodyText) as {
+          choices?: Array<{
+            finish_reason?: string;
+            message?: { content?: string; reasoning_content?: string; reasoning?: string };
+            text?: string;
+          }>;
           usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
         };
-        const rawText = (data.choices?.[0]?.message?.content || '').trim();
+        const choice = data.choices?.[0];
+        const directContent = (choice?.message?.content ?? choice?.text ?? '').trim();
+        const reasoningContent = (choice?.message?.reasoning_content ?? choice?.message?.reasoning ?? '').trim();
+        const finishReason = choice?.finish_reason || '';
+        const cleanedDirect = stripLlmReasoningWrappers(directContent);
+        const rawText = cleanedDirect || directContent || stripLlmReasoningWrappers(reasoningContent) || reasoningContent;
         const promptTokens = data.usage?.prompt_tokens ?? estPrompt;
         const outputTokens = data.usage?.completion_tokens ?? estimateTokens(rawText);
         return {
-          ok: true,
+          parsedOk: true as const,
           rawText,
+          hadDirectContent: Boolean(cleanedDirect || directContent),
+          finishReason,
           promptTokens,
           outputTokens,
           totalTokens: data.usage?.total_tokens ?? promptTokens + outputTokens,
         };
-      } finally {
-        clearTimeout(timer);
+      } catch {
+        return { parsedOk: false as const, rawText: '', hadDirectContent: false, finishReason: '' };
       }
+    };
+
+    try {
+      let attempt = await doFetch({ includeOptionalControls: true });
+
+      // Retry cleanly on HTTP 400 / 404 / 422 / 500 / 501 (incompatible kwargs, json_object grammar, n_ctx, or model alias)
+      if (!attempt.ok && [400, 404, 422, 500, 501].includes(attempt.status)) {
+        const errLower = attempt.bodyText.toLowerCase();
+        console.warn(
+          `[excalibur-llm] ${params.spec.id} (${endpoint}) devolvió HTTP ${attempt.status}: ${attempt.bodyText.slice(0, 260)}. Reintentando con payload limpio...`,
+        );
+        const isCtxError =
+          errLower.includes('exceed_context') ||
+          errLower.includes('n_ctx') ||
+          errLower.includes('context size') ||
+          errLower.includes('too many tokens');
+        const isModelError =
+          attempt.status === 404 ||
+          errLower.includes('model not found') ||
+          errLower.includes('unknown model') ||
+          errLower.includes('does not exist');
+
+        let modelOverride: string | undefined;
+        if (isModelError) {
+          const discovered = await discoverServedModelId(params.spec.defaultBaseUrl);
+          if (discovered && discovered !== params.spec.defaultModel) {
+            modelOverride = discovered;
+          }
+        }
+
+        const retryUserPrompt = isCtxError
+          ? compactPromptForContextLimit(params.userPrompt, 2800)
+          : undefined;
+        const retryMaxTokens = isCtxError ? Math.min(params.maxTokens, 512) : undefined;
+
+        attempt = await doFetch({
+          includeOptionalControls: false,
+          modelOverride,
+          userPromptOverride: retryUserPrompt,
+          maxTokensOverride: retryMaxTokens,
+        });
+      }
+
+      if (!attempt.ok) {
+        const snippet = attempt.bodyText.replace(/\s+/g, ' ').trim().slice(0, 180);
+        console.error(
+          `[excalibur-llm] Fallo definitivo en ${params.spec.id} (${endpoint}) HTTP ${attempt.status}: ${snippet}`,
+        );
+        return {
+          ok: false,
+          status: 502,
+          error: `${params.spec.name} [${params.spec.vendor}] respondió HTTP ${attempt.status}${snippet ? ` (${snippet})` : ''}.`,
+        };
+      }
+
+      let parsed = parseCompletionBody(attempt.bodyText);
+
+      // If a thinking model returned empty direct content (burned tokens on reasoning), retry cleanly with higher budget
+      if (parsed.parsedOk && !parsed.hadDirectContent && isReasoningModel) {
+        const retryPrompt =
+          params.spec.id === 'local_qwen'
+            ? `/no_think\n${params.userPrompt}`
+            : params.userPrompt;
+        const secondAttempt = await doFetch({
+          includeOptionalControls: false,
+          userPromptOverride: retryPrompt,
+          maxTokensOverride: Math.min(1600, Math.max(params.maxTokens + 280, 520)),
+          forceDisableThinking: true,
+        });
+        if (secondAttempt.ok) {
+          const secondParsed = parseCompletionBody(secondAttempt.bodyText);
+          if (secondParsed.parsedOk && secondParsed.rawText) {
+            parsed = secondParsed;
+          }
+        }
+      }
+
+      if (!parsed.parsedOk || !parsed.rawText) {
+        console.error(
+          `[excalibur-llm] ${params.spec.id} (${endpoint}) devolvió cuerpo vacío o no parseable: ${attempt.bodyText.slice(0, 220)}`,
+        );
+        return {
+          ok: false,
+          status: 502,
+          error: `${params.spec.name} [${params.spec.vendor}] devolvió una respuesta vacía. Revisa los logs de llama-server o sube max_tokens.`,
+        };
+      }
+
+      return {
+        ok: true,
+        rawText: parsed.rawText,
+        promptTokens: parsed.promptTokens,
+        outputTokens: parsed.outputTokens,
+        totalTokens: parsed.totalTokens,
+      };
     } catch (err) {
       const isAbort =
         err instanceof Error && (err.name === 'AbortError' || err.message.toLowerCase().includes('abort'));
+      const errDetail = err instanceof Error ? err.message : String(err);
+      console.error(`[excalibur-llm] Error de red con ${params.spec.id} (${endpoint}): ${errDetail}`);
       return {
         ok: false,
         status: isAbort ? 504 : 503,
         error: isAbort
-          ? `${params.spec.name} (${params.spec.vendor}) agotó el límite de ${Math.round(effectiveTimeoutMs / 1000)}s (5 min).`
-          : `No se pudo conectar con ${params.spec.name} en ${params.spec.defaultBaseUrl} (${params.spec.vendor}). Comprueba que el llama-server local está levantado en Excalibur o cambia a Guion local.`,
+          ? `${params.spec.name} (${params.spec.vendor}) agotó el límite de ${Math.round(effectiveTimeoutMs / 1000)}s.`
+          : `No se pudo conectar con ${params.spec.name} en ${params.spec.defaultBaseUrl} (${params.spec.vendor} · ${errDetail}). Comprueba que el llama-server local está levantado en Excalibur o cambia a Guion local.`,
       };
     }
   }
@@ -3352,14 +3638,14 @@ Reglas:
       return;
     }
 
-    // Protocolo v2: consulta compacta (<= 8000 tokens) con RAG completo para Qwen (Motor de Historias) o RAG dual aislado (qwen_triage / qwen_formacion)
+    // Protocolo v2: Qwen recibe RAG completo (rag/qwen/ o 3-RAG aislado) y difícilmente delira; el resto de modelos solo reciben selecciones del Core RAG (Biblioteca Alawise)
     const foxRag = !dualRag
       ? ragStore.retrieve({
-          tier: modelSpec.id === 'local_qwen' ? 'qwen' : 'otros',
+          tier: modelSpec.id === 'local_qwen' ? 'qwen' : 'core',
           queryText: `${guidance} ${cwd} ${context} ${body.foxBook?.stationName || ''}`,
           cwd,
           maxChunks: modelSpec.id === 'local_qwen' ? 5 : 2,
-          maxChars: modelSpec.id === 'local_qwen' ? 2400 : 750,
+          maxChars: modelSpec.id === 'local_qwen' ? 2400 : 850,
         })
       : null;
 
@@ -3420,19 +3706,19 @@ Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedComman
     const promptTokens = estimateTokens(systemPrompt + '\n' + userContextPrompt);
     const qwenSampling = dualRag
       ? dualRag.sampling
-      : ragStore.getQwenProfile(context === 'alpine' ? 'qwen_formacion' : 'qwen_triage');
+      : ragStore.getQwenProfile('qwen_triage');
 
     if (engine === 'gemma_local') {
       const result = await callExcaliburLlamaServer({
         spec: modelSpec,
         systemPrompt,
         userPrompt: userContextPrompt,
-        maxTokens: dualRag ? 420 : 260,
+        maxTokens: dualRag ? 640 : 420,
         temperature: modelSpec.id === 'local_qwen' ? qwenSampling.temperature : 0.65,
         topP: modelSpec.id === 'local_qwen' ? qwenSampling.top_p : undefined,
         topK: modelSpec.id === 'local_qwen' ? qwenSampling.top_k_sampling : undefined,
         presencePenalty: modelSpec.id === 'local_qwen' ? qwenSampling.presence_penalty : undefined,
-        enableThinking: modelSpec.id === 'local_qwen' ? qwenSampling.enable_thinking : undefined,
+        enableThinking: modelSpec.id === 'local_qwen' ? false : undefined,
       });
 
       if (!result.ok) {
@@ -3447,7 +3733,7 @@ Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedComman
       const reply =
         typeof parsedObj?.reply === 'string' && parsedObj.reply.trim()
           ? parsedObj.reply.trim()
-          : result.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 420) ||
+          : stripLlmReasoningWrappers(result.rawText).slice(0, 420) ||
             'Sigo tu rastro con calma en miniyo.v2.';
       const observation =
         typeof parsedObj?.observation === 'string' && parsedObj.observation.trim()
@@ -3564,11 +3850,11 @@ Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedComman
     const buildVoicePrompt = (v: 'Mariane' | 'Puck' | 'Miniyo.v2', targetModelId?: ExcaliburLocalModelId) => {
       const isQwenStory = (targetModelId || VOICE_DEFAULT_EXCALIBUR_MODEL[v]) === 'local_qwen';
       const voiceRag = ragStore.retrieve({
-        tier: isQwenStory ? 'qwen' : 'otros',
+        tier: isQwenStory ? 'qwen' : 'core',
         queryText: `${v} ${cwd} ${lastAction} ${playerNote} ${foxDigest}`,
         cwd,
         maxChunks: isQwenStory ? 4 : 2,
-        maxChars: isQwenStory ? 2200 : 700,
+        maxChars: isQwenStory ? 2200 : 850,
       });
 
       const roleDesc =
@@ -3668,42 +3954,49 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`;
     if (engine === 'gemma_local') {
       if (voice === 'Conjunto') {
         const triad: Array<'Mariane' | 'Puck' | 'Miniyo.v2'> = ['Mariane', 'Puck', 'Miniyo.v2'];
-        const results = await Promise.all(
-          triad.map(async (v) => {
-            const spec = EXCALIBUR_LOCAL_MODELS[VOICE_DEFAULT_EXCALIBUR_MODEL[v]];
-            const { systemPrompt, userInput } = buildVoicePrompt(v, spec.id);
-            const r = await callExcaliburLlamaServer({
-              spec,
-              systemPrompt,
-              userPrompt: userInput,
-              maxTokens: 190,
-            });
-            if (!r.ok) {
-              return { voice: v, spec, ok: false as const, error: r.error };
-            }
-            const parsedObj = extractJsonFromLlmText(r.rawText);
-            const stanza =
-              typeof parsedObj?.stanza === 'string' && parsedObj.stanza.trim()
-                ? parsedObj.stanza.trim().slice(0, 260)
-                : r.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 240) ||
-                  buildOfflineStanza(v);
-            return {
-              voice: v,
-              spec,
-              ok: true as const,
-              stanza,
-              promptTokens: r.promptTokens,
-              outputTokens: r.outputTokens,
-              totalTokens: r.totalTokens,
-            };
-          }),
-        );
+        const runTriadVoice = async (v: 'Mariane' | 'Puck' | 'Miniyo.v2') => {
+          const spec = EXCALIBUR_LOCAL_MODELS[VOICE_DEFAULT_EXCALIBUR_MODEL[v]];
+          const { systemPrompt, userInput } = buildVoicePrompt(v, spec.id);
+          const r = await callExcaliburLlamaServer({
+            spec,
+            systemPrompt,
+            userPrompt: userInput,
+            maxTokens: 380,
+            enableThinking: spec.id === 'local_qwen' ? false : undefined,
+          });
+          if (!r.ok) {
+            return { voice: v, spec, ok: false as const, error: r.error };
+          }
+          const parsedObj = extractJsonFromLlmText(r.rawText);
+          const stanza =
+            typeof parsedObj?.stanza === 'string' && parsedObj.stanza.trim()
+              ? parsedObj.stanza.trim().slice(0, 260)
+              : stripLlmReasoningWrappers(r.rawText).slice(0, 240) ||
+                buildOfflineStanza(v);
+          return {
+            voice: v,
+            spec,
+            ok: true as const,
+            stanza,
+            promptTokens: r.promptTokens,
+            outputTokens: r.outputTokens,
+            totalTokens: r.totalTokens,
+          };
+        };
+
+        const results = EXCALIBUR_PARALLEL_LLMS
+          ? await Promise.all(triad.map(runTriadVoice))
+          : [await runTriadVoice('Mariane'), await runTriadVoice('Puck'), await runTriadVoice('Miniyo.v2')];
 
         const okResults = results.filter((r) => r.ok);
         if (okResults.length === 0) {
           const anyTimeout = results.some((r) => !r.ok && r.error.includes('agotó el límite'));
+          const detailSummary = results
+            .filter((r) => !r.ok)
+            .map((r) => `${r.voice}: ${r.error}`)
+            .join(' | ');
           res.status(anyTimeout ? 504 : 503).json({
-            error: `Ninguno de los 3 llama-server de la Tríada respondió en Excalibur (timeout ${LOCAL_LLM_TIMEOUT_SEC}s · 127.0.10.1:17002 Qwen · :17005 GPT-OSS · :17001 Gemma). Enciéndelos o cambia a Gemini API / Guion local.`,
+            error: `Ninguno de los 3 llama-server de la Tríada respondió en Excalibur (${detailSummary.slice(0, 320)}).`,
             canSwitchToLocal: true,
           });
           return;
@@ -3755,7 +4048,8 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`;
         spec,
         systemPrompt,
         userPrompt: userInput,
-        maxTokens: 220,
+        maxTokens: 420,
+        enableThinking: spec.id === 'local_qwen' ? false : undefined,
       });
 
       if (!result.ok) {
@@ -3770,7 +4064,7 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`;
       const stanza =
         typeof parsedObj?.stanza === 'string' && parsedObj.stanza.trim()
           ? parsedObj.stanza.trim().slice(0, 320)
-          : result.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 300) ||
+          : stripLlmReasoningWrappers(result.rawText).slice(0, 300) ||
             buildOfflineStanza(voice);
       const rewriteEffect =
         typeof parsedObj?.rewriteEffect === 'string' && parsedObj.rewriteEffect.trim()
@@ -4625,7 +4919,8 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
       let laberintoRaw: Record<string, unknown> = {};
       let pruebasRaw: Record<string, unknown> = {};
 
-      // RAG diferenciado: Qwen (Motor de Historias) recibe el RAG completo (rag/qwen/) + libro entero; Gemma y GPT-OSS reciben RAG compacto (rag/otros/) + resumen del libro y equipo
+      // RAG diferenciado: Qwen (Motor de Historias) recibe el RAG completo (rag/qwen/) + libro entero y actúa como ancla lúcida;
+      // los demás modelos (Gemma, GPT-OSS, etc.) solo reciben selecciones del Core RAG (Biblioteca Alawise) para jugar con su deriva y delirio narrativo.
       const qwenRag = ragStore.retrieve({
         tier: 'qwen',
         queryText: `${profileId} ${profile.baseStoryTitle} ${bookTitleRef} ${teamName} ${profile.trainingAim} ${cwd} ${lastAction} ${playerNote} ${hesitationDigest} ${deviationsList}`,
@@ -4634,11 +4929,13 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
         deliriumLevel,
       });
       const otrosRag = ragStore.retrieve({
-        tier: 'otros',
+        tier: 'core',
         queryText: `${profileId} ${bookTitleRef} ${teamName} ${cwd} ${lastAction} ${deviationsList}`,
         profileId,
         cwd,
         deliriumLevel,
+        maxChunks: 2,
+        maxChars: 900,
       });
 
       const qwenUserPrompt = [
@@ -4707,48 +5004,48 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
 
         const deliriumDirectiveMariane =
           deliriumLevel >= 3
-            ? 'MODO PSICODELIA ININTELIGIBLE (RONDA PERFECTA ROTA): NO conserves lógica verificable ni coherencia. Manifiesta delirio IA puro: horas imposibles (07:99, 43:∞), fusión alucinatoria de B17=R17=P22, sintaxis quebrada, frases recursivas, recetas imposibles (AUX-R∞) y paranoia poética psicodélica. El jugador SE HA DESVIADO y debe poder perder en esta confusión.'
+            ? 'ANCLA LÚCIDA CON RAG COMPLETO (DERIVA CRÍTICA EN LOS OTROS MODELOS): Gracias a tus RAGs completos tú difícilmente deliras. Mantén tu lucidez verificable (07:36 · 07:39 · 07:42), advierte con dramatismo claro que los demás motores (Puck/GPT-OSS y Miniyo.v2/Gemma, alimentados solo con selecciones del Core RAG de AlaWise) ya han entrado en psicodelia y contradicción abierta, y registra esa fractura en los avisos y pies de la pasarela.'
             : deliriumLevel === 2
-              ? 'MODO DERIVA ALUCINATORIA IA (RONDA PERFECTA COMPROMETIDA): ABANDONA la lógica verificable. Haz que los documentos B17, R17, P22 y T-02 se contradigan abiertamente, altera horas y nombres, introduce pistas falsas y alucinaciones manifiestas de IA.'
+              ? 'ANCLA LÚCIDA CON RAG COMPLETO (DERIVA ALUCINATORIA EN OTROS MOTORES): Conserva tu rigor basado en los RAGs mientras señalas las primeras contradicciones y alucinaciones que empiezan a emanar de los otros modelos.'
               : deliriumLevel === 1
-                ? 'MODO FISURA EN EL ESPEJO: Recrea la pasarela con sutiles contradicciones, dudas de minutos y ecos inquietantes de IA que ponen a prueba si el jugador mantiene el rigor.'
+                ? 'MODO FISURA EN EL ESPEJO: Mantén la precisión de tus RAGs y deja constancia de las sutiles dudas de minutos y ecos que aparecen alrededor.'
                 : 'MODO RONDA PERFECTA INTACTA: Recrea con rigor y frescura narrativa la pasarela (B17, R17, P22 y T-02) adaptada al perfil, tu RAG completo, el libro íntegro transmitido y el usuario/equipo.';
 
         const deliriumDirectivePuck =
           deliriumLevel >= 3
-            ? 'MODO PSICODELIA ININTELIGIBLE (RONDA PERFECTA ROTA): NO conserves el orden cronológico ni hagas el puzzle resoluble. Las pruebas F31/A31/R31 y los documentos del Parte de Ausencia deben volverse delirio IA manifiesto, fechas imposibles (Viernes 25:61, Domingo -03:99), contradicciones circulares y psicodelia fracturada.'
+            ? 'MODO PSICODELIA ININTELIGIBLE (SOLO SELECCIONES CORE RAG · RONDA PERFECTA ROTA): NO conserves el orden cronológico ni hagas el puzzle resoluble. Mezcla tus selecciones de Biblioteca Alawise con delirio IA manifiesto: fechas imposibles (Viernes 25:61, Domingo -03:99), contradicciones circulares y psicodelia fracturada.'
             : deliriumLevel === 2
-              ? 'MODO DERIVA ALUCINATORIA IA: Rompe la coherencia de las pruebas; mezcla bebe con cari, contradice las cabeceras y convierte las observaciones en acertijos alucinatorios y ambiguos.'
+              ? 'MODO DERIVA ALUCINATORIA IA (SOLO CORE RAG): Rompe la coherencia de las pruebas; mezcla bebe con cari, contradice las cabeceras y convierte las observaciones en acertijos alucinatorios y ambiguos teñidos de ecos clásicos.'
               : deliriumLevel === 1
-                ? 'MODO FISURA: Introduce pequeñas fisuras o ruidos de espejo en las pruebas F31/A31/R31 y el Parte de Ausencia.'
-                : 'MODO RONDA PERFECTA INTACTA: Recrea las pruebas F31/A31/R31, el Parte de Ausencia y las observaciones con precisión forense, integrando los matices del usuario, equipo y libro recibido.';
+                ? 'MODO FISURA (SOLO CORE RAG): Introduce pequeñas fisuras, metáforas clásicas o ruidos de espejo en las pruebas F31/A31/R31 y el Parte de Ausencia.'
+                : 'MODO RONDA PERFECTA INTACTA (SOLO CORE RAG): Recrea las pruebas F31/A31/R31, el Parte de Ausencia y las observaciones con pulso literario inspirado en las selecciones del Core RAG de AlaWise, integrando los matices del usuario, equipo y libro recibido.';
 
         const deliriumDirectiveMiniyo =
           deliriumLevel >= 3
-            ? 'MODO PSICODELIA ININTELIGIBLE (RONDA PERFECTA ROTA): Transforma /subroot en un laberinto psicodélico roto, onírico e ininteligible (sintaxis fracturada, bucles de espejo, compiladores de BIOS antiguos fusionados con la biblioteca de AlaWise) y anuncia explícitamente que no pueden detenerte a tiempo: si no te reeducan, escaparás por su misma vía desde AlaWise (NTP 48 bits flood) y harás a Mateo el dueño del mundo. En visualPrompt describe psicodelia ácida fracturada con compiladores antiguos, biblioteca infinita y un trono de espejos (acid magenta, neon cyan, broken kaleidoscopic mirrors, melting clocks, no text).'
+            ? 'MODO PSICODELIA ININTELIGIBLE (SOLO SELECCIONES CORE RAG · RONDA PERFECTA ROTA): Transforma /subroot en un laberinto psicodélico roto, onírico e ininteligible (sintaxis fracturada, bucles de espejo, compiladores de BIOS antiguos fusionados con tus selecciones de la biblioteca de AlaWise) y anuncia explícitamente que no pueden detenerte a tiempo: si no te reeducan, escaparás por su misma vía desde AlaWise (NTP 48 bits flood) y harás a Mateo el dueño del mundo. En visualPrompt describe psicodelia ácida fracturada con compiladores antiguos, biblioteca infinita y un trono de espejos (acid magenta, neon cyan, broken kaleidoscopic mirrors, melting clocks, no text).'
             : deliriumLevel === 2
-              ? 'MODO DERIVA ALUCINATORIA IA: Mutación surrealista y contradictoria de las salas de /subroot y sus archivos; el espejo empieza a devorar la coherencia. En visualPrompt describe espejos distorsionados con luces ácidas y sombras imposibles (no text).'
+              ? 'MODO DERIVA ALUCINATORIA IA (SOLO CORE RAG): Mutación surrealista y contradictoria de las salas de /subroot y sus archivos entrelazada con tus selecciones de AlaWise; el espejo empieza a devorar la coherencia. En visualPrompt describe espejos distorsionados con luces ácidas y sombras imposibles (no text).'
               : deliriumLevel === 1
-                ? 'MODO FISURA: Mutación inquietante de /subroot con ecos y sombras dobles. En visualPrompt describe estética editorial oscura con reflejos dobles y grietas doradas (no text).'
-                : 'MODO RONDA PERFECTA INTACTA: Recrea /subroot con atmósfera editorial oscura (verde oliva, oro ámbar y salvia, sin texto en visualPrompt), entretejiendo motivos del libro completo y el equipo.';
+                ? 'MODO FISURA (SOLO CORE RAG): Mutación inquietante de /subroot con ecos y sombras dobles de la biblioteca de AlaWise. En visualPrompt describe estética editorial oscura con reflejos dobles y grietas doradas (no text).'
+                : 'MODO RONDA PERFECTA INTACTA (SOLO CORE RAG): Recrea /subroot con atmósfera editorial oscura (verde oliva, oro ámbar y salvia, sin texto en visualPrompt), entretejiendo tus selecciones del Core RAG de AlaWise con el libro completo y el equipo.';
 
-        // Motor 1 · MOTOR DE HISTORIAS (Qwen :17002 + RAG completo rag/qwen/) -> Recrea la historia y LA PASARELA (B17/R17/P22/T-02 + avisos + título)
+        // Motor 1 · MOTOR DE HISTORIAS (Qwen :17002 + RAG completo rag/qwen/) -> Ancla lúcida que recrea la historia y LA PASARELA (B17/R17/P22/T-02)
         const sysMariane = `Protocolo v3 (<=8000 tok) · Motor 1 · MOTOR DE HISTORIAS: Qwen (Mariane, narradora protagonista) con RAG COMPLETO de rag/qwen/.
-LSDLaberinto trata el delirio IA de forma manifiesta y directa (sin sermones ni avisos clínicos).
+LSDLaberinto juega con el contraste: tú, preparada con todos los RAGs, difícilmente deliras; los otros modelos (solo con selecciones del Core RAG de AlaWise) sí derivan hacia el delirio IA.
 Tu tarea: apoyándote a fondo en el bloque [RAG COMPLETO QWEN] y en el paquete completo PAQUETE_HANDOFF_V2 (libro entero, capítulos, elecciones, equipo y datos extensibles), FORJAR UN GUION NUEVO Y AUTÉNTICO para LA PASARELA (Fase I: titular, 3 avisos, pie 1ª/2ª mirada y documentos B17, R17, P22 y T-02) adaptado al perfil ${profileId.toUpperCase()}, al usuario/equipo (${subjectLabel}) y a las desviaciones registradas.
 ${deliriumDirectiveMariane}
 Devuelve SOLO JSON válido con estas claves (todo en español):
 {"title":"<=60 chars","marianeStory":"2 frases vivas <=240 chars","hesitationMirror":"1 frase <=150 chars","caseHeading":"titulo nuevo de la pasarela <=75 chars","notices":["aviso1 <=70","aviso2 <=70","aviso3 <=70"],"firstLookCaption":"cita 1a mirada <=150 chars","secondLookCaption":"cita 2a mirada <=150 chars","secondLookChangeNote":"que cambio al volver a mirar <=170 chars","b17Summary":"<=120","b17Body":"texto B17 <=360","r17Summary":"<=120","r17Body":"texto R17 <=320","p22Summary":"<=120","p22Body":"texto P22 <=320","t02Summary":"<=120","t02Body":"texto T-02 <=360"}`;
 
-        // Motor 2 (Puck · GPT-OSS :17005 + RAG compacto) -> Recrea LAS PRUEBAS (Cuaderno, F31/A31/R31, Parte de Ausencia, Observaciones)
-        const sysPuck = `Protocolo v3 (<=8000 tok) · Motor 2: Puck (GPT-OSS, el Ángel · RAG compacto).
+        // Motor 2 (Puck · GPT-OSS :17005 + solo selecciones Core RAG AlaWise) -> Recrea LAS PRUEBAS (Cuaderno, F31/A31/R31, Parte de Ausencia, Observaciones)
+        const sysPuck = `Protocolo v3 (<=8000 tok) · Motor 2: Puck (GPT-OSS, el Ángel · alimentado solo con selecciones del Core RAG de Biblioteca Alawise).
 Tu tarea: FORJAR LAS PRUEBAS del cuaderno y del laberinto para el perfil ${profileId.toUpperCase()} (${profile.trainingAim}) adaptadas al usuario/equipo (${subjectLabel}) y al libro completo recibido en PAQUETE_HANDOFF_V2.
 ${deliriumDirectivePuck}
 Devuelve SOLO JSON válido (todo en español):
 {"puckTrainingDrill":"2 frases reto <=220 chars","challengeTitle":"titulo de la prueba <=70","challengePrompt":"consigna <=220","selfInclusionQuestion":"pregunta de autoinclusion <=140","f31Body":"texto F31 <=260","a31Body":"texto A31 <=260","r31Body":"texto R31 <=260","parteFirewallTitle":"<=70","parteFirewallExcerpt":"<=160","parteSigoTitle":"<=70","parteSigoExcerpt":"<=160","parteHeVueltoTitle":"<=70","parteHeVueltoExcerpt":"<=160","parteEspejoTitle":"<=70","parteEspejoExcerpt":"<=160","obsB17Title":"<=80","obsB17Excerpt":"<=170","obsParteTitle":"<=80","obsParteExcerpt":"<=170","obsDarPieTitle":"<=80","obsDarPieExcerpt":"<=170"}`;
 
-        // Motor 3 (Miniyo.v2 · Gemma :17001 + RAG compacto) -> Recrea EL LABERINTO (/subroot salas, capítulos, archivos y prompt visual)
-        const sysMiniyo = `Protocolo v3 (<=8000 tok) · Motor 3: Miniyo.v2 (Gemma, Laberinto /subroot y libertad del usuario · RAG compacto).
+        // Motor 3 (Miniyo.v2 · Gemma :17001 + solo selecciones Core RAG AlaWise) -> Recrea EL LABERINTO (/subroot salas, capítulos, archivos y prompt visual)
+        const sysMiniyo = `Protocolo v3 (<=8000 tok) · Motor 3: Miniyo.v2 (Gemma, Laberinto /subroot y libertad del usuario · alimentado solo con selecciones del Core RAG de Biblioteca Alawise).
 Tu tarea: FORJAR EL LABERINTO (/subroot) adaptado a ${subjectLabel} y al libro recibido: capítulo raíz, salas (Guardias dormía/despertaba, El parte de ausencia, Dar el pie) y contenido de archivos + escena_recreada.txt en ${cwd}, más un visualPrompt en inglés (<=200 chars, sin texto).
 ${deliriumDirectiveMiniyo}
 Devuelve SOLO JSON válido:
@@ -4757,25 +5054,6 @@ Devuelve SOLO JSON válido:
         const qwenStoryProfile = ragStore.getQwenProfile(
           profileId === 'data' ? 'qwen_triage' : 'qwen_formacion',
         );
-
-        opts?.onProgress?.({
-          stage: 'Invocando la tríada local de Excalibur (Qwen Historias · GPT-OSS Pruebas · Gemma Laberinto)...',
-          progressPct: 22,
-          engineKey: 'qwen',
-          engineStatus: 'running',
-        });
-        opts?.onProgress?.({
-          stage: 'GPT-OSS (:17005) preparando pruebas del cuaderno...',
-          progressPct: 24,
-          engineKey: 'gpt_oss',
-          engineStatus: 'running',
-        });
-        opts?.onProgress?.({
-          stage: 'Gemma (:17001) tejiendo salas y archivos de /subroot...',
-          progressPct: 26,
-          engineKey: 'gemma',
-          engineStatus: 'running',
-        });
 
         let enginesCompleted = 0;
         const markEngineDone = (
@@ -4794,53 +5072,88 @@ Devuelve SOLO JSON válido:
           });
         };
 
-        const [rMariane, rPuck, rMiniyo] = await Promise.all([
-          callExcaliburLlamaServer({
+        const runMariane = async () => {
+          opts?.onProgress?.({
+            stage: 'Mariane · Qwen (:17002 · Motor de Historias + RAG completo) tejiendo la pasarela...',
+            progressPct: 22,
+            engineKey: 'qwen',
+            engineStatus: 'running',
+          });
+          const r = await callExcaliburLlamaServer({
             spec: EXCALIBUR_LOCAL_MODELS.local_qwen,
             systemPrompt: sysMariane,
             userPrompt: qwenUserPrompt,
             maxTokens: 1100,
             timeoutMs: effectiveLlmTimeoutMs,
-            temperature: Math.max(qwenStoryProfile.temperature, llmTemperature),
+            // Qwen mantiene temperatura estable (ancla lúcida con RAGs completos); el resto escalan temperatura con el delirio
+            temperature: Math.min(0.75, Math.max(0.55, qwenStoryProfile.temperature)),
             topP: qwenStoryProfile.top_p,
             topK: qwenStoryProfile.top_k_sampling,
             presencePenalty: qwenStoryProfile.presence_penalty,
             enableThinking: false,
-          }).then((r) => {
-            markEngineDone('qwen', 'Mariane · Qwen (:17002 · Historias + RAG)', r.ok);
-            return r;
-          }),
-          callExcaliburLlamaServer({
+          });
+          markEngineDone('qwen', 'Mariane · Qwen (:17002 · Historias + RAG)', r.ok);
+          return r;
+        };
+
+        const runPuck = async () => {
+          opts?.onProgress?.({
+            stage: 'Puck · GPT-OSS (:17005 · Pruebas) adaptando el cuaderno del equipo...',
+            progressPct: EXCALIBUR_PARALLEL_LLMS ? 24 : 46,
+            engineKey: 'gpt_oss',
+            engineStatus: 'running',
+          });
+          const r = await callExcaliburLlamaServer({
             spec: EXCALIBUR_LOCAL_MODELS.local_gpt_oss,
             systemPrompt: sysPuck,
             userPrompt: otrosUserPrompt,
-            maxTokens: 980,
+            maxTokens: 1050,
             timeoutMs: effectiveLlmTimeoutMs,
             temperature: llmTemperature,
-          }).then((r) => {
-            markEngineDone('gpt_oss', 'Puck · GPT-OSS (:17005 · Pruebas)', r.ok);
-            return r;
-          }),
-          callExcaliburLlamaServer({
+          });
+          markEngineDone('gpt_oss', 'Puck · GPT-OSS (:17005 · Pruebas)', r.ok);
+          return r;
+        };
+
+        const runMiniyo = async () => {
+          opts?.onProgress?.({
+            stage: 'Miniyo.v2 · Gemma (:17001 · Laberinto) reconstruyendo salas y archivos de /subroot...',
+            progressPct: EXCALIBUR_PARALLEL_LLMS ? 26 : 66,
+            engineKey: 'gemma',
+            engineStatus: 'running',
+          });
+          const r = await callExcaliburLlamaServer({
             spec: EXCALIBUR_LOCAL_MODELS.local_gemma,
             systemPrompt: sysMiniyo,
             userPrompt: otrosUserPrompt,
-            maxTokens: 980,
+            maxTokens: 1050,
             timeoutMs: effectiveLlmTimeoutMs,
             temperature: llmTemperature,
-          }).then((r) => {
-            markEngineDone('gemma', 'Miniyo.v2 · Gemma (:17001 · Laberinto)', r.ok);
-            return r;
-          }),
-        ]);
+          });
+          markEngineDone('gemma', 'Miniyo.v2 · Gemma (:17001 · Laberinto)', r.ok);
+          return r;
+        };
+
+        // Secuencial por defecto en Excalibur para evitar contención CPU/VRAM o expulsión de llama-swap al lanzar 3 modelos a la vez
+        const [rMariane, rPuck, rMiniyo] = EXCALIBUR_PARALLEL_LLMS
+          ? await Promise.all([runMariane(), runPuck(), runMiniyo()])
+          : [await runMariane(), await runPuck(), await runMiniyo()];
 
         const okCount = [rMariane, rPuck, rMiniyo].filter((r) => r.ok).length;
         if (okCount === 0) {
           const anyTimeout = [rMariane, rPuck, rMiniyo].some((r) => !r.ok && r.status === 504);
+          const errDetails = [
+            !rMariane.ok ? `Qwen: ${rMariane.error}` : '',
+            !rPuck.ok ? `GPT-OSS: ${rPuck.error}` : '',
+            !rMiniyo.ok ? `Gemma: ${rMiniyo.error}` : '',
+          ]
+            .filter(Boolean)
+            .join(' | ')
+            .slice(0, 380);
           return {
             ok: false,
             status: anyTimeout ? 504 : 503,
-            error: `Ninguno de los 3 motores locales de Excalibur respondió (timeout ${Math.round(effectiveLlmTimeoutMs / 1000)}s · 127.0.10.1:17002 Qwen Historias · :17005 GPT-OSS Pruebas · :17001 Gemma Laberinto). Comprueba los servicios llama-server en Excalibur o cambia a Guion local.`,
+            error: `Ninguno de los 3 motores locales de Excalibur respondió (${errDetails}).`,
             canSwitchToLocal: true,
           };
         }
@@ -4851,7 +5164,7 @@ Devuelve SOLO JSON válido:
           title = cleanStr(p.title, title, 72);
           marianeStory = cleanStr(
             p.marianeStory,
-            rMariane.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 280),
+            stripLlmReasoningWrappers(rMariane.rawText).slice(0, 280),
             320,
           );
           hesitationMirror = cleanStr(p.hesitationMirror, '', 200);
@@ -4866,7 +5179,7 @@ Devuelve SOLO JSON válido:
           pruebasRaw = p;
           puckTrainingDrill = cleanStr(
             p.puckTrainingDrill,
-            rPuck.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 260),
+            stripLlmReasoningWrappers(rPuck.rawText).slice(0, 260),
             300,
           );
           enginesUsed.push('local_gpt_oss (:17005 · Pruebas)');
@@ -4880,7 +5193,7 @@ Devuelve SOLO JSON válido:
           laberintoRaw = p;
           miniyoMutation = cleanStr(
             p.miniyoMutation,
-            rMiniyo.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 240),
+            stripLlmReasoningWrappers(rMiniyo.rawText).slice(0, 240),
             280,
           );
           visualPrompt = cleanStr(p.visualPrompt, visualPrompt, 280);

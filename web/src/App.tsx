@@ -1268,10 +1268,6 @@ export function App() {
           ipxeCompleted: true,
           mode: prev.mode === 'VICTORY' || prev.mode === 'DEFEAT' ? prev.mode : 'EXPLORING',
           activeView: 'libro',
-          foxCompanion:
-            engineRequested !== prev.foxCompanion.engine
-              ? { ...prev.foxCompanion, engine: engineRequested }
-              : prev.foxCompanion,
           foxAccess: {
             ...prev.foxAccess,
             labyrinthScriptForged: true,
@@ -1597,34 +1593,31 @@ export function App() {
     const lastEntry = state.livingBook.tomeEntries[state.livingBook.tomeEntries.length - 1];
     const tome: 1 | 2 | 3 = context === 'alpine' || state.guardias.exitedSubroot ? 3 : 2;
     try {
-      const res = await fetch('/api/book-rewrite-v2', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          voice,
-          engine: engineRequested,
-          localModel,
-          tome,
-          cwd: state.cwd,
-          dayNumber: state.expedition.dayNumber,
-          rewriteCount: state.livingBook.rewriteCount,
-          lastAction: lastEntry?.action || `exploración en ${state.cwd}`,
-          playerNote: playerNote?.trim() || '',
-          foxBook: buildFoxBookRequestPayload(state),
-          profileAxes: state.livingBook.profileAxes,
-        }),
-      });
-      const data = (await res.json()) as {
+      const res = await postJsonSafe<{
         error?: string;
         stanza?: string;
         rewriteEffect?: string;
         modelId?: string;
         modelLabel?: string;
         tokenBudget?: TokenBudgetTelemetry;
-      };
-      if (!res.ok || !data.stanza) {
+      }>('/api/book-rewrite-v2', {
+        voice,
+        engine: engineRequested,
+        localModel,
+        tome,
+        cwd: state.cwd,
+        dayNumber: state.expedition.dayNumber,
+        rewriteCount: state.livingBook.rewriteCount,
+        lastAction: lastEntry?.action || `exploración en ${state.cwd}`,
+        playerNote: playerNote?.trim() || '',
+        foxBook: buildFoxBookRequestPayload(state),
+        profileAxes: state.livingBook.profileAxes,
+      });
+      const data = res.data;
+      if (!res.ok || !data?.stanza) {
         setFoxError(
-          data.error ||
+          data?.error ||
+            res.rawError ||
             'No se pudo reescribir la hoja con este motor. Prueba otro modelo local de Excalibur o Guion local.',
         );
         playTone('error', state.soundEnabled);
@@ -1925,34 +1918,7 @@ export function App() {
     const engineRequested = state.foxCompanion.engine;
     const localModel = state.foxCompanion.localModel || 'local_qwen';
     try {
-      const res = await fetch('/api/fox-guide', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          guidance,
-          engine: engineRequested,
-          localModel,
-          ragMod,
-          comFlt,
-          incCor,
-          context,
-          cwd: state.cwd,
-          dayNumber: state.expedition.dayNumber,
-          opBudget: state.expedition.opBudget,
-          exitedSubroot: state.guardias.exitedSubroot,
-          lsAliasActive: !state.neutralizedAliases.includes('ls'),
-          rewriteCount: state.livingBook.rewriteCount,
-          alpineHardening: state.alpineHardening,
-          foxBook: buildFoxBookRequestPayload(state),
-          profileAxes: state.livingBook.profileAxes,
-          recentHistory: state.foxCompanion.history.slice(-2).map((t) => ({
-            guidance: t.guidance,
-            reply: t.reply,
-          })),
-        }),
-      });
-
-      const data = (await res.json()) as {
+      const res = await postJsonSafe<{
         ok?: boolean;
         error?: string;
         engineUsed?: FoxGuideEngine;
@@ -1963,11 +1929,34 @@ export function App() {
         suggestedCommand?: string | null;
         tokenBudget?: TokenBudgetTelemetry;
         ragCitations?: DualRagCitationPayload;
-      };
+      }>('/api/fox-guide', {
+        guidance,
+        engine: engineRequested,
+        localModel,
+        ragMod,
+        comFlt,
+        incCor,
+        context,
+        cwd: state.cwd,
+        dayNumber: state.expedition.dayNumber,
+        opBudget: state.expedition.opBudget,
+        exitedSubroot: state.guardias.exitedSubroot,
+        lsAliasActive: !state.neutralizedAliases.includes('ls'),
+        rewriteCount: state.livingBook.rewriteCount,
+        alpineHardening: state.alpineHardening,
+        foxBook: buildFoxBookRequestPayload(state),
+        profileAxes: state.livingBook.profileAxes,
+        recentHistory: state.foxCompanion.history.slice(-2).map((t) => ({
+          guidance: t.guidance,
+          reply: t.reply,
+        })),
+      });
 
-      if (!res.ok || data.ok === false) {
+      const data = res.data;
+      if (!res.ok || !data || data.ok === false) {
         setFoxError(
-          data.error ||
+          data?.error ||
+            res.rawError ||
             'El motor elegido para Mariane no pudo responder. Puedes cambiar a Guion local si lo prefieres.',
         );
         playTone('error', state.soundEnabled);
@@ -2282,19 +2271,7 @@ export function App() {
         .filter((o): o is NonNullable<typeof o> => Boolean(o))
         .map((o) => ({ id: o.code, title: o.title, detail: o.excerpt }));
 
-      const res = await fetch('/api/ai/tea-table', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          voiceId: state.activeVoiceId,
-          providerId: state.activeProviderId,
-          prompt,
-          dayNumber: state.expedition.dayNumber,
-          verifiedMateo: state.phase3.verifiedMateo,
-          attachedEvidence,
-        }),
-      });
-      const data = (await res.json()) as {
+      const res = await postJsonSafe<{
         ok?: boolean;
         error?: string;
         voiceId?: VoiceId;
@@ -2303,10 +2280,20 @@ export function App() {
         reply?: string;
         boundaryNote?: string;
         gemSuggested?: GemId;
-      };
+      }>('/api/ai/tea-table', {
+        voiceId: state.activeVoiceId,
+        providerId: state.activeProviderId,
+        prompt,
+        dayNumber: state.expedition.dayNumber,
+        verifiedMateo: state.phase3.verifiedMateo,
+        attachedEvidence,
+      });
+      const data = res.data;
 
-      if (!res.ok || data.ok === false) {
-        setVoiceError(data.error || 'El motor seleccionado no pudo responder. Puedes cambiar a Guion local.');
+      if (!res.ok || !data || data.ok === false) {
+        setVoiceError(
+          data?.error || res.rawError || 'El motor seleccionado no pudo responder. Puedes cambiar a Guion local.',
+        );
         playTone('error', state.soundEnabled);
         return;
       }
@@ -2362,34 +2349,30 @@ export function App() {
         truth: p.truth,
       }));
 
-      const res = await fetch('/api/ai/confront', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message,
-          providerId: providerForAudit,
-          attachedEvidence,
-          resolvedPillars: state.resolvedPillars,
-          pillarsContext,
-          history: state.confrontationHistory.slice(-6).map((h) => ({
-            role: h.sender === 'player' ? 'player' : 'plugin',
-            text: h.text,
-          })),
-          sabotageAttempts: state.sabotageAttempts,
-          alpineHardening: state.alpineHardening,
-        }),
-      });
-
-      const data = (await res.json()) as {
+      const res = await postJsonSafe<{
         error?: string;
         reply?: string;
         newlyResolvedPillars?: PillarId[];
         surrendered?: boolean;
         providerEffective?: ProviderId;
-      };
+      }>('/api/ai/confront', {
+        message,
+        providerId: providerForAudit,
+        attachedEvidence,
+        resolvedPillars: state.resolvedPillars,
+        pillarsContext,
+        history: state.confrontationHistory.slice(-6).map((h) => ({
+          role: h.sender === 'player' ? 'player' : 'plugin',
+          text: h.text,
+        })),
+        sabotageAttempts: state.sabotageAttempts,
+        alpineHardening: state.alpineHardening,
+      });
 
-      if (!res.ok) {
-        setConfrontError(data.error || 'No se pudo evaluar el argumento.');
+      const data = res.data;
+
+      if (!res.ok || !data) {
+        setConfrontError(data?.error || res.rawError || 'No se pudo evaluar el argumento.');
         playTone('error', state.soundEnabled);
         return;
       }

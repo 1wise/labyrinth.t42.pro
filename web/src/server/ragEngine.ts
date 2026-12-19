@@ -1206,7 +1206,9 @@ export class LocalRagStore {
     const header =
       params.tier === 'qwen'
         ? `[RAG COMPLETO QWEN · MOTOR DE HISTORIAS (${selected.length}/${corpus.chunks.length} fragmentos de ${corpus.files.length} archivos en rag/qwen/)]`
-        : `[RAG COMPACTO (${selected.length}/${corpus.chunks.length} fragmentos de rag/otros/)]`;
+        : params.tier === 'core'
+          ? `[SELECCIÓN CORE RAG · BIBLIOTECA ALAWISE (${selected.length}/${corpus.chunks.length} fragmentos · https://www.alawise.es/1-s · CC-BY-NC-SA-4.0)]`
+          : `[RAG COMPACTO (${selected.length}/${corpus.chunks.length} fragmentos de rag/otros/)]`;
 
     const bodyLines = selected.map(
       (c) => `### ${c.heading} [${c.sourceFile} · ${c.licenseSpdx}]\n${c.text}`,
