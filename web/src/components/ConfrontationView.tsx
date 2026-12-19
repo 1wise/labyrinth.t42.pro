@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { AlertTriangle, ArrowLeft, CheckCircle2, Scale, Send } from 'lucide-react';
-import { OBSERVATIONS } from '../data/narrative';
 import { STORY_BLUEPRINT } from '../data/storyBlueprint';
+import { assessDeliriumState } from '../engine/delirium';
+import { resolveObservation } from '../engine/worldContent';
 import type { GameState, PillarId, ProviderId } from '../types/game';
 
 interface ConfrontationViewProps {
@@ -28,8 +29,9 @@ export function ConfrontationView({
   const [message, setMessage] = useState('');
   const [selectedEvidenceIds, setSelectedEvidenceIds] = useState<string[]>([]);
 
+  const delirium = assessDeliriumState(state);
   const discoveredObs = state.discoveredObservationIds
-    .map((id) => OBSERVATIONS[id])
+    .map((id) => resolveObservation(id, state.recreatedWorld, delirium.level))
     .filter((o): o is NonNullable<typeof o> => Boolean(o));
 
   const effectiveProvider: 'guion_local' | 'excalibur_local' | 'gemini' =

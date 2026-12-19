@@ -240,7 +240,7 @@ export type LocalLlmModelId =
   | 'local_gpt_oss'
   | 'local_llama';
 
-/** Voces del libro vivo: Mariane (Gemma), Puck (GPT-OSS · Ángel), Miniyo.v2 (Qwen · Libertad) o Conjunto */
+/** Voces del libro vivo: Mariane (Qwen · Motor de Historias), Puck (GPT-OSS · Ángel), Miniyo.v2 (Gemma · Laberinto) o Conjunto */
 export type BookRewriteVoice = 'Mariane' | 'Puck' | 'Miniyo.v2' | 'Conjunto';
 
 /** 4 perfiles de entrenamiento específico y sus 4 historias base */
@@ -274,6 +274,83 @@ export interface ReinventedSceneRecord {
   totalTokens: number;
 }
 
+export interface RecreatedPasarelaDocOverride {
+  title: string;
+  summary: string;
+  content: string;
+}
+
+export interface RecreatedPasarelaContent {
+  caseHeading: string;
+  notices: [string, string, string];
+  firstLookCaption: string;
+  secondLookCaption: string;
+  secondLookChangeNote: string;
+  docs: {
+    B17: RecreatedPasarelaDocOverride;
+    R17: RecreatedPasarelaDocOverride;
+    P22: RecreatedPasarelaDocOverride;
+    FICHA_TALLER: RecreatedPasarelaDocOverride;
+  };
+}
+
+export interface RecreatedRoomOverride {
+  title: string;
+  epigraph: string;
+  narrative: string[];
+}
+
+export type RecreatedRoomId =
+  | 'dir_dormia'
+  | 'dir_despertaba'
+  | 'dir_parte_ausencia'
+  | 'dir_pie_completo'
+  | 'dir_pie_cedo';
+
+export type RecreatedFileId =
+  | 'file_latido_0000'
+  | 'file_turno_silencio'
+  | 'file_indice_espejo'
+  | 'file_cabeceras_escritura'
+  | 'file_eco_frase'
+  | 'file_f31'
+  | 'file_a31'
+  | 'file_r31';
+
+export interface RecreatedLaberintoContent {
+  rootChapter: RecreatedRoomOverride;
+  rooms: Partial<Record<RecreatedRoomId, RecreatedRoomOverride>>;
+  files: Partial<Record<RecreatedFileId, string>>;
+  extraFileName: string;
+  extraFileTargetCwd: string;
+  extraFileContent: string;
+}
+
+export interface RecreatedPruebaOverride {
+  title: string;
+  excerpt: string;
+}
+
+export interface RecreatedPruebasContent {
+  challengeTitle: string;
+  challengePrompt: string;
+  selfInclusionQuestion: string;
+  parteDocs: Partial<
+    Record<'doc_firewall' | 'doc_sigo_aqui' | 'doc_he_vuelto' | 'doc_espejo', RecreatedPruebaOverride>
+  >;
+  observations: Partial<Record<string, RecreatedPruebaOverride>>;
+}
+
+export interface RecreatedWorldContent {
+  editionNumber: number;
+  profileId: TrainingProfileId;
+  timestamp: string;
+  enginesUsed: string[];
+  pasarela: RecreatedPasarelaContent;
+  laberinto: RecreatedLaberintoContent;
+  pruebas: RecreatedPruebasContent;
+}
+
 export interface TokenBudgetTelemetry {
   promptTokens: number;
   outputTokens: number;
@@ -295,7 +372,7 @@ export interface FoxGuideTurn {
   executed: boolean;
 }
 
-/** Estado de Mariane (zorra protagonista) guiada por el usuario o equipo dentro de miniyo.v2 */
+/** Estado de Mariane (guía protagonista · Motor de Historias) dentro de miniyo.v2 */
 export interface FoxCompanionState {
   engine: FoxGuideEngine;
   localModel: LocalLlmModelId;
@@ -416,6 +493,8 @@ export interface GameState {
   phase1Hesitations: Phase1HesitationState;
   /** Escena reinventada más reciente (texto de los 3 motores + imagen regenerada) */
   reinventedScene: ReinventedSceneRecord | null;
+  /** Contenido real recreado por los 3 motores para la Pasarela, el Laberinto (/subroot) y las Pruebas */
+  recreatedWorld: RecreatedWorldContent | null;
   /** Contador de escenas reinventadas e imágenes generadas en esta partida */
   reinventedScenesCount: number;
   generatedImagesCount: number;

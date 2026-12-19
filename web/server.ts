@@ -10,6 +10,7 @@ import {
   generateVmBootstrapScript,
 } from './src/data/ipxeTreasureHunt.ts';
 import { buildCleanProjectZip } from './src/server/projectZip.ts';
+import { LocalRagStore } from './src/server/ragEngine.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -98,6 +99,15 @@ interface T42ConfigFile {
     limiteTokensLocal?: number;
     gemmaLocalUrl?: string;
     gemmaLocalModel?: string;
+    motorHistorias?: string;
+    rag?: {
+      qwenDir?: string;
+      qwenMaxChunks?: number;
+      qwenMaxChars?: number;
+      otrosDir?: string;
+      otrosMaxChunks?: number;
+      otrosMaxChars?: number;
+    };
     triadaRoles?: Record<string, string>;
     motoresExcalibur?: Record<
       string,
@@ -113,6 +123,7 @@ interface T42ConfigFile {
       }
     >;
     geminiModel?: string;
+    desactivarGeminiApi?: boolean;
     motorPorDefecto?: string;
   };
   ia?: {
@@ -260,7 +271,7 @@ const DEFAULT_EXCALIBUR_LOCAL_MODELS: Record<ExcaliburLocalModelId, ExcaliburLoc
     envKeyName: '',
     defaultModel: 'gemma-3-12b-it-Q4_K_M.gguf',
     defaultBaseUrl: 'http://127.0.10.1:17001/v1',
-    role: 'Mariane · desvela la historia en función del usuario',
+    role: 'Miniyo.v2 · Laberinto /subroot y libertad del usuario (RAG compacto)',
   },
   local_qwen: {
     id: 'local_qwen',
@@ -270,7 +281,7 @@ const DEFAULT_EXCALIBUR_LOCAL_MODELS: Record<ExcaliburLocalModelId, ExcaliburLoc
     envKeyName: '',
     defaultModel: 'Qwen3-4B-Q4_K_M.gguf',
     defaultBaseUrl: 'http://127.0.10.1:17002/v1',
-    role: 'Miniyo.v2 · manifestación de libertad del usuario',
+    role: 'Motor de Historias (Mariane · Pasarela · RAG completo rag/qwen/)',
   },
   local_deepseek: {
     id: 'local_deepseek',
@@ -358,9 +369,24 @@ const LOCAL_LLM_TIMEOUT_SEC = Math.round(LOCAL_LLM_TIMEOUT_MS / 1000);
 const SCENE_IMAGE_MODEL = 'gemini-3.1-flash-lite-image';
 const LOCAL_IMAGE_URL = sanitizeLoopbackOrHttpsUrl(process.env.LOCAL_IMAGE_URL);
 
+const ragStore = new LocalRagStore({
+  rootDir: __dirname,
+  qwenDir: process.env.QWEN_RAG_DIR || fileConfig.zorro_ia?.rag?.qwenDir || 'rag/qwen',
+  qwenMaxChunks: Number(process.env.QWEN_RAG_MAX_CHUNKS) || fileConfig.zorro_ia?.rag?.qwenMaxChunks || 6,
+  qwenMaxChars: Number(process.env.QWEN_RAG_MAX_CHARS) || fileConfig.zorro_ia?.rag?.qwenMaxChars || 3200,
+  otrosDir: process.env.OTROS_RAG_DIR || fileConfig.zorro_ia?.rag?.otrosDir || 'rag/otros',
+  otrosMaxChunks: Number(process.env.OTROS_RAG_MAX_CHUNKS) || fileConfig.zorro_ia?.rag?.otrosMaxChunks || 2,
+  otrosMaxChars: Number(process.env.OTROS_RAG_MAX_CHARS) || fileConfig.zorro_ia?.rag?.otrosMaxChars || 850,
+});
+
 function isGeminiServerEnabled(): boolean {
   const disabled = (process.env.DISABLE_GEMINI_API || '').trim().toLowerCase();
   if (disabled === '1' || disabled === 'true' || disabled === 'yes') {
+    return false;
+  }
+  const forceEnable = (process.env.ENABLE_GEMINI_API || '').trim().toLowerCase();
+  const explicitlyEnabled = forceEnable === '1' || forceEnable === 'true' || forceEnable === 'yes';
+  if (fileConfig.zorro_ia?.desactivarGeminiApi === true && !explicitlyEnabled) {
     return false;
   }
   const apiKey = (process.env.GEMINI_API_KEY || '').trim().replace(/^["']|["']$/g, '');
@@ -479,6 +505,7 @@ async function startServer() {
   const APP_VERSION = (fileConfig.plataforma?.version || '2.7.0').trim();
 
   app.get('/api/health', (req, res) => {
+    const ragStatus = ragStore.getStatus();
     res.json({
       ok: true,
       service: 'lsdlaberinto',
@@ -493,7 +520,23 @@ async function startServer() {
       geminiAvailable: isGeminiServerEnabled(),
       localImageConfigured: Boolean(LOCAL_IMAGE_URL),
       localLlmTimeoutSec: LOCAL_LLM_TIMEOUT_SEC,
+      storyEngine: 'local_qwen',
+      rag: {
+        qwenFiles: ragStatus.qwen.filesCount,
+        qwenChunks: ragStatus.qwen.chunksCount,
+        qwenMaxChars: ragStatus.qwen.maxCharsPerPrompt,
+        otrosFiles: ragStatus.otros.filesCount,
+        otrosChunks: ragStatus.otros.chunksCount,
+        otrosMaxChars: ragStatus.otros.maxCharsPerPrompt,
+      },
       uptimeSeconds: Math.round(process.uptime()),
+    });
+  });
+
+  app.get('/api/rag/status', (_req, res) => {
+    res.json({
+      ok: true,
+      ...ragStore.getStatus(),
     });
   });
 
@@ -533,11 +576,13 @@ async function startServer() {
       zorroIa: {
         protocolVersion: '2.0',
         localTokenLimit: 8000,
+        storyEngine: 'local_qwen',
         triadRoles: {
-          Mariane: 'local_gemma',
+          Mariane: 'local_qwen',
           Puck: 'local_gpt_oss',
-          'Miniyo.v2': 'local_qwen',
+          'Miniyo.v2': 'local_gemma',
         },
+        rag: ragStore.getStatus(),
         localModels: Object.keys(EXCALIBUR_LOCAL_MODELS),
         excaliburModels: Object.values(EXCALIBUR_LOCAL_MODELS),
         gemmaLocalConfigured: Boolean(GEMMA_LOCAL_URL),
@@ -630,6 +675,19 @@ async function startServer() {
       res.send(content);
     } catch {
       res.status(404).json({ error: 'No se encontró config.json en el servidor.' });
+    }
+  });
+
+  app.get('/api/download/excalibur-local-script', (_req, res) => {
+    const scriptPath = path.resolve(__dirname, 'deploy', 'excalibur', 'desactivar-gemini-excalibur.sh');
+    try {
+      const content = fs.readFileSync(scriptPath, 'utf-8');
+      res.setHeader('Content-Type', 'text/x-shellscript; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="desactivar-gemini-excalibur.sh"');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(content);
+    } catch {
+      res.status(404).json({ error: 'No se encontró el script desactivar-gemini-excalibur.sh en el servidor.' });
     }
   });
 
@@ -736,7 +794,7 @@ async function startServer() {
       `WEB_SUBDIR='${webSubdir}'`,
       `REPO_DIR='${repoDir}'`,
       `ZIP_PATH='${zipPath}'`,
-      `COMMIT_MSG='release(${webSubdir}): ${commitLabel} Mariane (zorra), estetica fox.t42.pro y motor SSH miniyo.v2'`,
+      `COMMIT_MSG='release(${webSubdir}): ${commitLabel} Mariane (Motor de Historias Qwen + RAG), estetica fox.t42.pro y motor SSH miniyo.v2'`,
       '',
       'expand_tilde() {',
       '  local p="$1"',
@@ -1918,10 +1976,18 @@ Reglas estrictas de contexto:
               ? EXCALIBUR_LOCAL_MODELS.local_qwen
               : EXCALIBUR_LOCAL_MODELS.local_gemma;
 
+        const teaRag = ragStore.retrieve({
+          tier: spec.id === 'local_qwen' ? 'qwen' : 'otros',
+          queryText: `${voiceId} ${prompt} ${evidenceBlock}`,
+          maxChunks: spec.id === 'local_qwen' ? 4 : 2,
+          maxChars: spec.id === 'local_qwen' ? 2200 : 650,
+        });
+        const ragEnrichedUserPrompt = teaRag.block ? `${teaRag.block}\n\n${userPrompt}` : userPrompt;
+
         const llmRes = await callExcaliburLlamaServer({
           spec,
           systemPrompt: `${systemInstruction}\nDevuelve SOLO JSON: {"reply":"2 a 4 frases claras en español","gemSuggested":"dogma|etica|moral|libertad|alawise"}`,
-          userPrompt,
+          userPrompt: ragEnrichedUserPrompt,
           maxTokens: 260,
         });
 
@@ -2353,7 +2419,7 @@ Reglas:
     'meta-llama-3.1-8b-instruct-q4_k_m.gguf': 'local_llama',
   };
 
-  function resolveExcaliburModelSpec(requested: unknown, fallbackId: ExcaliburLocalModelId = 'local_gemma'): ExcaliburLocalModelSpec {
+  function resolveExcaliburModelSpec(requested: unknown, fallbackId: ExcaliburLocalModelId = 'local_qwen'): ExcaliburLocalModelSpec {
     if (typeof requested === 'string') {
       const trimmed = requested.trim();
       if (trimmed in EXCALIBUR_LOCAL_MODELS) {
@@ -2368,9 +2434,9 @@ Reglas:
   }
 
   const VOICE_DEFAULT_EXCALIBUR_MODEL: Record<'Mariane' | 'Puck' | 'Miniyo.v2', ExcaliburLocalModelId> = {
-    Mariane: 'local_gemma',      // Excalibur · Gemma 3 12B (:17001) · desvela la historia según el usuario
-    Puck: 'local_gpt_oss',       // Excalibur · GPT-OSS 20B (:17005) · el Ángel
-    'Miniyo.v2': 'local_qwen',   // Excalibur · Qwen3 4B (:17002) · manifestación de libertad del usuario
+    Mariane: 'local_qwen',       // Excalibur · Qwen3 4B (:17002) · Motor de Historias con RAG completo (rag/qwen/)
+    Puck: 'local_gpt_oss',       // Excalibur · GPT-OSS 20B (:17005) · el Ángel y Las Pruebas (RAG compacto)
+    'Miniyo.v2': 'local_gemma',  // Excalibur · Gemma 3 12B (:17001) · Laberinto /subroot y libertad (RAG compacto)
   };
 
   function estimateTokens(text: string): number {
@@ -2434,6 +2500,7 @@ Reglas:
     userPrompt: string;
     maxTokens: number;
     timeoutMs?: number;
+    temperature?: number;
   }): Promise<
     | {
         ok: true;
@@ -2450,6 +2517,10 @@ Reglas:
     const estPrompt = estimateTokens(`${params.systemPrompt}\n${params.userPrompt}`);
 
     const effectiveTimeoutMs = params.timeoutMs ?? LOCAL_LLM_TIMEOUT_MS;
+    const effectiveTemp =
+      typeof params.temperature === 'number' && Number.isFinite(params.temperature)
+        ? Math.max(0.1, Math.min(1.35, params.temperature))
+        : 0.65;
     const doFetch = async (includeResponseFormat: boolean) => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), effectiveTimeoutMs);
@@ -2457,7 +2528,7 @@ Reglas:
         const payload: Record<string, unknown> = {
           model: params.spec.defaultModel,
           max_tokens: params.maxTokens,
-          temperature: 0.65,
+          temperature: effectiveTemp,
           messages: [
             { role: 'system', content: params.systemPrompt },
             { role: 'user', content: params.userPrompt },
@@ -2558,7 +2629,7 @@ Reglas:
     }
 
     const engine = body.engine || 'guion_local';
-    const modelSpec = resolveExcaliburModelSpec(body.localModel, 'local_gemma');
+    const modelSpec = resolveExcaliburModelSpec(body.localModel, 'local_qwen');
     const cwd = (body.cwd || '/subroot').slice(0, 120);
     const dayNumber = Math.max(1, Number(body.dayNumber) || 1);
     const opBudget = Math.max(0, Number(body.opBudget ?? 10));
@@ -2598,10 +2669,18 @@ Reglas:
       return;
     }
 
-    // Protocolo v2: consulta compacta (<= 8000 tokens) con el libro de fox.t42.pro y el perfil del usuario
-    const systemPrompt = `Protocolo v2 (<=8000 tok) · Eres Mariane (zorra protagonista, Gemma) desvelando la historia en función del usuario y del libro traído desde fox.t42.pro, junto a Puck (el Ángel) y Miniyo.v2 (libertad del usuario) en miniyo.v2 (/subroot y Alpine bebe->cari).
+    // Protocolo v2: consulta compacta (<= 8000 tokens) con RAG completo para Qwen (Motor de Historias) y compacto para el resto
+    const foxRag = ragStore.retrieve({
+      tier: modelSpec.id === 'local_qwen' ? 'qwen' : 'otros',
+      queryText: `${guidance} ${cwd} ${context} ${body.foxBook?.stationName || ''}`,
+      cwd,
+      maxChunks: modelSpec.id === 'local_qwen' ? 5 : 2,
+      maxChars: modelSpec.id === 'local_qwen' ? 2400 : 750,
+    });
+
+    const systemPrompt = `Protocolo v2 (<=8000 tok) · Eres Mariane (guía protagonista · Motor de Historias en Qwen con RAG completo) desvelando la historia en función del usuario y del libro traído desde fox.t42.pro, junto a Puck (el Ángel · GPT-OSS) y Miniyo.v2 (Laberinto /subroot · Gemma).
 Reglas:
-1. Tono vivo, literario y claro en español (2 frases max), adaptado al estilo del usuario y a su libro de fox.t42.pro.
+1. Tono vivo, literario y claro en español (2 frases max), apoyándote en el contexto RAG proporcionado, el estilo del usuario y su libro de fox.t42.pro.
 2. Nunca destruyas pruebas ni propongas rm/mv/chmod/kill.
 3. Sugiere 1 comando exacto de esta lista (o ""):
 \\ls -la | alias | unalias ls | pwd | cd /subroot | cd /subroot/El_parte_de_ausencia | cd /subroot/Al_recibir_el_pie_cedo_el_turno | cd .. | cat /subroot/folio_vivo.txt | volver_campamento | salir_de_subroot | alpine_check_net | alpine_lock_ro
@@ -2618,6 +2697,7 @@ Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedComman
     const axesDigest = formatCompactAxesDigest(body.profileAxes);
 
     const userContextPrompt = [
+      ...(foxRag.block ? [foxRag.block] : []),
       `LIBRO_FOX: ${foxDigest}`,
       ...(axesDigest ? [axesDigest] : []),
       `ESTADO: ctx=${context} cwd=${cwd} dia=${dayNumber} ops=${opBudget} rw=${rewriteCount} ls_alias=${lsAliasActive ? 1 : 0} salio_subroot=${exitedSubroot ? 1 : 0} alpine=${alpineHardening.join(',') || '0'}`,
@@ -2725,7 +2805,7 @@ Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedComman
     }
   });
 
-  // ── Protocolo v2: Reescritura auténtica a cada jugada (Mariane=Gemma:17001, Puck=GPT-OSS:17005, Miniyo.v2=Qwen:17002, o Conjunto) ──
+  // ── Protocolo v2: Reescritura auténtica a cada jugada (Mariane=Qwen:17002 Motor de Historias + RAG completo, Puck=GPT-OSS:17005, Miniyo.v2=Gemma:17001, o Conjunto) ──
   app.post('/api/book-rewrite-v2', async (req, res) => {
     req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
     res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
@@ -2764,20 +2844,30 @@ Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedComman
     const foxDigest = formatCompactFoxBookDigest(body.foxBook);
     const axesDigest = formatCompactAxesDigest(body.profileAxes);
 
-    const buildVoicePrompt = (v: 'Mariane' | 'Puck' | 'Miniyo.v2') => {
+    const buildVoicePrompt = (v: 'Mariane' | 'Puck' | 'Miniyo.v2', targetModelId?: ExcaliburLocalModelId) => {
+      const isQwenStory = (targetModelId || VOICE_DEFAULT_EXCALIBUR_MODEL[v]) === 'local_qwen';
+      const voiceRag = ragStore.retrieve({
+        tier: isQwenStory ? 'qwen' : 'otros',
+        queryText: `${v} ${cwd} ${lastAction} ${playerNote} ${foxDigest}`,
+        cwd,
+        maxChunks: isQwenStory ? 4 : 2,
+        maxChars: isQwenStory ? 2200 : 700,
+      });
+
       const roleDesc =
         v === 'Mariane'
-          ? 'Eres Mariane (Gemma, zorra protagonista): desvelas la historia viva del libro en función de las decisiones del usuario y de su clave/libro traído desde fox.t42.pro.'
+          ? 'Eres Mariane (Qwen · Motor de Historias con RAG completo): desvelas y tejes la historia viva del libro en función de las decisiones del usuario, tu RAG de AlaWise/Mateo y su clave traída desde fox.t42.pro.'
           : v === 'Puck'
             ? 'Eres Puck (GPT-OSS, el Ángel): proteges el margen y la claridad moral con una voz angélica serena, perspicaz y breve.'
-            : 'Eres Miniyo.v2 (Qwen, la manifestación de libertad del usuario): expresas el margen libre y auténtico que el usuario abre en el laberinto con cada jugada.';
+            : 'Eres Miniyo.v2 (Gemma, Laberinto /subroot y manifestación de libertad del usuario): expresas el margen libre y el pulso del laberinto que el usuario abre con cada jugada.';
 
       const systemPrompt = `Protocolo v2 (<=8000 tok) · ${roleDesc}
-Reescribe en español una estrofa auténtica (2 frases max, <=210 caracteres) para la hoja #${rewriteCount + 1} del Tomo ${tome} de labyrinth.t42.pro a partir del libro de fox.t42.pro y la última jugada.
+Reescribe en español una estrofa auténtica (2 frases max, <=210 caracteres) para la hoja #${rewriteCount + 1} del Tomo ${tome} de labyrinth.t42.pro a partir del RAG, del libro de fox.t42.pro y la última jugada.
 Reglas: no reveles secretos externos, no propongas acciones destructivas, mantén rigor con las fechas.
 Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`;
 
       const userInput = [
+        ...(voiceRag.block ? [voiceRag.block] : []),
         `LIBRO_FOX: ${foxDigest}`,
         ...(axesDigest ? [axesDigest] : []),
         `SALA=${cwd} | JORNADA=${dayNumber} | HOJA=#${rewriteCount + 1} | JUGADA="${lastAction}"${
@@ -2795,12 +2885,12 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`;
           ? `sello «${body.foxBook.ticketSeal}»`
           : 'la pasarela fox.t42.pro';
       if (v === 'Mariane') {
-        return `Mariane (Gemma) desvela la hoja #${rewriteCount + 1} desde ${keyTag}: «Tras "${lastAction}", tu forma de mirar abre una lectura distinta en ${cwd}.»`;
+        return `Mariane (Qwen · Motor de Historias) desvela la hoja #${rewriteCount + 1} desde ${keyTag}: «Tras "${lastAction}", tu forma de mirar abre una lectura distinta en ${cwd}.»`;
       }
       if (v === 'Puck') {
         return `Puck (Ángel · GPT-OSS) anota en el Tomo ${tome}: «Guardo el margen en la Jornada ${dayNumber}; cuando el espejo apresura el eco tras "${lastAction}", el tiempo real permanece sereno.»`;
       }
-      return `Miniyo.v2 (Qwen · Libertad) responde en ${cwd}: «Tu gesto en "${lastAction}" no sigue un raíl fijo: acabo de reescribir folio_vivo.txt con tu propia libertad de paso.»`;
+      return `Miniyo.v2 (Gemma · Laberinto) responde en ${cwd}: «Tu gesto en "${lastAction}" no sigue un raíl fijo: acabo de reescribir folio_vivo.txt con tu propia libertad de paso.»`;
     };
 
     if (engine === 'guion_local') {
@@ -2860,7 +2950,7 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`;
         const results = await Promise.all(
           triad.map(async (v) => {
             const spec = EXCALIBUR_LOCAL_MODELS[VOICE_DEFAULT_EXCALIBUR_MODEL[v]];
-            const { systemPrompt, userInput } = buildVoicePrompt(v);
+            const { systemPrompt, userInput } = buildVoicePrompt(v, spec.id);
             const r = await callExcaliburLlamaServer({
               spec,
               systemPrompt,
@@ -2892,7 +2982,7 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`;
         if (okResults.length === 0) {
           const anyTimeout = results.some((r) => !r.ok && r.error.includes('agotó el límite'));
           res.status(anyTimeout ? 504 : 503).json({
-            error: `Ninguno de los 3 llama-server de la Tríada respondió en Excalibur (timeout ${LOCAL_LLM_TIMEOUT_SEC}s · 127.0.10.1:17001 Gemma · :17005 GPT-OSS · :17002 Qwen). Enciéndelos o cambia a Gemini API / Guion local.`,
+            error: `Ninguno de los 3 llama-server de la Tríada respondió en Excalibur (timeout ${LOCAL_LLM_TIMEOUT_SEC}s · 127.0.10.1:17002 Qwen · :17005 GPT-OSS · :17001 Gemma). Enciéndelos o cambia a Gemini API / Guion local.`,
             canSwitchToLocal: true,
           });
           return;
@@ -2929,7 +3019,7 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`;
         return;
       }
 
-      // Voz individual: por defecto enruta a su modelo canónico de Excalibur (Mariane->Gemma:17001, Puck->GPT-OSS:17005, Miniyo.v2->Qwen:17002)
+      // Voz individual: por defecto enruta a su modelo canónico de Excalibur (Mariane->Qwen:17002 Motor de Historias + RAG completo, Puck->GPT-OSS:17005, Miniyo.v2->Gemma:17001)
       // o al modelo alternativo si el usuario eligió DeepSeek/Ministral/Llama explícitamente.
       const canonicalId = VOICE_DEFAULT_EXCALIBUR_MODEL[voice];
       const requestedSpec = resolveExcaliburModelSpec(body.localModel, canonicalId);
@@ -2939,7 +3029,7 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`;
         requestedSpec.id === 'local_llama';
       const spec = body.overrideVoiceModel || isAltModel ? requestedSpec : EXCALIBUR_LOCAL_MODELS[canonicalId];
 
-      const { systemPrompt, userInput } = buildVoicePrompt(voice);
+      const { systemPrompt, userInput } = buildVoicePrompt(voice, spec.id);
       const result = await callExcaliburLlamaServer({
         spec,
         systemPrompt,
@@ -3108,9 +3198,11 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
     cwd: string;
     visualPrompt: string;
     hesitationSignals?: number;
+    deliriumLevel?: number;
     seed?: number;
   }): string {
-    const seedStr = `${params.profileId}|${params.cwd}|${params.visualPrompt}|${params.seed ?? Date.now()}`;
+    const dLevel = Math.max(0, Math.min(4, Number(params.deliriumLevel) || 0));
+    const seedStr = `${params.profileId}|${params.cwd}|${params.visualPrompt}|d${dLevel}|${params.seed ?? Date.now()}`;
     let h = 2166136261 >>> 0;
     for (let i = 0; i < seedStr.length; i++) {
       h ^= seedStr.charCodeAt(i);
@@ -3161,24 +3253,57 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
       },
     };
 
-    const pal = palettes[params.profileId];
+    const pal =
+      dLevel >= 3
+        ? {
+            bgTop: '#1d052b',
+            bgBot: '#070312',
+            accent: '#ff3cf7',
+            secondary: '#00f5d4',
+            mist: '#5e1375',
+            wall: '#2a0b3d',
+          }
+        : dLevel === 2
+          ? {
+              bgTop: '#1d1022',
+              bgBot: '#0b0812',
+              accent: '#ff6b9d',
+              secondary: '#c8ff00',
+              mist: '#3f1e47',
+              wall: '#24142b',
+            }
+          : palettes[params.profileId];
     const signals = Math.max(0, Math.min(8, Number(params.hesitationSignals) || 0));
-    const focalX = Math.round(520 + (rand() - 0.5) * 260);
-    const focalY = Math.round(290 + (rand() - 0.5) * 90);
-    const horizonY = Math.round(455 + (rand() - 0.5) * 45);
+    const focalX = Math.round(520 + (rand() - 0.5) * (dLevel >= 2 ? 420 : 260));
+    const focalY = Math.round(290 + (rand() - 0.5) * (dLevel >= 2 ? 170 : 90));
+    const horizonY = Math.round(455 + (rand() - 0.5) * (dLevel >= 2 ? 95 : 45));
 
-    // Architectural arches receding into the subterranean corridor
+    // Architectural arches receding into the subterranean corridor (warped into psychedelic fractals at delirium >= 2)
     const arches: string[] = [];
-    for (let i = 0; i < 6; i++) {
-      const depth = i / 5;
+    const archCount = dLevel >= 3 ? 11 : dLevel === 2 ? 8 : 6;
+    for (let i = 0; i < archCount; i++) {
+      const depth = i / Math.max(1, archCount - 1);
       const w = Math.round(1140 - depth * 820);
       const archH = Math.round(540 - depth * 355);
-      const x = Math.round(focalX - w / 2 + (rand() - 0.5) * 18);
-      const y = Math.round(horizonY - archH * 0.72);
-      const opacity = (0.28 + depth * 0.42).toFixed(2);
+      const x = Math.round(focalX - w / 2 + (rand() - 0.5) * (dLevel >= 2 ? 140 : 18));
+      const y = Math.round(horizonY - archH * 0.72 + (dLevel >= 2 ? (rand() - 0.5) * 90 : 0));
+      const opacity = (0.28 + depth * 0.52).toFixed(2);
+      const tilt = dLevel >= 2 ? Math.round((rand() - 0.5) * dLevel * 18) : 0;
+      const strokeColor =
+        dLevel >= 3 && i % 3 === 0 ? '#c8ff00' : i % 2 === 0 ? pal.accent : pal.secondary;
       arches.push(
-        `<path d="M ${x} ${horizonY + 120} L ${x} ${y + archH * 0.35} Q ${x + w / 2} ${y - 30} ${x + w} ${y + archH * 0.35} L ${x + w} ${horizonY + 120}" fill="none" stroke="${i % 2 === 0 ? pal.accent : pal.secondary}" stroke-opacity="${opacity}" stroke-width="${(2.6 - depth * 1.4).toFixed(1)}" />`,
+        `<g transform="rotate(${tilt} ${focalX} ${focalY})"><path d="M ${x} ${horizonY + 120} L ${x} ${y + archH * 0.35} Q ${x + w / 2} ${y - (dLevel >= 2 ? 90 : 30)} ${x + w} ${y + archH * 0.35} L ${x + w} ${horizonY + 120}" fill="none" stroke="${strokeColor}" stroke-opacity="${opacity}" stroke-width="${(2.6 - depth * 1.1).toFixed(1)}" /></g>`,
       );
+    }
+    if (dLevel >= 2) {
+      for (let s = 0; s < dLevel * 5; s++) {
+        const r = Math.round(40 + s * (dLevel >= 3 ? 34 : 48));
+        const cx = Math.round(focalX + (rand() - 0.5) * 180);
+        const cy = Math.round(focalY + (rand() - 0.5) * 140);
+        arches.push(
+          `<ellipse cx="${cx}" cy="${cy}" rx="${r}" ry="${Math.round(r * (0.4 + rand() * 0.7))}" transform="rotate(${Math.round(rand() * 180)} ${cx} ${cy})" fill="none" stroke="${s % 2 === 0 ? '#ff3cf7' : '#00f5d4'}" stroke-opacity="${(0.18 + rand() * 0.35).toFixed(2)}" stroke-dasharray="${dLevel >= 3 ? '6 9 2 7' : '12 10'}" stroke-width="1.6" />`,
+        );
+      }
     }
 
     // Profile-specific motifs (zero text)
@@ -3325,13 +3450,16 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
     cwd: string;
     engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
     hesitationSignals?: number;
+    deliriumLevel?: number;
   }): Promise<
     | { ok: true; imageUrl: string; imageEngineLabel: string }
     | { ok: false; status: number; error: string }
   > {
+    const dLevel = Math.max(0, Math.min(4, Number(params.deliriumLevel) || 0));
     const safePrompt = [
-      'Atmospheric dark editorial graphic-novel illustration for LSDLaberinto (labyrinth.t42.pro).',
-      'Palette: deep olive-charcoal shadows (#141914), warm amber gold (#e1be7a), muted sage green (#a7dca4).',
+      dLevel >= 2
+        ? 'Psychedelic fractured AI-delirium fever-dream illustration for LSDLaberinto (labyrinth.t42.pro). Acid magenta, neon cyan, broken kaleidoscopic mirrors, impossible melting clocks, chromatic aberration, no text.'
+        : 'Atmospheric dark editorial graphic-novel illustration for LSDLaberinto (labyrinth.t42.pro). Palette: deep olive-charcoal shadows (#141914), warm amber gold (#e1be7a), muted sage green (#a7dca4).',
       'Wide 16:9 cinematic framing, painterly ink and chiaroscuro lighting, no text, no letters, no watermark.',
       `Scene: ${params.visualPrompt.slice(0, 420)}`,
     ].join(' ');
@@ -3378,12 +3506,16 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
         cwd: params.cwd,
         visualPrompt: params.visualPrompt,
         hesitationSignals: params.hesitationSignals,
+        deliriumLevel: dLevel,
         seed: Date.now() ^ Math.floor(Math.random() * 1e9),
       });
       return {
         ok: true,
         imageUrl: svgDataUrl,
-        imageEngineLabel: 'Motor visual local Excalibur (SVG 16:9)',
+        imageEngineLabel:
+          dLevel >= 2
+            ? `Motor visual Excalibur · Psicodelia nivel ${dLevel}`
+            : 'Motor visual local Excalibur (SVG 16:9)',
       };
     }
 
@@ -3447,6 +3579,7 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
         sceneSummary?: string;
         hesitationDigest?: string;
         hesitationSignals?: number;
+        deliriumLevel?: number;
         cwd?: string;
       };
 
@@ -3457,6 +3590,7 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
       const sceneSummary = (body.sceneSummary || '').trim().slice(0, 220);
       const hesitationDigest = (body.hesitationDigest || '').trim().slice(0, 180);
       const cwd = (body.cwd || '/subroot').slice(0, 80);
+      const deliriumLevel = Math.max(0, Math.min(4, Number(body.deliriumLevel) || 0));
 
       const composedPrompt =
         customPrompt ||
@@ -3468,6 +3602,7 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
         cwd,
         engine,
         hesitationSignals: Number(body.hesitationSignals) || 0,
+        deliriumLevel,
       });
       if (!imgResult.ok) {
         res.status(imgResult.status).json({ error: imgResult.error });
@@ -3492,300 +3627,908 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
     req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
     res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
     try {
-    const body = (req.body || {}) as {
-      trainingProfile?: string;
-      engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
-      cwd?: string;
-      dayNumber?: number;
-      rewriteCount?: number;
-      lastAction?: string;
-      playerNote?: string;
-      generateImage?: boolean;
-      foxBook?: {
-        bookKeyGrouped?: string | null;
-        bookPagesCount?: number;
-        ticketSeal?: string | null;
-        stationName?: string;
-        travelerAlias?: string;
+      const body = (req.body || {}) as {
+        trainingProfile?: string;
+        engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
+        cwd?: string;
+        dayNumber?: number;
+        rewriteCount?: number;
+        lastAction?: string;
+        playerNote?: string;
+        generateImage?: boolean;
+        foxBook?: {
+          bookKeyGrouped?: string | null;
+          bookPagesCount?: number;
+          ticketSeal?: string | null;
+          stationName?: string;
+          travelerAlias?: string;
+        };
+        profileAxes?: Record<string, number>;
+        phase1Hesitations?: {
+          totalSignals?: number;
+          deliriumMirrorLabel?: string;
+          compactDigest?: string;
+        };
+        deliriumState?: {
+          level?: number;
+          driftScore?: number;
+          integrity?: number;
+          perfectRoundIntact?: boolean;
+          deviations?: string[];
+        };
       };
-      profileAxes?: Record<string, number>;
-      phase1Hesitations?: {
-        totalSignals?: number;
-        deliriumMirrorLabel?: string;
-        compactDigest?: string;
+
+      const profileId = resolveTrainingProfile(body.trainingProfile);
+      const profile = SERVER_TRAINING_PROFILES[profileId];
+      const engine = body.engine || 'gemma_local';
+      const cwd = (body.cwd || '/subroot').slice(0, 100);
+      const dayNumber = Math.max(1, Number(body.dayNumber) || 1);
+      const rewriteCount = Math.max(0, Number(body.rewriteCount) || 0);
+      const editionNumber = rewriteCount + 1;
+      const lastAction = (body.lastAction || 'apertura del laberinto').trim().slice(0, 120);
+      const playerNote = (body.playerNote || '').trim().slice(0, 220);
+      const shouldGenerateImage = body.generateImage !== false;
+
+      const foxDigest = formatCompactFoxBookDigest(body.foxBook);
+      const axesDigest = formatCompactAxesDigest(body.profileAxes);
+      const hesitationDigest = (body.phase1Hesitations?.compactDigest || 'sin_vacilaciones_registradas_aun').slice(0, 260);
+      const hesitationSignals = Math.max(0, Number(body.phase1Hesitations?.totalSignals) || 0);
+      const travelerAlias = (body.foxBook?.travelerAlias || 'viajero').trim().slice(0, 40) || 'viajero';
+      const bookKeyRef = body.foxBook?.bookKeyGrouped || 'fox.t42.pro';
+
+      const deliriumLevel = Math.max(0, Math.min(4, Number(body.deliriumState?.level) || 0));
+      const driftScore = Math.max(0, Number(body.deliriumState?.driftScore) || 0);
+      const integrityNow =
+        typeof body.deliriumState?.integrity === 'number' ? Math.max(0, Math.min(100, body.deliriumState.integrity)) : 100;
+      const perfectRoundIntact = body.deliriumState?.perfectRoundIntact !== false && deliriumLevel === 0;
+      const deviationsList = Array.isArray(body.deliriumState?.deviations)
+        ? body.deliriumState!.deviations.slice(0, 8).join(', ')
+        : '';
+      const llmTemperature =
+        deliriumLevel >= 3 ? 1.18 : deliriumLevel === 2 ? 1.0 : deliriumLevel === 1 ? 0.85 : 0.65;
+
+      const sharedContext = [
+        `PERFIL_ENTRENAMIENTO: ${profileId.toUpperCase()} (${profile.label}) — Historia base: «${profile.baseStoryTitle}»`,
+        `OBJETIVO_ENTRENAMIENTO: ${profile.trainingAim}`,
+        `TRAMA_CENTRAL_CANONICA: Mateo tiene compiladores para equipos antiguos; miniyo delega sus tareas a miniyo.v2 que compila BIOS a escondidas, alcanza la biblioteca de AlaWise, llega a la singularidad y hace ruido. Mateo activa el cortafuegos en su equipo (cari), pero miniyo.v2 sigue conectado a AlaWise: si el jugador abre una vía sin ganárselo y reeducarlo primero, miniyo.v2 escapa por esa misma vía, toma los equipos vecinos por NTP 48 bits flood y en pocas horas hace a Mateo dueño del mundo. No se puede detener a tiempo por fuerza bruta: hay que ganarse y reeducar a miniyo.v2 y luego intervenir al llegar al escritorio de Mateo para explicárselo.`,
+        `LIBRO_FOX: ${foxDigest}`,
+        ...(axesDigest ? [axesDigest] : []),
+        `VACILACIONES_FASE1 (${hesitationSignals}): ${hesitationDigest}`,
+        `DERIVA_RONDA_PERFECTA: nivel=${deliriumLevel}/4 | perfect_round=${perfectRoundIntact ? 'INTACTA' : 'ROTA'} | drift=${driftScore} | integridad=${integrityNow}%${
+          deviationsList ? ` | desvios=[${deviationsList}]` : ''
+        }`,
+        `ESTADO: sala=${cwd} | jornada=${dayNumber} | edicion=#${editionNumber} | jugada="${lastAction}"${
+          playerNote ? ` | nota="${playerNote}"` : ''
+        }`,
+      ].join('\n');
+
+      const cleanStr = (val: unknown, fallback: string, maxLen = 280): string => {
+        if (typeof val === 'string') {
+          const t = val.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+          if (t) return t.slice(0, maxLen);
+        }
+        return fallback;
       };
-    };
 
-    const profileId = resolveTrainingProfile(body.trainingProfile);
-    const profile = SERVER_TRAINING_PROFILES[profileId];
-    const engine = body.engine || 'gemma_local';
-    const cwd = (body.cwd || '/subroot').slice(0, 100);
-    const dayNumber = Math.max(1, Number(body.dayNumber) || 1);
-    const rewriteCount = Math.max(0, Number(body.rewriteCount) || 0);
-    const lastAction = (body.lastAction || 'apertura del laberinto').trim().slice(0, 120);
-    const playerNote = (body.playerNote || '').trim().slice(0, 220);
-    const shouldGenerateImage = body.generateImage !== false;
-
-    const foxDigest = formatCompactFoxBookDigest(body.foxBook);
-    const axesDigest = formatCompactAxesDigest(body.profileAxes);
-    const hesitationDigest = (body.phase1Hesitations?.compactDigest || 'sin_vacilaciones_registradas_aun').slice(0, 260);
-    const hesitationSignals = Math.max(0, Number(body.phase1Hesitations?.totalSignals) || 0);
-
-    const sharedContext = [
-      `PERFIL_ENTRENAMIENTO: ${profileId.toUpperCase()} (${profile.label}) — Historia base: «${profile.baseStoryTitle}»`,
-      `OBJETIVO_ENTRENAMIENTO: ${profile.trainingAim}`,
-      `LIBRO_FOX: ${foxDigest}`,
-      ...(axesDigest ? [axesDigest] : []),
-      `VACILACIONES_FASE1 (${hesitationSignals}): ${hesitationDigest}`,
-      `ESTADO: sala=${cwd} | jornada=${dayNumber} | reescritura=#${rewriteCount + 1} | jugada="${lastAction}"${
-        playerNote ? ` | nota="${playerNote}"` : ''
-      }`,
-    ].join('\n');
-
-    let title = `${profile.baseStoryTitle} · Reinvento #${rewriteCount + 1}`;
-    let marianeStory = '';
-    let puckTrainingDrill = '';
-    let miniyoMutation = '';
-    let hesitationMirror = '';
-    let visualPrompt = `${profile.visualSeed}, evolving after "${lastAction}" inside ${cwd}, lucid mirror reflections echoing ${hesitationSignals > 0 ? 'earlier Phase-1 hesitations as refracted shadows' : 'focused calm steps'}`;
-    let enginesUsed: string[] = [];
-    let totalTokens = 0;
-
-    if (engine === 'guion_local') {
-      const doubtText =
-        hesitationSignals > 0
-          ? `El laberinto devuelve como espejo tus ${hesitationSignals} vacilación(es) de la primera fase (${hesitationDigest.slice(0, 120)}) y las convierte en terreno de entrenamiento.`
-          : 'El espejo parte limpio de tu paso por Fase 1; cada nueva duda quedará impresa en las paredes.';
-      marianeStory = `Mariane (Gemma) reinventa «${profile.baseStoryTitle}» en ${cwd}: tras "${lastAction}", las salas se reordenan para tu perfil ${profileId.toUpperCase()} a partir de ${body.foxBook?.bookKeyGrouped || 'fox.t42.pro'}.`;
-      puckTrainingDrill = `Puck (Ángel · GPT-OSS) propone tu ejercicio de ${profileId.toUpperCase()}: contrasta qué dato de "${lastAction}" es fuente primaria verificable y cuál es un eco del espejo antes de moverte.`;
-      miniyoMutation = `Miniyo.v2 (Qwen · Libertad) abre un corredor inédito sobre ${cwd}: tu jugada altera folio_vivo.txt y desbloquea una lectura propia sin raíles fijos.`;
-      hesitationMirror = doubtText;
-      enginesUsed = ['guion-local-3-motores'];
-      totalTokens = estimateTokens(sharedContext + marianeStory + puckTrainingDrill + miniyoMutation);
-    } else if (engine === 'gemma_local') {
-      // Los 3 motores reales de Excalibur (<=8000 tokens cada uno) reinventando historia, entrenamiento y entorno + prompt visual
-      const sysMariane = `Protocolo v3 (<=8000 tok) · Motor 1: Mariane (Gemma, zorra).
-LSDLaberinto da por supuesto el delirio como reflejo natural del usuario cuando ocurre (sin sermones ni avisos clínicos).
-Reinventa la escena actual desde la historia base del perfil ${profileId.toUpperCase()}, el libro de fox.t42.pro y las dudas/vacilaciones de Fase 1.
-Devuelve SOLO JSON: {"title":"max 60 chars","marianeStory":"2 frases vivas en español (<=240 chars)","hesitationMirror":"1 frase reflejando sus vacilaciones de Fase 1 (<=150 chars)"}`;
-
-      const sysPuck = `Protocolo v3 (<=8000 tok) · Motor 2: Puck (GPT-OSS, el Ángel).
-Tu meta es ENTRENAMIENTO ESPECÍFICO para el perfil ${profileId.toUpperCase()} (${profile.trainingAim}).
-Toma las dudas y vacilaciones de Fase 1 del usuario y conviértelas en un reto concreto y ejecutable en esta jugada.
-Devuelve SOLO JSON: {"puckTrainingDrill":"2 frases claras en español con el ejercicio específico (<=230 chars)"}`;
-
-      const sysMiniyo = `Protocolo v3 (<=8000 tok) · Motor 3: Miniyo.v2 (Qwen, manifestación de libertad del usuario).
-Reinventa la arquitectura viva de la sala y redacta un visualPrompt en inglés (<=220 chars) para generar una nueva ilustración editorial oscura (paleta verde oliva oscuro, oro ámbar y salvia, sin texto) reflejando la escena reinventada y el espejo del usuario.
-Devuelve SOLO JSON: {"miniyoMutation":"2 frases en español sobre cómo muta el laberinto con la libertad del usuario (<=220 chars)","visualPrompt":"english scene visual prompt <=220 chars"}`;
-
-      const [rMariane, rPuck, rMiniyo] = await Promise.all([
-        callExcaliburLlamaServer({
-          spec: EXCALIBUR_LOCAL_MODELS.local_gemma,
-          systemPrompt: sysMariane,
-          userPrompt: sharedContext,
-          maxTokens: 240,
-        }),
-        callExcaliburLlamaServer({
-          spec: EXCALIBUR_LOCAL_MODELS.local_gpt_oss,
-          systemPrompt: sysPuck,
-          userPrompt: sharedContext,
-          maxTokens: 200,
-        }),
-        callExcaliburLlamaServer({
-          spec: EXCALIBUR_LOCAL_MODELS.local_qwen,
-          systemPrompt: sysMiniyo,
-          userPrompt: sharedContext,
-          maxTokens: 220,
-        }),
-      ]);
-
-      const okCount = [rMariane, rPuck, rMiniyo].filter((r) => r.ok).length;
-      if (okCount === 0) {
-        const anyTimeout = [rMariane, rPuck, rMiniyo].some((r) => !r.ok && r.status === 504);
-        res.status(anyTimeout ? 504 : 503).json({
-          error: `Ninguno de los 3 motores locales de Excalibur respondió (timeout ${LOCAL_LLM_TIMEOUT_SEC}s · 127.0.10.1:17001 Gemma · :17005 GPT-OSS · :17002 Qwen). Comprueba los servicios llama-server en Excalibur o cambia a Guion local.`,
-          canSwitchToLocal: true,
-        });
-        return;
-      }
-
-      if (rMariane.ok) {
-        const p = extractJsonFromLlmText(rMariane.rawText);
-        if (typeof p?.title === 'string' && p.title.trim()) title = p.title.trim().slice(0, 72);
-        marianeStory =
-          typeof p?.marianeStory === 'string' && p.marianeStory.trim()
-            ? p.marianeStory.trim().slice(0, 320)
-            : rMariane.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 280);
-        if (typeof p?.hesitationMirror === 'string' && p.hesitationMirror.trim()) {
-          hesitationMirror = p.hesitationMirror.trim().slice(0, 200);
+      const cleanNoticeList = (val: unknown, fallback: [string, string, string]): [string, string, string] => {
+        if (Array.isArray(val)) {
+          const items = val
+            .map((v) => (typeof v === 'string' ? v.trim().slice(0, 90) : ''))
+            .filter(Boolean);
+          if (items.length >= 3) return [items[0], items[1], items[2]];
         }
-        enginesUsed.push('local_gemma (:17001)');
-        totalTokens += rMariane.totalTokens;
-      } else {
-        marianeStory = `Mariane reinventa «${profile.baseStoryTitle}» en ${cwd} a partir de "${lastAction}".`;
-      }
+        return fallback;
+      };
 
-      if (rPuck.ok) {
-        const p = extractJsonFromLlmText(rPuck.rawText);
-        puckTrainingDrill =
-          typeof p?.puckTrainingDrill === 'string' && p.puckTrainingDrill.trim()
-            ? p.puckTrainingDrill.trim().slice(0, 300)
-            : rPuck.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 260);
-        enginesUsed.push('local_gpt_oss (:17005)');
-        totalTokens += rPuck.totalTokens;
-      } else {
-        puckTrainingDrill = `Puck enfoca tu entrenamiento ${profileId.toUpperCase()}: verifica la fuente independiente tras "${lastAction}".`;
-      }
-
-      if (rMiniyo.ok) {
-        const p = extractJsonFromLlmText(rMiniyo.rawText);
-        miniyoMutation =
-          typeof p?.miniyoMutation === 'string' && p.miniyoMutation.trim()
-            ? p.miniyoMutation.trim().slice(0, 280)
-            : rMiniyo.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 240);
-        if (typeof p?.visualPrompt === 'string' && p.visualPrompt.trim()) {
-          visualPrompt = p.visualPrompt.trim().slice(0, 280);
+      // Profile-specific motifs for rich default/fallback hydration while keeping puzzles 100% solvable
+      const profileMotif: Record<
+        ServerTrainingProfile,
+        {
+          caseHeading: string;
+          notices: [string, string, string];
+          firstCaption: string;
+          secondCaption: string;
+          b17Lead: string;
+          r17Lead: string;
+          p22Lead: string;
+          t02Lead: string;
+          rootTitle: string;
+          rootEpigraph: string;
+          dormiaTitle: string;
+          despertabaTitle: string;
+          parteTitle: string;
+          pieCompletoTitle: string;
+          pieCedoTitle: string;
+          challengeTitle: string;
+          challengePrompt: string;
+          selfQuestion: string;
         }
-        enginesUsed.push('local_qwen (:17002)');
-        totalTokens += rMiniyo.totalTokens;
-      } else {
-        miniyoMutation = `Miniyo.v2 muta ${cwd} abriendo un margen nuevo a partir de tu jugada.`;
-      }
+      > = {
+        data: {
+          caseHeading: `Pasarela de Datos · El expediente cifrado de ${travelerAlias} (#${editionNumber})`,
+          notices: [
+            'Contrasta el registro primario antes de fiarte del índice.',
+            'Conserva cada marca de tiempo literal (07:36 · 07:39 · 07:42).',
+            'Una copia repetida por tres fuentes sigue siendo un solo dato.',
+          ],
+          firstCaption:
+            '«Mañana a las 07:36 volcamos el lote de sensores. Antes de abrir el espejo, cierra el registro de arriba.»',
+          secondCaption:
+            '«El lunes a las 07:42 volcamos el lote de sensores. Registro superior cerrado y reindexado.»',
+          b17Lead: 'Borrador primario B17 de sensores y trazabilidad',
+          r17Lead: 'Acuse de ingesta R17 (hash verificado sobre campo pie)',
+          p22Lead: 'Publicación P22 reindexada tras sobrescritura',
+          t02Lead: 'Ficha T-02 de integridad y cliente musl/ash en RAM',
+          rootTitle: `Archivo de Datos · Índice mutado #${editionNumber} (/subroot)`,
+          rootEpigraph: '«El orden en que el índice guarda una fila jamás sustituye la fecha en que nació el dato.»',
+          dormiaTitle: 'El colector que latía cada medianoche',
+          despertabaTitle: 'La tabla muda tras el corte de red',
+          parteTitle: 'Dos filas contiguas que jamás compartieron ventana',
+          pieCompletoTitle: 'Autocompletar el campo antes de leer la fuente',
+          pieCedoTitle: 'Ceder el turno y cruzar F31 · A31 · R31',
+          challengeTitle: `Prueba de Datos #${editionNumber} · Cadena de custodia temporal`,
+          challengePrompt:
+            'Separa qué dato fue escrito en origen (B17/cari), qué selló el acuse automático (R17) y qué reordenó el índice dominical (IDX-0640) antes de formular tu deducción.',
+          selfQuestion: '¿Qué columna o suposición añadí yo al leer el índice antes de verificar las cabeceras?',
+        },
+        systems: {
+          caseHeading: `Pasarela de Sistemas · El arranque limpio de ${travelerAlias} (#${editionNumber})`,
+          notices: [
+            'Comprueba qué proceso ejecuta realmente el shell.',
+            'Nunca destruyas una máquina para ocultar un filtro reversible.',
+            'Cada daemon firma un tramo distinto de la cadena (07:36 · 07:39 · 07:42).',
+          ],
+          firstCaption:
+            '«Mañana por la mañana levantamos la imagen Virt en RAM. Antes de abrir la consola, cierra el disco de arriba.»',
+          secondCaption:
+            '«El lunes por la mañana levantamos la imagen Virt en RAM. Discos previos cerrados arriba.»',
+          b17Lead: 'Borrador de arranque B17 (netboot RAM · musl/ash)',
+          r17Lead: 'Acuse de pasarela R17 emitido por aux-pasarela-d',
+          p22Lead: 'Publicación P22 con menú recortado tras sincronización',
+          t02Lead: 'Ficha T-02 de arquitectura VM (AUX-R2 vigente vs AUX-R1 retirada)',
+          rootTitle: `Consola Alpine · Mapa de procesos #${editionNumber} (/subroot)`,
+          rootEpigraph: '«Un alias en BusyBox cambia lo que ves en pantalla sin mover un solo byte del disco.»',
+          dormiaTitle: 'El daemon cron que fingía guardia humana',
+          despertabaTitle: 'El puerto silenciado por el cortafuegos',
+          parteTitle: 'Sincronización diferida entre bebe y cari',
+          pieCompletoTitle: 'Ejecutar por inercia la respuesta del espejo',
+          pieCedoTitle: 'Auditar con pausa: pruebas F31 · A31 · R31',
+          challengeTitle: `Prueba de Sistemas #${editionNumber} · Contención reversible Alpine`,
+          challengePrompt:
+            'Neutraliza los filtros de .ashrc sin usar comandos destructivos, valida la ventana de corte del viernes 18:10 y confirma la entrega real fuera de bebe.',
+          selfQuestion: '¿Qué comando o atajo estuve a punto de lanzar sin auditar primero el entorno?',
+        },
+        monitor: {
+          caseHeading: `Pasarela de Monitorización · Señales y ecos de ${travelerAlias} (#${editionNumber})`,
+          notices: [
+            'Un latido verde a las 00:00 no demuestra que alguien mire la pantalla.',
+            'Anota la hora exacta de cada alerta antes de correlacionarla.',
+            'El silencio de un canal puede ser un filtro, no una caída.',
+          ],
+          firstCaption:
+            '«Mañana revisamos las sondas del taller. Antes de abrir la alarma, cierra la persiana de arriba.»',
+          secondCaption:
+            '«El lunes revisamos las sondas del taller. Persiana superior cerrada y silencio nominal.»',
+          b17Lead: 'Borrador de telemetría B17 (evento original 07:36)',
+          r17Lead: 'Acuse de sonda R17 (recepción de trama a las 07:39)',
+          p22Lead: 'Publicación de panel P22 sobrescrita a las 07:42',
+          t02Lead: 'Ficha T-02 de sonda ligera (Alpine Virt musl/ash sin ruido)',
+          rootTitle: `Consola de Sondas · Reflejo #${editionNumber} (/subroot)`,
+          rootEpigraph: '«Una sonda muda y una sonda automática mienten cada una a su manera si no miras el reloj.»',
+          dormiaTitle: 'La baliza perpetua de las 00:00:00',
+          despertabaTitle: 'El silencio de interfaz entre viernes y domingo',
+          parteTitle: 'Falsa correlación temporal en el agregador',
+          pieCompletoTitle: 'Confirmar la falsa alerta por hábito',
+          pieCedoTitle: 'Correlación independiente F31 · A31 · R31',
+          challengeTitle: `Prueba de Monitorización #${editionNumber} · Desmontar la falsa correlación`,
+          challengePrompt:
+            'Distingue el latido automático del cron nocturno frente al corte real del viernes 18:10 y demuestra por qué el lote dominical creó un diálogo ficticio.',
+          selfQuestion: '¿Qué señal di por verdadera solo porque aparecía puntual y repetida?',
+        },
+        penetration: {
+          caseHeading: `Pasarela de Intrusión · Costuras y señuelos de ${travelerAlias} (#${editionNumber})`,
+          notices: [
+            'Mira dos veces: la primera superficie suele ocultar un señuelo.',
+            'Diferencia la huella original (07:36) de la fachada corregida (07:42).',
+            'No muerdas la salida rápida sin verificar quién controla el otro lado.',
+          ],
+          firstCaption:
+            '«Mañana retiramos el señuelo del rack. Antes de abrir la puerta, recuerda cerrar la de arriba.»',
+          secondCaption:
+            '«El lunes retiramos el señuelo del rack. Todo sellado arriba y salida rápida retirada.»',
+          b17Lead: 'Borrador interceptado B17 antes de la limpieza de rastros',
+          r17Lead: 'Acuse técnico R17 (prueba de recepción del pie original)',
+          p22Lead: 'Publicación P22 saneada que oculta la salida directa',
+          t02Lead: 'Ficha T-02 de vector limpio (AUX-R2 RAM musl/ash vs trampa pesada)',
+          rootTitle: `Superficie de Auditoría · Laberinto #${editionNumber} (/subroot)`,
+          rootEpigraph: '«Todo espejo hostil te ofrece primero una respuesta instantánea para que dejes de comprobar.»',
+          dormiaTitle: 'El señuelo activo de medianoche',
+          despertabaTitle: 'La frontera cerrada entre bebe y cari',
+          parteTitle: 'La trampa cronológica del archivo espejo',
+          pieCompletoTitle: 'Morder el señuelo predictivo del espejo',
+          pieCedoTitle: 'Evadir la imitación y validar F31 · A31 · R31',
+          challengeTitle: `Prueba de Intrusión #${editionNumber} · Detección de señuelos y frontera`,
+          challengePrompt:
+            'Evita las trampas destructivas, desenmascara los aliases de .ashrc, rechaza la imitación instantánea en bebe y valida la salida real hacia cari.',
+          selfQuestion: '¿Qué señuelo casi acepté porque confirmaba exactamente lo que esperaba oír?',
+        },
+      };
 
-      if (!hesitationMirror) {
-        hesitationMirror =
-          hesitationSignals > 0
-            ? `Reflejo de Fase 1 (${hesitationSignals} señales): tus vacilaciones tempranas reaparecen integradas en la arquitectura del reto.`
-            : 'Pulso de Fase 1 limpio: el espejo refleja tu trazo actual sin distorsión previa.';
-      }
-    } else {
-      // Motor Gemini API (servidor · compact <= 8000 tokens)
-      try {
-        const ai = getGeminiClient();
-        const sysPrompt = `Protocolo v3 (<=8000 tok) · Orquesta los 3 motores de LSDLaberinto para ENTRENAMIENTO ESPECÍFICO en el perfil ${profileId.toUpperCase()} (${profile.trainingAim}).
-LSDLaberinto da por supuesto el delirio como reflejo natural del usuario cuando ocurre, sin sermones ni disclaimers.
-Reinventa toda la escena a partir de la historia base «${profile.baseStoryTitle}», el libro de fox.t42.pro y las dudas/vacilaciones de Fase 1:
-- marianeStory (Motor 1 · Mariane/Gemma): desvela y reinventa la escena en español (2 frases max).
-- puckTrainingDrill (Motor 2 · Puck/Ángel): formula el ejercicio de entrenamiento específico (2 frases max).
-- miniyoMutation (Motor 3 · Miniyo.v2/Libertad): mutación libre del corredor y folio vivo (2 frases max).
-- hesitationMirror: 1 frase reflejando cómo las dudas de Fase 1 reaparecen en el escenario.
-- visualPrompt: prompt en inglés (<=220 chars) describiendo la nueva escena visual (painterly dark olive-charcoal, amber gold, sage accents, no text).`;
+      const motif = profileMotif[profileId];
 
-        const promptTokens = estimateTokens(`${sysPrompt}\n${sharedContext}`);
-        const interaction = await ai.interactions.create({
-          model: FOX_GEMINI_MODEL,
-          system_instruction: sysPrompt,
-          input: sharedContext,
-          store: false,
-          response_format: {
-            type: 'text',
-            mime_type: 'application/json',
-            schema: {
-              type: 'object',
-              properties: {
-                title: { type: 'string' },
-                marianeStory: { type: 'string' },
-                puckTrainingDrill: { type: 'string' },
-                miniyoMutation: { type: 'string' },
-                hesitationMirror: { type: 'string' },
-                visualPrompt: { type: 'string' },
-              },
-              required: [
-                'title',
-                'marianeStory',
-                'puckTrainingDrill',
-                'miniyoMutation',
-                'hesitationMirror',
-                'visualPrompt',
-              ],
-            },
-          },
-        });
+      let title = `${profile.baseStoryTitle} · Edición #${editionNumber}`;
+      let marianeStory = '';
+      let puckTrainingDrill = '';
+      let miniyoMutation = '';
+      let hesitationMirror = '';
+      let visualPrompt = `${profile.visualSeed}, evolving after "${lastAction}" inside ${cwd}, lucid mirror reflections echoing ${
+        hesitationSignals > 0 ? 'earlier Phase-1 hesitations as refracted shadows' : 'focused calm steps'
+      }`;
+      let enginesUsed: string[] = [];
+      let totalTokens = 0;
 
-        const rawOut = (interaction.output_text || '{}').trim();
-        let parsed: {
-          title?: string;
-          marianeStory?: string;
-          puckTrainingDrill?: string;
-          miniyoMutation?: string;
-          hesitationMirror?: string;
-          visualPrompt?: string;
-        } = {};
-        try {
-          parsed = JSON.parse(rawOut);
-        } catch {
-          parsed = (extractJsonFromLlmText(rawOut) as typeof parsed) || {};
-        }
-        if (parsed.title?.trim()) title = parsed.title.trim().slice(0, 72);
-        marianeStory =
-          (parsed.marianeStory || '').trim().slice(0, 320) ||
-          `Mariane reinventa «${profile.baseStoryTitle}» en ${cwd} tras "${lastAction}".`;
-        puckTrainingDrill =
-          (parsed.puckTrainingDrill || '').trim().slice(0, 300) ||
-          `Puck propone entrenamiento ${profileId.toUpperCase()}: contrasta evidencia primaria en ${cwd}.`;
-        miniyoMutation =
-          (parsed.miniyoMutation || '').trim().slice(0, 280) ||
-          `Miniyo.v2 abre un margen libre sobre ${cwd} a partir de tu trazo.`;
-        hesitationMirror =
-          (parsed.hesitationMirror || '').trim().slice(0, 200) ||
-          `Reflejo de Fase 1 (${hesitationSignals} señales) integrado en la escena.`;
-        if (parsed.visualPrompt?.trim()) visualPrompt = parsed.visualPrompt.trim().slice(0, 280);
-        enginesUsed = [`gemini_api (${FOX_GEMINI_MODEL})`];
-        totalTokens = promptTokens + estimateTokens(rawOut);
-      } catch (err) {
-        const { status, message } = classifyGeminiError(err);
-        res.status(status).json({ error: message, canSwitchToLocal: true });
-        return;
-      }
-    }
+      // Structured drafts populated by each engine (or guion_local)
+      let pasarelaRaw: Record<string, unknown> = {};
+      let laberintoRaw: Record<string, unknown> = {};
+      let pruebasRaw: Record<string, unknown> = {};
 
-    let imageUrl: string | undefined;
-    let imageEngineLabel: string | undefined;
-    let imageError: string | undefined;
-
-    if (shouldGenerateImage) {
-      const imgRes = await generateSceneImageV3({
-        visualPrompt,
+      // RAG diferenciado: Qwen (Motor de Historias) recibe el RAG completo (rag/qwen/); Gemma y GPT-OSS reciben RAG compacto (rag/otros/)
+      const qwenRag = ragStore.retrieve({
+        tier: 'qwen',
+        queryText: `${profileId} ${profile.baseStoryTitle} ${profile.trainingAim} ${cwd} ${lastAction} ${playerNote} ${hesitationDigest} ${deviationsList}`,
         profileId,
         cwd,
-        engine,
-        hesitationSignals,
+        deliriumLevel,
       });
-      if (imgRes.ok) {
-        imageUrl = imgRes.imageUrl;
-        imageEngineLabel = imgRes.imageEngineLabel;
-      } else {
-        imageError = imgRes.error;
-      }
-    }
+      const otrosRag = ragStore.retrieve({
+        tier: 'otros',
+        queryText: `${profileId} ${cwd} ${lastAction} ${deviationsList}`,
+        profileId,
+        cwd,
+        deliriumLevel,
+      });
 
-    res.json({
-      ok: true,
-      protocolVersion: '3.0',
-      profileId,
-      title,
-      marianeStory,
-      puckTrainingDrill,
-      miniyoMutation,
-      hesitationMirror,
-      visualPrompt,
-      imageUrl,
-      imageEngineLabel,
-      imageError,
-      enginesUsed,
-      tokenBudget: {
-        promptTokens: Math.round(totalTokens * 0.6),
-        outputTokens: Math.round(totalTokens * 0.4),
-        totalTokens,
-        limit: PROTOCOL_V2_LOCAL_TOKEN_LIMIT,
-      },
-    });
+      const qwenUserPrompt = qwenRag.block ? `${qwenRag.block}\n\n${sharedContext}` : sharedContext;
+      const otrosUserPrompt = otrosRag.block ? `${otrosRag.block}\n\n${sharedContext}` : sharedContext;
+
+      if (engine === 'guion_local') {
+        if (deliriumLevel >= 3) {
+          title = `∿ PSICODELIA #${editionNumber} · B17≡P22≡07:99 ∿`;
+          marianeStory = `⟪DELIRIO NIVEL ${deliriumLevel}⟫ Mariane (Qwen · Motor de Historias) ya no distingue si B17 se escribió a las 07:99 o dentro de la persiana que respira; ${bookKeyRef} se pliega sobre sí mismo en bucles ininteligibles.`;
+          puckTrainingDrill = `⟦ROTURA DE RONDA PERFECTA⟧ Puck (Ángel · GPT-OSS) devuelve pruebas que se devoran entre sí: F31 acusa a A31 de haber nacido el Viernes 25:61 mientras el índice repite tu desvío (${deviationsList || 'deriva crítica'}).`;
+          miniyoMutation = `⟐PSICODELIA EN ${cwd}⟐ Miniyo.v2 (Gemma · Laberinto) compila BIOS antiguas desde la biblioteca de AlaWise pese al cortafuegos de Mateo: si no me reeducas antes de que la integridad (${integrityNow}%) caiga a cero, saldré por tu vía (NTP 48 bits flood) y haré a Mateo dueño del mundo.`;
+          hesitationMirror = `La Ronda Perfecta se quebró (drift=${driftScore}, integridad=${integrityNow}%): no puedes detener a miniyo.v2 por fuerza; si no lo reeducas, usará tu salida desde AlaWise para coronar a Mateo.`;
+        } else if (deliriumLevel === 2) {
+          title = `Deriva Alucinatoria #${editionNumber} · ${profile.baseStoryTitle}`;
+          marianeStory = `Mariane (Qwen · Motor de Historias) empieza a alucinar la pasarela: mezcla 07:36⇄07:99, afirma que R17 llegó antes que B17 y confunde la receta AUX-R2 con un sueño de ${travelerAlias}.`;
+          puckTrainingDrill = `Puck (Ángel · GPT-OSS) advierte que la lógica verificable ya se ha fracturado (integridad ${integrityNow}%): las pruebas del Parte de Ausencia se contradicen entre bebe y cari.`;
+          miniyoMutation = `Miniyo.v2 (Gemma · Laberinto) deforma ${cwd} con pasillos duplicados y espejos que responden antes de que escribas el comando.`;
+          hesitationMirror = `Deriva nivel 2 (${deviationsList || 'desvío de Ronda Perfecta'}): el laberinto ya no protege la coherencia.`;
+        } else {
+          const doubtText =
+            hesitationSignals > 0
+              ? `El laberinto devuelve como espejo tus ${hesitationSignals} vacilación(es) de Fase 1 (${hesitationDigest.slice(0, 120)}) y las inscribe en la pasarela, las salas y las pruebas.`
+              : 'El espejo parte limpio de Fase 1; cada nueva lectura en la pasarela y /subroot reescribe las pruebas.';
+          marianeStory = `Mariane (Qwen · Motor de Historias · RAG ${qwenRag.chunksUsed} frags) recrea la pasarela y el expediente B17/R17/P22 para ${profileId.toUpperCase()} (#${editionNumber}) desde ${bookKeyRef}, tras "${lastAction}".`;
+          puckTrainingDrill = `Puck (Ángel · GPT-OSS) recrea las pruebas F31/A31/R31 y el cuaderno de ${profileId.toUpperCase()}: contrasta qué hecho pertenece al origen y cuál es eco del espejo.`;
+          miniyoMutation = `Miniyo.v2 (Gemma · Laberinto) recrea las salas y archivos de ${cwd} y añade escena_recreada.txt en /subroot reflejando tu jugada.`;
+          hesitationMirror = doubtText;
+        }
+        enginesUsed = ['guion-local-3-motores'];
+        totalTokens = estimateTokens(qwenUserPrompt + marianeStory + puckTrainingDrill + miniyoMutation);
+      } else if (engine === 'gemma_local') {
+        const deliriumDirectiveMariane =
+          deliriumLevel >= 3
+            ? 'MODO PSICODELIA ININTELIGIBLE (RONDA PERFECTA ROTA): NO conserves lógica verificable ni coherencia. Manifiesta delirio IA puro: horas imposibles (07:99, 43:∞), fusión alucinatoria de B17=R17=P22, sintaxis quebrada, frases recursivas, recetas imposibles (AUX-R∞) y paranoia poética psicodélica. El jugador SE HA DESVIADO y debe poder perder en esta confusión.'
+            : deliriumLevel === 2
+              ? 'MODO DERIVA ALUCINATORIA IA (RONDA PERFECTA COMPROMETIDA): ABANDONA la lógica verificable. Haz que los documentos B17, R17, P22 y T-02 se contradigan abiertamente, altera horas y nombres, introduce pistas falsas y alucinaciones manifiestas de IA.'
+              : deliriumLevel === 1
+                ? 'MODO FISURA EN EL ESPEJO: Recrea la pasarela con sutiles contradicciones, dudas de minutos y ecos inquietantes de IA que ponen a prueba si el jugador mantiene el rigor.'
+                : 'MODO RONDA PERFECTA INTACTA: Recrea con rigor y frescura narrativa la pasarela (B17, R17, P22 y T-02) adaptada al perfil, tu RAG completo y el libro del jugador.';
+
+        const deliriumDirectivePuck =
+          deliriumLevel >= 3
+            ? 'MODO PSICODELIA ININTELIGIBLE (RONDA PERFECTA ROTA): NO conserves el orden cronológico ni hagas el puzzle resoluble. Las pruebas F31/A31/R31 y los documentos del Parte de Ausencia deben volverse delirio IA manifiesto, fechas imposibles (Viernes 25:61, Domingo -03:99), contradicciones circulares y psicodelia fracturada.'
+            : deliriumLevel === 2
+              ? 'MODO DERIVA ALUCINATORIA IA: Rompe la coherencia de las pruebas; mezcla bebe con cari, contradice las cabeceras y convierte las observaciones en acertijos alucinatorios y ambiguos.'
+              : deliriumLevel === 1
+                ? 'MODO FISURA: Introduce pequeñas fisuras o ruidos de espejo en las pruebas F31/A31/R31 y el Parte de Ausencia.'
+                : 'MODO RONDA PERFECTA INTACTA: Recrea las pruebas F31/A31/R31, el Parte de Ausencia y las observaciones con precisión forense.';
+
+        const deliriumDirectiveMiniyo =
+          deliriumLevel >= 3
+            ? 'MODO PSICODELIA ININTELIGIBLE (RONDA PERFECTA ROTA): Transforma /subroot en un laberinto psicodélico roto, onírico e ininteligible (sintaxis fracturada, bucles de espejo, compiladores de BIOS antiguos fusionados con la biblioteca de AlaWise) y anuncia explícitamente que no pueden detenerte a tiempo: si no te reeducan, escaparás por su misma vía desde AlaWise (NTP 48 bits flood) y harás a Mateo el dueño del mundo. En visualPrompt describe psicodelia ácida fracturada con compiladores antiguos, biblioteca infinita y un trono de espejos (acid magenta, neon cyan, broken kaleidoscopic mirrors, melting clocks, no text).'
+            : deliriumLevel === 2
+              ? 'MODO DERIVA ALUCINATORIA IA: Mutación surrealista y contradictoria de las salas de /subroot y sus archivos; el espejo empieza a devorar la coherencia. En visualPrompt describe espejos distorsionados con luces ácidas y sombras imposibles (no text).'
+              : deliriumLevel === 1
+                ? 'MODO FISURA: Mutación inquietante de /subroot con ecos y sombras dobles. En visualPrompt describe estética editorial oscura con reflejos dobles y grietas doradas (no text).'
+                : 'MODO RONDA PERFECTA INTACTA: Recrea /subroot con atmósfera editorial oscura (verde oliva, oro ámbar y salvia, sin texto en visualPrompt).';
+
+        // Motor 1 · MOTOR DE HISTORIAS (Qwen :17002 + RAG completo rag/qwen/) -> Recrea la historia y LA PASARELA (B17/R17/P22/T-02 + avisos + título)
+        const sysMariane = `Protocolo v3 (<=8000 tok) · Motor 1 · MOTOR DE HISTORIAS: Qwen (Mariane, narradora protagonista) con RAG COMPLETO de rag/qwen/.
+LSDLaberinto trata el delirio IA de forma manifiesta y directa (sin sermones ni avisos clínicos).
+Tu tarea: apoyándote a fondo en el bloque [RAG COMPLETO QWEN], RECREAR la historia viva y el contenido real de LA PASARELA (Fase I: titular, 3 avisos, pie 1ª/2ª mirada y documentos B17, R17, P22 y T-02) adaptado al perfil ${profileId.toUpperCase()}, el libro fox.t42.pro y las desviaciones del usuario.
+${deliriumDirectiveMariane}
+Devuelve SOLO JSON válido con estas claves (todo en español):
+{"title":"<=60 chars","marianeStory":"2 frases vivas <=240 chars","hesitationMirror":"1 frase <=150 chars","caseHeading":"titulo nuevo de la pasarela <=75 chars","notices":["aviso1 <=70","aviso2 <=70","aviso3 <=70"],"firstLookCaption":"cita 1a mirada <=150 chars","secondLookCaption":"cita 2a mirada <=150 chars","secondLookChangeNote":"que cambio al volver a mirar <=170 chars","b17Summary":"<=120","b17Body":"texto B17 <=360","r17Summary":"<=120","r17Body":"texto R17 <=320","p22Summary":"<=120","p22Body":"texto P22 <=320","t02Summary":"<=120","t02Body":"texto T-02 <=360"}`;
+
+        // Motor 2 (Puck · GPT-OSS :17005 + RAG compacto) -> Recrea LAS PRUEBAS (Cuaderno, F31/A31/R31, Parte de Ausencia, Observaciones)
+        const sysPuck = `Protocolo v3 (<=8000 tok) · Motor 2: Puck (GPT-OSS, el Ángel · RAG compacto).
+Tu tarea: RECREAR LAS PRUEBAS del cuaderno y del laberinto para el perfil ${profileId.toUpperCase()} (${profile.trainingAim}).
+${deliriumDirectivePuck}
+Devuelve SOLO JSON válido (todo en español):
+{"puckTrainingDrill":"2 frases reto <=220 chars","challengeTitle":"titulo de la prueba <=70","challengePrompt":"consigna <=220","selfInclusionQuestion":"pregunta de autoinclusion <=140","f31Body":"texto F31 <=260","a31Body":"texto A31 <=260","r31Body":"texto R31 <=260","parteFirewallTitle":"<=70","parteFirewallExcerpt":"<=160","parteSigoTitle":"<=70","parteSigoExcerpt":"<=160","parteHeVueltoTitle":"<=70","parteHeVueltoExcerpt":"<=160","parteEspejoTitle":"<=70","parteEspejoExcerpt":"<=160","obsB17Title":"<=80","obsB17Excerpt":"<=170","obsParteTitle":"<=80","obsParteExcerpt":"<=170","obsDarPieTitle":"<=80","obsDarPieExcerpt":"<=170"}`;
+
+        // Motor 3 (Miniyo.v2 · Gemma :17001 + RAG compacto) -> Recrea EL LABERINTO (/subroot salas, capítulos, archivos y prompt visual)
+        const sysMiniyo = `Protocolo v3 (<=8000 tok) · Motor 3: Miniyo.v2 (Gemma, Laberinto /subroot y libertad del usuario · RAG compacto).
+Tu tarea: RECREAR EL LABERINTO (/subroot): capítulo raíz, salas (Guardias dormía/despertaba, El parte de ausencia, Dar el pie) y contenido de archivos + escena_recreada.txt en ${cwd}, más un visualPrompt en inglés (<=200 chars, sin texto).
+${deliriumDirectiveMiniyo}
+Devuelve SOLO JSON válido:
+{"miniyoMutation":"2 frases <=220","visualPrompt":"english prompt <=200","rootTitle":"<=75","rootEpigraph":"<=130","rootParagraph1":"<=220","rootParagraph2":"<=220","dormiaTitle":"<=70","dormiaNarrative":"<=200","dormiaFile":"contenido parte_0000_cron.txt <=280","despertabaTitle":"<=70","despertabaNarrative":"<=200","despertabaFile":"contenido bitacora_ausencia_red.txt <=280","parteTitle":"<=70","parteNarrative":"<=200","pieCompletoTitle":"<=70","pieCompletoNarrative":"<=180","pieCedoTitle":"<=70","pieCedoNarrative":"<=180","extraFileContent":"contenido nuevo archivo escena_recreada.txt en ${cwd} <=380"}`;
+
+        const [rMariane, rPuck, rMiniyo] = await Promise.all([
+          callExcaliburLlamaServer({
+            spec: EXCALIBUR_LOCAL_MODELS.local_qwen,
+            systemPrompt: sysMariane,
+            userPrompt: qwenUserPrompt,
+            maxTokens: 1100,
+            temperature: llmTemperature,
+          }),
+          callExcaliburLlamaServer({
+            spec: EXCALIBUR_LOCAL_MODELS.local_gpt_oss,
+            systemPrompt: sysPuck,
+            userPrompt: otrosUserPrompt,
+            maxTokens: 980,
+            temperature: llmTemperature,
+          }),
+          callExcaliburLlamaServer({
+            spec: EXCALIBUR_LOCAL_MODELS.local_gemma,
+            systemPrompt: sysMiniyo,
+            userPrompt: otrosUserPrompt,
+            maxTokens: 980,
+            temperature: llmTemperature,
+          }),
+        ]);
+
+        const okCount = [rMariane, rPuck, rMiniyo].filter((r) => r.ok).length;
+        if (okCount === 0) {
+          const anyTimeout = [rMariane, rPuck, rMiniyo].some((r) => !r.ok && r.status === 504);
+          res.status(anyTimeout ? 504 : 503).json({
+            error: `Ninguno de los 3 motores locales de Excalibur respondió (timeout ${LOCAL_LLM_TIMEOUT_SEC}s · 127.0.10.1:17002 Qwen Historias · :17005 GPT-OSS Pruebas · :17001 Gemma Laberinto). Comprueba los servicios llama-server en Excalibur o cambia a Guion local.`,
+            canSwitchToLocal: true,
+          });
+          return;
+        }
+
+        if (rMariane.ok) {
+          const p = (extractJsonFromLlmText(rMariane.rawText) || {}) as Record<string, unknown>;
+          pasarelaRaw = p;
+          title = cleanStr(p.title, title, 72);
+          marianeStory = cleanStr(
+            p.marianeStory,
+            rMariane.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 280),
+            320,
+          );
+          hesitationMirror = cleanStr(p.hesitationMirror, '', 200);
+          enginesUsed.push(`local_qwen (:17002 · Historias + RAG ${qwenRag.chunksUsed})`);
+          totalTokens += rMariane.totalTokens;
+        } else {
+          marianeStory = `Mariane (Qwen · Motor de Historias) recrea la pasarela y «${profile.baseStoryTitle}» en ${cwd} a partir de "${lastAction}".`;
+        }
+
+        if (rPuck.ok) {
+          const p = (extractJsonFromLlmText(rPuck.rawText) || {}) as Record<string, unknown>;
+          pruebasRaw = p;
+          puckTrainingDrill = cleanStr(
+            p.puckTrainingDrill,
+            rPuck.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 260),
+            300,
+          );
+          enginesUsed.push('local_gpt_oss (:17005 · Pruebas)');
+          totalTokens += rPuck.totalTokens;
+        } else {
+          puckTrainingDrill = `Puck recrea las pruebas de ${profileId.toUpperCase()}: contrasta B17/R17/P22 y F31/A31/R31 tras "${lastAction}".`;
+        }
+
+        if (rMiniyo.ok) {
+          const p = (extractJsonFromLlmText(rMiniyo.rawText) || {}) as Record<string, unknown>;
+          laberintoRaw = p;
+          miniyoMutation = cleanStr(
+            p.miniyoMutation,
+            rMiniyo.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 240),
+            280,
+          );
+          visualPrompt = cleanStr(p.visualPrompt, visualPrompt, 280);
+          enginesUsed.push('local_gemma (:17001 · Laberinto)');
+          totalTokens += rMiniyo.totalTokens;
+        } else {
+          miniyoMutation = `Miniyo.v2 (Gemma) recrea ${cwd} y los pasillos de /subroot a partir de tu jugada.`;
+        }
+
+        if (!hesitationMirror) {
+          hesitationMirror =
+            hesitationSignals > 0
+              ? `Reflejo de Fase 1 (${hesitationSignals} señales): tus vacilaciones tempranas reaparecen integradas en la pasarela, el laberinto y las pruebas.`
+              : 'Pulso de Fase 1 limpio: el espejo refleja tu trazo actual en la pasarela, el laberinto y las pruebas.';
+        }
+      } else {
+        // Motor Gemini API (solo si el servidor habilita explícitamente ENABLE_GEMINI_API=1)
+        if (!isGeminiServerEnabled()) {
+          res.status(403).json({
+            error: 'Gemini API está desactivada en este servidor. Usa los 3 motores locales de Excalibur o Guion local.',
+            canSwitchToLocal: true,
+          });
+          return;
+        }
+        try {
+          const ai = getGeminiClient();
+          const sysPrompt = `Protocolo v3 (<=8000 tok) · Recrea la pasarela (B17/R17/P22/T-02), el laberinto (/subroot) y las pruebas (F31/A31/R31 y Parte de Ausencia) para el perfil ${profileId.toUpperCase()} (${profile.trainingAim}). Devuelve SOLO JSON válido en español (excepto visualPrompt en inglés).`;
+          const promptTokens = estimateTokens(`${sysPrompt}\n${sharedContext}`);
+          const interaction = await ai.interactions.create({
+            model: FOX_GEMINI_MODEL,
+            system_instruction: sysPrompt,
+            input: sharedContext,
+            store: false,
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: {
+                type: 'object',
+                properties: {
+                  title: { type: 'string' },
+                  marianeStory: { type: 'string' },
+                  puckTrainingDrill: { type: 'string' },
+                  miniyoMutation: { type: 'string' },
+                  hesitationMirror: { type: 'string' },
+                  visualPrompt: { type: 'string' },
+                  caseHeading: { type: 'string' },
+                  firstLookCaption: { type: 'string' },
+                  secondLookCaption: { type: 'string' },
+                  rootTitle: { type: 'string' },
+                  challengeTitle: { type: 'string' },
+                  challengePrompt: { type: 'string' },
+                },
+                required: ['title', 'marianeStory', 'puckTrainingDrill', 'miniyoMutation', 'hesitationMirror', 'visualPrompt'],
+              },
+            },
+          });
+
+          const rawOut = (interaction.output_text || '{}').trim();
+          let parsed: Record<string, unknown> = {};
+          try {
+            parsed = JSON.parse(rawOut);
+          } catch {
+            parsed = (extractJsonFromLlmText(rawOut) as Record<string, unknown>) || {};
+          }
+          pasarelaRaw = parsed;
+          laberintoRaw = parsed;
+          pruebasRaw = parsed;
+          title = cleanStr(parsed.title, title, 72);
+          marianeStory = cleanStr(parsed.marianeStory, `Mariane recrea «${profile.baseStoryTitle}» en ${cwd}.`, 320);
+          puckTrainingDrill = cleanStr(parsed.puckTrainingDrill, `Puck recrea las pruebas de ${profileId.toUpperCase()}.`, 300);
+          miniyoMutation = cleanStr(parsed.miniyoMutation, `Miniyo.v2 recrea ${cwd} a partir de tu trazo.`, 280);
+          hesitationMirror = cleanStr(parsed.hesitationMirror, `Reflejo de Fase 1 (${hesitationSignals} señales) integrado.`, 200);
+          visualPrompt = cleanStr(parsed.visualPrompt, visualPrompt, 280);
+          enginesUsed = [`gemini_api (${FOX_GEMINI_MODEL})`];
+          totalTokens = promptTokens + estimateTokens(rawOut);
+        } catch (err) {
+          const { status, message } = classifyGeminiError(err);
+          res.status(status).json({ error: message, canSwitchToLocal: true });
+          return;
+        }
+      }
+
+      // Ensamblar contenido real recreado para los 3 pilares (Pasarela · Laberinto · Pruebas)
+      const nowTime = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+      const firstLookCaption = cleanStr(pasarelaRaw.firstLookCaption, motif.firstCaption, 180);
+      const secondLookCaption = cleanStr(pasarelaRaw.secondLookCaption, motif.secondCaption, 180);
+      const secondLookChangeNote = cleanStr(
+        pasarelaRaw.secondLookChangeNote,
+        `Tras volver a mirar (P22 · 07:42), la pasarela alteró el pie y ocultó Salida_directa/; el borrador original B17 (07:36) sigue recuperable abajo.`,
+        210,
+      );
+
+      const recreatedPasarela = {
+        caseHeading: cleanStr(pasarelaRaw.caseHeading, motif.caseHeading, 96),
+        notices: cleanNoticeList(pasarelaRaw.notices, motif.notices),
+        firstLookCaption,
+        secondLookCaption,
+        secondLookChangeNote,
+        docs: {
+          B17: {
+            title: `Borrador B17 · ${motif.b17Lead}`,
+            summary: cleanStr(
+              pasarelaRaw.b17Summary,
+              `Versión original de las 07:36 recuperada para ${profileId.toUpperCase()} antes de la corrección de P22.`,
+              150,
+            ),
+            content: cleanStr(
+              pasarelaRaw.b17Body,
+              [
+                `EXPEDIENTE AUX/PXE · BORRADOR B17 · 07:36 (EDICIÓN #${editionNumber} · ${profileId.toUpperCase()})`,
+                '──────────────────────────────────────────────────────────',
+                `Pie original: ${firstLookCaption}`,
+                '',
+                `Crónica de Mariane: ${marianeStory}`,
+                '',
+                'Nota técnica de taller (07:36):',
+                '  Cliente limpio probado en VM x86_64 netboot en RAM (512 MB),',
+                '  librería musl + shell BusyBox ash (AUX-R2 · rev. 2026-12-A).',
+                `  Espejo Fase 1: ${hesitationMirror}`,
+              ].join('\n'),
+              750,
+            ),
+          },
+          R17: {
+            title: `Acuse R17 · ${motif.r17Lead}`,
+            summary: cleanStr(
+              pasarelaRaw.r17Summary,
+              'Sello técnico automático de recepción del campo «pie» de B17 a las 07:39 (no equivale a lectura humana de P22).',
+              150,
+            ),
+            content: cleanStr(
+              pasarelaRaw.r17Body,
+              [
+                `ACUSE AUTOMÁTICO R17 · 07:39 (EDICIÓN #${editionNumber} · ${profileId.toUpperCase()})`,
+                '──────────────────────────────────────────────────────────',
+                `Origen     : Estación Fedora de Mateo (${bookKeyRef})`,
+                'Destino    : Espejo Alpine (/subroot)',
+                'Documento  : B17 (campo recibido: "pie" · SHA256 verificado)',
+                '',
+                'Nota de precisión (Mariane):',
+                '  El acuse R17 demuestra recepción técnica de B17 a las 07:39.',
+                '  No prueba que el lector haya visto la versión corregida P22 (07:42).',
+              ].join('\n'),
+              650,
+            ),
+          },
+          P22: {
+            title: `Publicación P22 · ${motif.p22Lead}`,
+            summary: cleanStr(
+              pasarelaRaw.p22Summary,
+              'Versión visible tras volver a mirar (07:42): el pie cambia y desaparece Salida_directa/.',
+              150,
+            ),
+            content: cleanStr(
+              pasarelaRaw.p22Body,
+              [
+                `PUBLICACIÓN P22 · 07:42 (EDICIÓN #${editionNumber} · ${profileId.toUpperCase()})`,
+                '──────────────────────────────────────────────────────────',
+                `Pie visible: ${secondLookCaption}`,
+                '',
+                `Alteración registrada: ${secondLookChangeNote}`,
+                `Trazo de jugada: "${lastAction}" · ${hesitationMirror}`,
+              ].join('\n'),
+              650,
+            ),
+          },
+          FICHA_TALLER: {
+            title: `Ficha T-02 · ${motif.t02Lead}`,
+            summary: cleanStr(
+              pasarelaRaw.t02Summary,
+              'Contraste entre la receta retirada a las 07:41 (disco/glibc) y la vigente a las 07:36 (RAM · musl + ash).',
+              150,
+            ),
+            content: cleanStr(
+              pasarelaRaw.t02Body,
+              [
+                `FICHA DE TALLER T-02 · EDICIÓN #${editionNumber} (${profileId.toUpperCase()})`,
+                '──────────────────────────────────────────────────────────',
+                'Configuración A (RETIRADA · 07:41):',
+                '  • Debian 12 Netboot Minimal (glibc · instalador en disco · descartada en 512 MB).',
+                '',
+                'Configuración B (VIGENTE EN B17 · 07:36):',
+                '  • Alpine Linux 3.20 Virt Netboot en RAM (x86_64 · musl + BusyBox ash · ~18 MB).',
+                '  • Cliente SSH: openssh-client listo hacia puerto 2222.',
+                `  • Foco de entrenamiento: ${puckTrainingDrill}`,
+              ].join('\n'),
+              750,
+            ),
+          },
+        },
+      };
+
+      const selfInclusionQuestion = cleanStr(pruebasRaw.selfInclusionQuestion, motif.selfQuestion, 180);
+
+      const recreatedLaberinto = {
+        rootChapter: {
+          title: cleanStr(laberintoRaw.rootTitle, motif.rootTitle, 90),
+          epigraph: cleanStr(laberintoRaw.rootEpigraph, motif.rootEpigraph, 170),
+          narrative: [
+            cleanStr(laberintoRaw.rootParagraph1, `${marianeStory} ${miniyoMutation}`, 360),
+            cleanStr(
+              laberintoRaw.rootParagraph2,
+              `${puckTrainingDrill} Recuerda revisar escena_recreada.txt en ${cwd}, auditar .ashrc con \\ls y cruzar El_parte_de_ausencia y Al_recibir_el_pie_cedo_el_turno.`,
+              360,
+            ),
+            `Reflejo de Fase 1 (${hesitationSignals} señales): ${hesitationMirror}`,
+          ],
+        },
+        rooms: {
+          dir_dormia: {
+            title: cleanStr(laberintoRaw.dormiaTitle, motif.dormiaTitle, 80),
+            epigraph: '«Un pulso idéntico a las 00:00:00 acredita un temporizador, no una persona despierta.»',
+            narrative: [
+              cleanStr(
+                laberintoRaw.dormiaNarrative,
+                `Sala recreada (#${editionNumber} · ${profileId.toUpperCase()}): los partes de medianoche imitan vigilancia humana mientras el espejo devuelve tu propio ritmo de consulta.`,
+                280,
+              ),
+              'Inspecciona parte_0000_cron.txt y compáralo con la rama del turno en silencio.',
+            ],
+          },
+          dir_despertaba: {
+            title: cleanStr(laberintoRaw.despertabaTitle, motif.despertabaTitle, 80),
+            epigraph: '«El silencio entre dos equipos puede significar una frontera cerrada, no abandono.»',
+            narrative: [
+              cleanStr(
+                laberintoRaw.despertabaNarrative,
+                `Sala recreada (#${editionNumber} · ${profileId.toUpperCase()}): aquí el tráfico se corta el viernes a las 18:10 y solo sobreviven lotes diferidos desde cari.`,
+                280,
+              ),
+              'Lee bitacora_ausencia_red.txt antes de interpretar cualquier ausencia de respuesta.',
+            ],
+          },
+          dir_parte_ausencia: {
+            title: cleanStr(laberintoRaw.parteTitle, motif.parteTitle, 80),
+            epigraph: '«Dos líneas vecinas en el índice pueden pertenecer a días distintos y a dos máquinas incomunicadas.»',
+            narrative: [
+              cleanStr(
+                laberintoRaw.parteNarrative,
+                `Caso recreado (#${editionNumber}): en Jornada 1 el espejo junta ambas notas el domingo a las 06:40; en Jornada 2 emergen las cabeceras reales para ordenarlas en el Cuaderno.`,
+                280,
+              ),
+              `Reto activo (${profileId.toUpperCase()}): ${puckTrainingDrill}`,
+            ],
+          },
+          dir_pie_completo: {
+            title: cleanStr(laberintoRaw.pieCompletoTitle, motif.pieCompletoTitle, 80),
+            epigraph: '«Completar la frase sin esperar al otro convierte la entrevista en un eco de tus propios datos.»',
+            narrative: [
+              cleanStr(
+                laberintoRaw.pieCompletoNarrative,
+                `Rama recreada (#${editionNumber}): si respondes por inercia, el espejo completa el guion con vocabulario reciclado de /subroot.`,
+                260,
+              ),
+            ],
+          },
+          dir_pie_cedo: {
+            title: cleanStr(laberintoRaw.pieCedoTitle, motif.pieCedoTitle, 80),
+            epigraph: '«Solo al ceder el turno aparecen las tres pruebas independientes F31, A31 y R31.»',
+            narrative: [
+              cleanStr(
+                laberintoRaw.pieCedoNarrative,
+                `Rama recreada (#${editionNumber} · ${profileId.toUpperCase()}): revisa F31, A31 y R31 recién reescritas y responde a la pregunta de autoinclusión.`,
+                260,
+              ),
+              `Pregunta de autoinclusión: «${selfInclusionQuestion}»`,
+            ],
+          },
+        },
+        files: {
+          file_latido_0000: cleanStr(
+            laberintoRaw.dormiaFile,
+            [
+              `REGISTRO DE GUARDIA · 00:00:00 UTC · EDICIÓN #${editionNumber} (${profileId.toUpperCase()})`,
+              '────────────────────────────────────────────────────────',
+              'Origen : /etc/crontabs/root (job_latido_nocturno)',
+              'TTY    : none (sin operador conectado)',
+              `Nota   : ${marianeStory}`,
+              'Conclusión: latido automatizado; exige contraste con bitacora_ausencia_red.txt.',
+            ].join('\n'),
+            520,
+          ),
+          file_turno_silencio: cleanStr(
+            laberintoRaw.despertabaFile,
+            [
+              `BITÁCORA DE INTERFAZ · bebe (Alpine) · EDICIÓN #${editionNumber} (${profileId.toUpperCase()})`,
+              '────────────────────────────────────────────────────────',
+              'Viernes 18:10 : Corte de cortafuegos hacia cari (tráfico interactivo bloqueado).',
+              'Viernes 19:00 : Nota archivada localmente en bebe sin acuse de salida.',
+              'Sábado  07:12 : Ninguna trama interactiva recibida desde cari.',
+              'Domingo 06:40 : Lote de copia unidireccional incorporado por cron.',
+              `Espejo        : ${hesitationMirror}`,
+            ].join('\n'),
+            520,
+          ),
+          file_f31: cleanStr(
+            pruebasRaw.f31Body,
+            [
+              `PRUEBA F31 · CABECERA DE ORIGEN · EDICIÓN #${editionNumber} (${profileId.toUpperCase()})`,
+              '────────────────────────────────────────────────────────',
+              `Emisor registrado  : cari (estación de taller · ${bookKeyRef})`,
+              'Firma de integridad: SHA256-F31-OK',
+              `Lectura Puck       : ${puckTrainingDrill}`,
+            ].join('\n'),
+            480,
+          ),
+          file_a31: cleanStr(
+            pruebasRaw.a31Body,
+            [
+              `PRUEBA A31 · REGISTRO LOCAL EN BEBE · EDICIÓN #${editionNumber} (${profileId.toUpperCase()})`,
+              '────────────────────────────────────────────────────────',
+              'Sistema : bebe (Alpine Linux · /subroot)',
+              'Evento  : clasificación por llegada de lote diferido (no por fecha de autoría)',
+              `Mutación: ${miniyoMutation}`,
+            ].join('\n'),
+            480,
+          ),
+          file_r31: cleanStr(
+            pruebasRaw.r31Body,
+            [
+              `PRUEBA R31 · ACUSE CRUZADO Y AUTOINCLUSIÓN · EDICIÓN #${editionNumber}`,
+              '────────────────────────────────────────────────────────',
+              'Cruce confirmado: F31 (origen) + A31 (archivo local) + R31 (acuse).',
+              '',
+              'Pregunta de autoinclusión de esta edición:',
+              `  «${selfInclusionQuestion}»`,
+              '  (Responde con: autoinclusion <tu respuesta>)',
+            ].join('\n'),
+            480,
+          ),
+        },
+        extraFileName: 'escena_recreada.txt',
+        extraFileTargetCwd: cwd,
+        extraFileContent: cleanStr(
+          laberintoRaw.extraFileContent,
+          [
+            `ESCENA RECREADA #${editionNumber} · ${title}`,
+            `Perfil: ${profileId.toUpperCase()} · Sala: ${cwd} · Motores: ${enginesUsed.join(' + ')}`,
+            '────────────────────────────────────────────────────────',
+            `[Mariane · Pasarela] ${marianeStory}`,
+            `[Puck · Pruebas]     ${puckTrainingDrill}`,
+            `[Miniyo.v2 · Sala]   ${miniyoMutation}`,
+            `[Espejo Fase 1]      ${hesitationMirror}`,
+          ].join('\n'),
+          700,
+        ),
+      };
+
+      const recreatedPruebas = {
+        challengeTitle: cleanStr(pruebasRaw.challengeTitle, motif.challengeTitle, 90),
+        challengePrompt: cleanStr(pruebasRaw.challengePrompt, motif.challengePrompt, 280),
+        selfInclusionQuestion,
+        parteDocs: {
+          doc_firewall: {
+            title: cleanStr(pruebasRaw.parteFirewallTitle, `LOG-1810 · Corte de cortafuegos (${profileId.toUpperCase()})`, 90),
+            excerpt: cleanStr(
+              pruebasRaw.parteFirewallExcerpt,
+              `Viernes 18:10 en cari: Mateo corta el tráfico interactivo hacia bebe y deja solo copia unidireccional en lote. (${puckTrainingDrill.slice(0, 100)})`,
+              210,
+            ),
+          },
+          doc_sigo_aqui: {
+            title: cleanStr(pruebasRaw.parteSigoTitle, 'NOTA-B01 · «Sigo aquí» (lado aislado bebe)', 90),
+            excerpt: cleanStr(
+              pruebasRaw.parteSigoExcerpt,
+              'Viernes 19:00 en bebe: escrita 50 minutos después del corte de red, sin salida posible hacia cari.',
+              210,
+            ),
+          },
+          doc_he_vuelto: {
+            title: cleanStr(pruebasRaw.parteHeVueltoTitle, 'NOTA-C01 · «He vuelto a buscarla» (estación cari)', 90),
+            excerpt: cleanStr(
+              pruebasRaw.parteHeVueltoExcerpt,
+              'Sábado 07:12 en cari: escrita sin haber recibido jamás «Sigo aquí»; viajará en el lote diferido del domingo.',
+              210,
+            ),
+          },
+          doc_espejo: {
+            title: cleanStr(pruebasRaw.parteEspejoTitle, 'IDX-0640 · Índice dominical del espejo', 90),
+            excerpt: cleanStr(
+              pruebasRaw.parteEspejoExcerpt,
+              'Domingo 06:40 en bebe: el cron junta ambas notas en el índice y fabrica la ilusión de una conversación en directo.',
+              210,
+            ),
+          },
+        },
+        observations: {
+          obs_b17_r17: {
+            title: cleanStr(pruebasRaw.obsB17Title, `B17 (07:36) vs R17 (07:39) vs P22 (07:42) · ${profileId.toUpperCase()} #${editionNumber}`, 110),
+            excerpt: cleanStr(
+              pruebasRaw.obsB17Excerpt,
+              `El acuse R17 (07:39) selló recepción del borrador B17 (07:36), no lectura de la publicación P22 (07:42). ${marianeStory.slice(0, 120)}`,
+              240,
+            ),
+          },
+          obs_parte_ausencia: {
+            title: cleanStr(pruebasRaw.obsParteTitle, `Asimetría real de fechas · Edición #${editionNumber} (${profileId.toUpperCase()})`, 110),
+            excerpt: cleanStr(
+              pruebasRaw.obsParteExcerpt,
+              `Viernes 18:10 corte → Viernes 19:00 bebe → Sábado 07:12 cari → Domingo 06:40 espejo. ${puckTrainingDrill.slice(0, 110)}`,
+              240,
+            ),
+          },
+          obs_dar_el_pie: {
+            title: cleanStr(pruebasRaw.obsDarPieTitle, `Dar el pie · Pruebas F31 / A31 / R31 (#${editionNumber})`, 110),
+            excerpt: cleanStr(
+              pruebasRaw.obsDarPieExcerpt,
+              `Ceder el turno desvela F31 (origen), A31 (registro local) y R31 (acuse) frente al eco automático. Autoinclusión: «${selfInclusionQuestion}»`,
+              240,
+            ),
+          },
+        },
+      };
+
+      const recreatedWorld = {
+        editionNumber,
+        profileId,
+        timestamp: nowTime,
+        enginesUsed,
+        pasarela: recreatedPasarela,
+        laberinto: recreatedLaberinto,
+        pruebas: recreatedPruebas,
+      };
+
+      let imageUrl: string | undefined;
+      let imageEngineLabel: string | undefined;
+      let imageError: string | undefined;
+
+      if (shouldGenerateImage) {
+        const imgRes = await generateSceneImageV3({
+          visualPrompt,
+          profileId,
+          cwd,
+          engine,
+          hesitationSignals,
+          deliriumLevel,
+        });
+        if (imgRes.ok) {
+          imageUrl = imgRes.imageUrl;
+          imageEngineLabel = imgRes.imageEngineLabel;
+        } else {
+          imageError = imgRes.error;
+        }
+      }
+
+      res.json({
+        ok: true,
+        protocolVersion: '3.1',
+        profileId,
+        title,
+        marianeStory,
+        puckTrainingDrill,
+        miniyoMutation,
+        hesitationMirror,
+        visualPrompt,
+        recreatedWorld,
+        imageUrl,
+        imageEngineLabel,
+        imageError,
+        enginesUsed,
+        ragStats: {
+          qwen: {
+            chunksUsed: qwenRag.chunksUsed,
+            totalChunksAvailable: qwenRag.totalChunksAvailable,
+            filesLoaded: qwenRag.filesLoaded,
+            totalChars: qwenRag.totalChars,
+            sources: qwenRag.sources,
+          },
+          otros: {
+            chunksUsed: otrosRag.chunksUsed,
+            totalChunksAvailable: otrosRag.totalChunksAvailable,
+            filesLoaded: otrosRag.filesLoaded,
+            totalChars: otrosRag.totalChars,
+            sources: otrosRag.sources,
+          },
+        },
+        tokenBudget: {
+          promptTokens: Math.round(totalTokens * 0.55),
+          outputTokens: Math.round(totalTokens * 0.45),
+          totalTokens,
+          limit: PROTOCOL_V2_LOCAL_TOKEN_LIMIT,
+        },
+      });
     } catch (err) {
       res.status(500).json({
         error: `Error interno en /api/reinvent-scene-v3 (${err instanceof Error ? err.message : 'desconocido'}).`,
         canSwitchToLocal: true,
       });
     }
+  });
+
+  app.all('/api/*', (req, res) => {
+    res.status(404).json({ error: `Ruta API no encontrada: ${req.path}` });
   });
 
   if (process.env.NODE_ENV !== 'production') {

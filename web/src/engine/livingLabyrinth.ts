@@ -798,7 +798,7 @@ export function buildGuildRecruitmentDataminingV2(state: GameState): GuildRecrui
     watchouts.push('Aceptó un eco de imitación antes del contraste externo; revisar verificación cruzada.');
   }
   if (aiEnginesUsed.length < 2) {
-    watchouts.push('Probar al menos 2 motores IA distintos (LLM local 8K + Gemini API) para triangular el libro vivo.');
+    watchouts.push('Probar al menos 2 motores locales de Excalibur (Gemma, GPT-OSS o Qwen) para triangular el libro vivo.');
   }
   if (state.round42.lateReturnsCount > 0) {
     watchouts.push(`Margen de retorno apurado en ${state.round42.lateReturnsCount} jornada(s).`);

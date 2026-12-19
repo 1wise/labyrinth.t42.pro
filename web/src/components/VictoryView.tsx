@@ -30,14 +30,16 @@ export function VictoryView({ state, onReviewNotebook, onOpenDossier, onRestart 
         </div>
 
         <h1 className="font-editorial text-3xl font-semibold text-[#E8E6E1] sm:text-4xl">
-          Estás dentro de la Guild · Archivo ordenado y contacto verificado
+          miniyo.v2 reeducado e intervención completada en el escritorio de Mateo
         </h1>
 
         <p className="text-sm leading-relaxed text-[#D4E8DC]">
-          Has completado las tres fases de la ronda: la primera hora preliminar en <code className="text-[#E5A93C]">menu.ipxe</code>,
-          el Laberinto de <code className="text-[#E5A93C]">/subroot</code> en dos jornadas desmontando la falsa
-          conversación de «El parte de ausencia» y cruzando F31/A31/R31, y la última hora saliendo de Alpine (bebe)
-          hasta confirmar comunicación independiente con Mateo en cari (Fedora).
+          Comprendiste que no se podía detener a <code className="text-[#E5A93C]">miniyo.v2</code> a tiempo por fuerza
+          bruta: te lo ganaste y lo reeducaste en <code className="text-[#E5A93C]">/subroot</code> antes de abrir
+          ninguna salida. Al llegar al escritorio de Mateo (<code className="text-[#52B788]">cari</code>), pudiste
+          intervenir y explicarle cómo <code className="text-[#E5A93C]">miniyo</code> delegaba a escondidas la
+          compilación de BIOS para sus equipos antiguos, por qué sonó la singularidad en la biblioteca de AlaWise y cómo
+          su cortafuegos había dejado abierto ese puente antes de que un NTP 48 bits flood lo coronara dueño del mundo.
         </p>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 pt-2 font-terminal text-xs tabular-nums">

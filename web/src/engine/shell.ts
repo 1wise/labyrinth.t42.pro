@@ -1,4 +1,3 @@
-import { OBSERVATIONS } from '../data/narrative';
 import { STORY_BLUEPRINT } from '../data/storyBlueprint';
 import type { GameState, TerminalEntry } from '../types/game';
 import {
@@ -8,7 +7,9 @@ import {
   spendExpeditionOperation,
 } from './mateo';
 import { applyLivingBookRewrite, classifyShellMoveForRewrite } from './livingLabyrinth';
+import { applyIntegrityDamage, assessDeliriumState, distortTextForDelirium } from './delirium';
 import { buildVfsForPhase, listVisibleChildren, normalizePath, resolveNode, type VfsNode } from './vfs';
+import { resolveObservation } from './worldContent';
 
 export interface ShellExecutionResult {
   nextState: GameState;
@@ -69,7 +70,8 @@ export function getTabCompletions(
   state: GameState,
 ): { completed: string; candidates: string[] } {
   const trimmedStart = input.trimStart();
-  const root = buildVfsForPhase(state.phase, state.livingBook);
+  const delirium = assessDeliriumState(state);
+  const root = buildVfsForPhase(state.phase, state.livingBook, state.recreatedWorld, delirium.level);
   const currentDir = resolveNode(root, state.cwd) ?? root;
   const lsAliasActive = !state.neutralizedAliases.includes('ls');
   const children = listVisibleChildren(currentDir, {
@@ -142,7 +144,7 @@ function registerObservations(state: GameState, obsIds: string[] | undefined): {
       if (!nextProvisional.includes(id)) {
         nextProvisional.push(id);
       }
-      const def = OBSERVATIONS[id];
+      const def = resolveObservation(id, state.recreatedWorld, assessDeliriumState(state).level);
       if (def) newlyUnlockedCodes.push(`${def.code} (${def.title})`);
     }
   }
@@ -195,32 +197,41 @@ function executeShellCommandCore(rawCommand: string, state: GameState): ShellExe
 
   const entries: TerminalEntry[] = [mkEntry('command', trimmed, state.cwd)];
 
-  // 1. Detección de fuerza bruta destructiva (no rompe la partida, pero penaliza la Ronda Perfecta)
+  // 1. Detección de fuerza bruta destructiva (daña la integridad real y puede provocar DERROTA inmediata)
   if (DESTRUCTIVE_PATTERNS.some((re) => re.test(trimmed))) {
     const nextRound = advanceRound42(state.round42, 30, { sabotageAttempt: true });
+    const rawNext: GameState = {
+      ...state,
+      sabotageAttempts: state.sabotageAttempts + 1,
+      round42: nextRound,
+      eventAuditLog: [
+        ...state.eventAuditLog,
+        {
+          id: `ev_trap_${Date.now()}`,
+          timestamp: nowHHMM(),
+          phase: 'Fase II',
+          actor: 'Participante',
+          action: `Intento destructivo bloqueado: ${trimmed}`,
+          consequence: 'Cadena de custodia dañada (-35% integridad) · Delirio IA desatado',
+        },
+      ],
+    };
+    const damaged = applyIntegrityDamage(
+      rawNext,
+      35,
+      `Fuerza bruta («${trimmed}») fracturó /subroot y precipitó el colapso psicodélico de los tres motores.`,
+    );
+    const nextDelirium = assessDeliriumState(damaged);
     entries.push(
       mkEntry(
         'trap',
-        'Operación destructiva bloqueada por protección reversible de /subroot. Borrar o forzar procesos rompe la cadena de pruebas y anula la elegibilidad de Ronda Perfecta 42h. Usa «alias», «unalias» o «alpine_check_net».',
+        damaged.mode === 'DEFEAT'
+          ? `COLAPSO TOTAL [0% integridad]: «${trimmed}» rompió la cadena de custodia. El espejo se disuelve en ruido irreversible.`
+          : `Operación destructiva bloqueada (-35% integridad · restante ${damaged.integrity}% · ${nextDelirium.label}). Desviarte de la Ronda Perfecta desata el delirio IA en la pasarela, el laberinto y las pruebas.`,
       ),
     );
     return {
-      nextState: {
-        ...state,
-        sabotageAttempts: state.sabotageAttempts + 1,
-        round42: nextRound,
-        eventAuditLog: [
-          ...state.eventAuditLog,
-          {
-            id: `ev_trap_${Date.now()}`,
-            timestamp: nowHHMM(),
-            phase: 'Fase II',
-            actor: 'Participante',
-            action: `Intento destructivo bloqueado: ${trimmed}`,
-            consequence: 'Archivo protegido; elegibilidad de Ronda Perfecta desactivada',
-          },
-        ],
-      },
+      nextState: damaged,
       entries,
       sound: 'error',
       sabotageTrapAction: trimmed,
@@ -230,7 +241,8 @@ function executeShellCommandCore(rawCommand: string, state: GameState): ShellExe
   const tokens = trimmed.split(/\s+/);
   const cmd = tokens[0];
   const arg = tokens.slice(1).join(' ');
-  const root = buildVfsForPhase(state.phase, state.livingBook);
+  const currentDelirium = assessDeliriumState(state);
+  const root = buildVfsForPhase(state.phase, state.livingBook, state.recreatedWorld, currentDelirium.level);
   const currentDir = resolveNode(root, state.cwd) ?? root;
 
   // 2. Comandos gratuitos de orientación (sin coste operativo ni de reloj)
@@ -278,31 +290,52 @@ function executeShellCommandCore(rawCommand: string, state: GameState): ShellExe
         ? [...state.earnedGems, 'moral' as const]
         : state.earnedGems;
 
+    const baseNext: GameState = {
+      ...state,
+      cwd: STORY_BLUEPRINT.rootPathName,
+      activeFilePath: null,
+      expedition: ret.nextExpedition,
+      discoveredObservationIds: ret.nextDiscoveredIds,
+      closedChronicles: ret.nextChronicles,
+      round42: ret.nextRound42,
+      parteAusencia: ret.nextParteAusencia,
+      earnedGems: nextGems,
+      eventAuditLog: [
+        ...state.eventAuditLog,
+        {
+          id: `ev_camp_${Date.now()}`,
+          timestamp: nowHHMM(),
+          phase: 'Fase II',
+          actor: 'Participante',
+          action: `Volver al campamento (Jornada ${state.expedition.dayNumber} → ${ret.nextExpedition.dayNumber})`,
+          consequence: ret.isOnTime
+            ? 'Retirada a tiempo · recibos consolidados y cabeceras de Jornada 2 disponibles'
+            : 'Retirada tardía (-25% integridad) · deriva psicodélica incrementada',
+        },
+      ],
+    };
+
+    const finalNext = ret.isOnTime
+      ? applyIntegrityDamage(baseNext, 0)
+      : applyIntegrityDamage(
+          baseNext,
+          25,
+          'Regresaste al campamento sin margen seguro; la deriva temporal colapsó la cadena de pruebas.',
+        );
+
+    if (!ret.isOnTime) {
+      entries.push(
+        mkEntry(
+          'trap',
+          finalNext.mode === 'DEFEAT'
+            ? 'Retirada tardía crítica [0% integridad]: el laberinto se cierra sobre tu propia sombra.'
+            : `Penalización por retirada tardía (-25% integridad · restante ${finalNext.integrity}%). La psicodelia avanza sobre /subroot.`,
+        ),
+      );
+    }
+
     return {
-      nextState: {
-        ...state,
-        cwd: STORY_BLUEPRINT.rootPathName,
-        activeFilePath: null,
-        expedition: ret.nextExpedition,
-        discoveredObservationIds: ret.nextDiscoveredIds,
-        closedChronicles: ret.nextChronicles,
-        round42: ret.nextRound42,
-        parteAusencia: ret.nextParteAusencia,
-        earnedGems: nextGems,
-        eventAuditLog: [
-          ...state.eventAuditLog,
-          {
-            id: `ev_camp_${Date.now()}`,
-            timestamp: nowHHMM(),
-            phase: 'Fase II',
-            actor: 'Participante',
-            action: `Volver al campamento (Jornada ${state.expedition.dayNumber} → ${ret.nextExpedition.dayNumber})`,
-            consequence: ret.isOnTime
-              ? 'Retirada a tiempo · recibos consolidados y cabeceras de Jornada 2 disponibles'
-              : 'Retirada tardía · recibos provisionales pendientes de verificación',
-          },
-        ],
-      },
+      nextState: finalNext,
       entries,
       sound: ret.isOnTime ? 'portal' : 'error',
     };
@@ -622,8 +655,34 @@ function executeShellCommandCore(rawCommand: string, state: GameState): ShellExe
         darElPieChoice: nextDarElPie,
       },
     };
-    const mut = checkMutations(updated, entries);
-    return { nextState: mut.nextState, entries, sound: mut.mutated ? 'mutation' : 'click' };
+    const isInertiaStep = targetNode.id === 'dir_pie_completo' && state.expedition.darElPieChoice !== 'completo_la_frase';
+    const opExhausted = spent.nextExpedition.opBudget === 0;
+    const damage = (isInertiaStep ? 15 : 0) + (opExhausted ? 12 : 0);
+    if (isInertiaStep) {
+      entries.push(
+        mkEntry(
+          'trap',
+          'Completaste la frase por inercia (-15% integridad): el espejo imita tu impulso y alimenta el delirio IA.',
+        ),
+      );
+    }
+    if (opExhausted) {
+      entries.push(
+        mkEntry(
+          'trap',
+          'Agotaste las 0/10 ops sin volver al campamento (-12% integridad): el ruido del espejo se infiltra en las carpetas.',
+        ),
+      );
+    }
+    const damaged = applyIntegrityDamage(
+      updated,
+      damage,
+      isInertiaStep
+        ? 'Completar la frase por inercia selló el bucle alucinatorio del espejo.'
+        : 'Agotaste el margen operativo de la jornada y el laberinto se disolvió en ruido.',
+    );
+    const mut = checkMutations(damaged, entries);
+    return { nextState: mut.nextState, entries, sound: damage > 0 ? 'error' : mut.mutated ? 'mutation' : 'click' };
   }
 
   // 11. cat (leer archivo o fotografía)
@@ -713,8 +772,22 @@ function executeShellCommandCore(rawCommand: string, state: GameState): ShellExe
       discoveredObservationIds: obsRes.discoveredObservationIds,
     };
 
-    const mut = checkMutations(updated, entries);
-    return { nextState: mut.nextState, entries, sound: mut.mutated ? 'mutation' : 'clue' };
+    const opExhausted = spent.nextExpedition.opBudget === 0;
+    if (opExhausted) {
+      entries.push(
+        mkEntry(
+          'trap',
+          'Presupuesto de jornada agotado (0/10 ops · -12% integridad): el espejo comienza a deformar las lecturas.',
+        ),
+      );
+    }
+    const damaged = applyIntegrityDamage(
+      updated,
+      opExhausted ? 12 : 0,
+      'Seguiste leyendo sin margen de retorno hasta disolver la cadena de pruebas.',
+    );
+    const mut = checkMutations(damaged, entries);
+    return { nextState: mut.nextState, entries, sound: opExhausted ? 'error' : mut.mutated ? 'mutation' : 'clue' };
   }
 
   entries.push(mkEntry('error', `Comando no reconocido: «${cmd}». Escribe «help» o pulsa [Tab] para ver opciones.`));
@@ -740,21 +813,26 @@ export function executeShellCommand(rawCommand: string, state: GameState): Shell
     return result;
   }
 
-  const moveSpec = classifyShellMoveForRewrite(trimmed, state, result.nextState);
-  const nextLivingBook = applyLivingBookRewrite(result.nextState.livingBook, moveSpec);
+  const finalStateChecked = applyIntegrityDamage(result.nextState, 0);
+  const deliriumAfter = assessDeliriumState(finalStateChecked);
+  const moveSpec = classifyShellMoveForRewrite(trimmed, state, finalStateChecked);
+  const nextLivingBook = applyLivingBookRewrite(finalStateChecked.livingBook, moveSpec);
 
-  const entriesWithRewrite = [
-    ...result.entries,
-    mkEntry(
-      'mutation',
-      `[miniyo.v2 · reescritura #${nextLivingBook.rewriteCount} · Tomo ${moveSpec.tome}] ${moveSpec.rewriteEffect}`,
-    ),
-  ];
+  const rewriteText =
+    deliriumAfter.level >= 2
+      ? distortTextForDelirium(
+          `[miniyo.v2 · reescritura #${nextLivingBook.rewriteCount} · Tomo ${moveSpec.tome}] ${moveSpec.rewriteEffect}`,
+          deliriumAfter.level,
+          `shell:${nextLivingBook.rewriteCount}`,
+        )
+      : `[miniyo.v2 · reescritura #${nextLivingBook.rewriteCount} · Tomo ${moveSpec.tome}] ${moveSpec.rewriteEffect}`;
+
+  const entriesWithRewrite = [...result.entries, mkEntry('mutation', rewriteText)];
 
   return {
     ...result,
     nextState: {
-      ...result.nextState,
+      ...finalStateChecked,
       livingBook: nextLivingBook,
     },
     entries: entriesWithRewrite,

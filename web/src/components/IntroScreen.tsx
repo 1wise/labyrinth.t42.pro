@@ -210,7 +210,7 @@ export function IntroScreen({
               </span>
               <span className="font-terminal text-xs text-[#e1be7a]">v2.9.0 · Protocolo v2</span>
               <span className="hidden font-terminal text-xs text-[#c6c8b6] lg:inline">
-                · Mariane (Gemma) · Puck (GPT-OSS · Ángel) · Miniyo.v2 (Qwen · Libertad)
+                · Mariane (Qwen · Historias + RAG) · Puck (GPT-OSS · Ángel) · Miniyo.v2 (Gemma · Laberinto)
               </span>
             </div>
 
@@ -282,8 +282,8 @@ export function IntroScreen({
             },
             {
               num: 'Tomo II · Protocolo v2 · Tríada Excalibur (≤8K tok)',
-              title: 'Mariane (Gemma) · Puck (GPT-OSS) · Miniyo.v2 (Qwen)',
-              desc: 'Mariane desvela la historia según el usuario, Puck guarda el margen como el Ángel y Miniyo.v2 encarna tu libertad: juntos reescriben historias auténticas a cada jugada desde el libro de fox.t42.pro.',
+              title: 'Mariane (Qwen · Historias) · Puck (GPT-OSS) · Miniyo.v2 (Gemma)',
+              desc: 'Qwen actúa como Motor de Historias con RAG completo para Mariane y la Pasarela, Puck guarda el margen y las pruebas como el Ángel, y Gemma muta el Laberinto /subroot de Miniyo.v2.',
               active: foxAccess.verified && livingBook.rewriteCount > 0,
               done: state.parteAusencia.verified || state.guardias.exitedSubroot,
             },
@@ -427,8 +427,8 @@ export function IntroScreen({
               </h1>
               <p className="text-sm leading-relaxed text-[#c6c8b6]">
                 {foxAccess.verified
-                  ? 'Entra a /subroot: Mariane (Gemma :17001), Puck el Ángel (GPT-OSS :17005) y Miniyo.v2 (Qwen :17002) reescriben el libro vivo a cada jugada sobre tu clave de fox.t42.pro, alimentando tu dosier de la Fox Malapinta Guild.'
-                  : 'Protocolo v2 (Jefa de Protocolo · Fox Malapinta Guild): a partir del libro que trae la pasarela fox.t42.pro, Mariane (Gemma), Puck (GPT-OSS, el Ángel) y Miniyo.v2 (Qwen, tu libertad) reescriben historias auténticas en cada jugada dentro del límite de 8.000 tokens.'}
+                  ? 'Entra a /subroot: Mariane (Qwen :17002 · Motor de Historias + RAG completo), Puck el Ángel (GPT-OSS :17005 · Pruebas) y Miniyo.v2 (Gemma :17001 · Laberinto) recrean la pasarela, las salas y las pruebas sobre tu clave de fox.t42.pro.'
+                  : 'Protocolo v2 (Jefa de Protocolo · Fox Malapinta Guild): Qwen (:17002, Motor de Historias con RAG completo), Puck (GPT-OSS :17005, el Ángel) y Miniyo.v2 (Gemma :17001, Laberinto /subroot) reescriben el caso en cada jugada dentro del límite de 8.000 tokens.'}
               </p>
             </div>
 

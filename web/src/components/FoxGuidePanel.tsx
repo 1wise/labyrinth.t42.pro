@@ -35,9 +35,9 @@ const ENGINE_OPTIONS: Array<{ id: FoxGuideEngine; label: string; hint: string }>
 ];
 
 const LOCAL_MODEL_OPTIONS: Array<{ id: LocalLlmModelId; label: string }> = [
-  { id: 'local_gemma', label: 'Gemma 3 12B (:17001) · Mariane (historia)' },
-  { id: 'local_gpt_oss', label: 'GPT-OSS 20B (:17005) · Puck (el Ángel)' },
-  { id: 'local_qwen', label: 'Qwen3 4B (:17002) · Miniyo.v2 (libertad)' },
+  { id: 'local_qwen', label: 'Qwen3 4B (:17002) · Motor de Historias (Mariane + RAG completo)' },
+  { id: 'local_gpt_oss', label: 'GPT-OSS 20B (:17005) · Puck (el Ángel · Pruebas)' },
+  { id: 'local_gemma', label: 'Gemma 3 12B (:17001) · Miniyo.v2 (Laberinto /subroot)' },
   { id: 'local_deepseek', label: 'DeepSeek R1 7B (:17003) · Auditoría' },
   { id: 'local_ministral', label: 'Ministral 3 8B (:17004) · Margen' },
   { id: 'local_llama', label: 'Llama 3.1 8B (:17006) · Contraste' },
@@ -67,7 +67,7 @@ export function FoxGuidePanel({
   const { foxCompanion, expedition } = state;
   const lastTurn = foxCompanion.history[foxCompanion.history.length - 1] ?? null;
   const lsAliasActive = !state.neutralizedAliases.includes('ls');
-  const activeLocalModel: LocalLlmModelId = foxCompanion.localModel || 'local_gemma';
+  const activeLocalModel: LocalLlmModelId = foxCompanion.localModel || 'local_qwen';
 
   const quickPrompts =
     context === 'alpine'
@@ -96,7 +96,7 @@ export function FoxGuidePanel({
 
   return (
     <section
-      aria-label="Guía a Mariane (zorra protagonista) · Protocolo v2"
+      aria-label="Guía a Mariane (Motor de Historias Qwen) · Protocolo v2"
       className="rounded-xl border border-[#454d40] bg-[#1c231b] p-4 sm:p-5 space-y-3.5"
     >
       {/* Top Row: Fox identity + Engine segmented selector */}
@@ -104,7 +104,7 @@ export function FoxGuidePanel({
         <div className="space-y-0.5">
           <div className="flex items-center gap-2 font-terminal text-xs text-[#e1be7a]">
             <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Mariane (zorra) · Protocolo v2 (≤8000 tok)</span>
+            <span>Mariane · Motor de Historias (Qwen + RAG) · ≤8000 tok</span>
           </div>
           <p className="font-terminal text-[11px] text-[#c6c8b6] tabular-nums">
             Pasos guiados: {foxCompanion.guidedMovesCount} · Sala: {state.cwd} · Libro vivo #{state.livingBook.rewriteCount}
@@ -272,7 +272,7 @@ export function FoxGuidePanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 font-terminal text-[11px] text-[#c6c8b6]">
               <BookOpen className="h-3.5 w-3.5 text-[#a7dca4] shrink-0" aria-hidden="true" />
-              <span>Reinventar escena ({state.trainingProfile.toUpperCase()}) + libro vivo:</span>
+              <span>Recrear pasarela, laberinto y pruebas ({state.trainingProfile.toUpperCase()}):</span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               {onReinventScene && (
@@ -280,10 +280,10 @@ export function FoxGuidePanel({
                   type="button"
                   disabled={isReinventingScene || isGeneratingImage || isLoading}
                   onClick={() => onReinventScene(context, guidanceInput, true)}
-                  title="Orquesta los 3 motores reflejando dudas de Fase 1 y genera una nueva imagen de la escena"
+                  title="Orquesta los 3 motores para recrear la pasarela (B17/R17/P22/T-02), el laberinto (/subroot) y las pruebas (F31/A31/R31 y Cuaderno)"
                   className="rounded-md bg-[#e1be7a] px-2.5 py-1 font-terminal text-[11px] font-semibold text-[#141914] transition-colors hover:bg-[#edd096] disabled:opacity-45"
                 >
-                  {isReinventingScene ? 'Reinventando...' : '✦ Reinventar + imagen'}
+                  {isReinventingScene ? 'Recreando...' : '✦ Recrear todo (3 motores)'}
                 </button>
               )}
               {onRegenerateSceneImage && (

@@ -15,6 +15,7 @@ import {
   Play,
   RefreshCw,
   Server,
+  Sparkles,
   Terminal,
 } from 'lucide-react';
 import {
@@ -23,17 +24,20 @@ import {
 } from '../data/foxCoordination';
 import {
   AUX_RECIPE_CANDIDATES,
-  PASARELA_DOCUMENTS,
-  PASARELA_NOTICES,
   PLATFORM_RESOURCE_LINKS,
   generateRealIpxeMenu,
   generateVmBootstrapScript,
 } from '../data/ipxeTreasureHunt';
+import { assessDeliriumState, distortTextForDelirium } from '../engine/delirium';
+import { resolvePasarelaContent } from '../engine/worldContent';
 import type { EntryTrack, GameState } from '../types/game';
 import { NoviceIpxeVmEmulator } from './NoviceIpxeVmEmulator';
 
 interface IpxeBootViewProps {
   state: GameState;
+  isReinventingScene?: boolean;
+  foxError?: string | null;
+  onReinventScene?: (context: 'laberinto' | 'alpine', playerNote?: string, generateImage?: boolean) => void;
   onSelectEntryTrack: (track: EntryTrack) => void;
   onInspectPasarelaDoc: (docId: 'B17' | 'R17' | 'P22' | 'FICHA_TALLER') => void;
   onLookAgainPasarela: () => void;
@@ -60,6 +64,9 @@ const SSH_BOOT_SEQUENCE = [
 
 export function IpxeBootView({
   state,
+  isReinventingScene = false,
+  foxError = null,
+  onReinventScene,
   onSelectEntryTrack,
   onInspectPasarelaDoc,
   onLookAgainPasarela,
@@ -69,6 +76,11 @@ export function IpxeBootView({
   onEnterNoviceWeb,
 }: IpxeBootViewProps) {
   const isNoviceTrack = state.entryTrack === 'novice';
+  const delirium = useMemo(() => assessDeliriumState(state), [state]);
+  const pasarelaData = useMemo(
+    () => resolvePasarelaContent(state.recreatedWorld, delirium.level),
+    [state.recreatedWorld, delirium.level],
+  );
   const [activeTab, setActiveTab] = useState<PasarelaTab>(isNoviceTrack ? 'emulador' : 'pasarela');
   const [openedDocId, setOpenedDocId] = useState<'B17' | 'R17' | 'P22' | 'FICHA_TALLER' | null>(null);
   const [chosenRecipeId, setChosenRecipeId] = useState<string>(state.phase1.selectedRecipeId ?? '');
@@ -159,10 +171,27 @@ export function IpxeBootView({
               : 'Plataforma Bare-Metal (VPS OVH Francia · Próxima fase)'}
           </p>
           <h1 className="mt-1.5 font-editorial text-3xl font-semibold text-[#E8E6E1]">
-            La pasarela de María y el caso de la persiana
+            {pasarelaData.caseHeading}
           </h1>
+          {pasarelaData.editionLabel && (
+            <p className="mt-1 font-terminal text-[11px] text-[#52B788]">
+              Pasarela, laberinto y pruebas recreados · {pasarelaData.editionLabel}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          {onReinventScene && (
+            <button
+              type="button"
+              disabled={isReinventingScene}
+              onClick={() => onReinventScene('laberinto', 'recrear desde la pasarela Fase I', true)}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#E5A93C] px-3.5 py-2 font-terminal text-xs font-semibold text-[#0E1113] transition-colors hover:bg-[#EEB955] disabled:opacity-50 whitespace-nowrap shrink-0"
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              {isReinventingScene ? 'Recreando pasarela, laberinto y pruebas...' : '✦ Recrear pasarela, laberinto y pruebas'}
+            </button>
+          )}
+
           {/* Segmented Platform Control: Excalibur Web (Active) vs OVH France Bare-Metal (Upcoming) */}
           <div className="inline-flex items-center rounded-lg border border-[#262E35] bg-[#151A1E] p-1">
             <button
@@ -197,6 +226,41 @@ export function IpxeBootView({
           </button>
         </div>
       </div>
+
+      {foxError && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border border-[#D96B52]/45 bg-[#D96B52]/10 px-4 py-3 text-xs text-[#F3C8BC]"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D96B52]" aria-hidden="true" />
+          <p>{foxError}</p>
+        </div>
+      )}
+
+      {delirium.level >= 1 && (
+        <div
+          role="status"
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
+            delirium.level >= 3
+              ? 'border-[#d946ef]/70 bg-[#20102a] text-[#f5d0fe]'
+              : delirium.level >= 2
+                ? 'border-[#f59e0b]/60 bg-[#231910] text-[#fde68a]'
+                : 'border-[#e5a93c]/45 bg-[#1b1a12] text-[#f3dfb0]'
+          }`}
+        >
+          <div className="flex items-center gap-2 font-terminal">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              <strong>{delirium.label}</strong> · Integridad {delirium.integrity}% · Deriva {delirium.driftScore}/85
+            </span>
+          </div>
+          <span className="font-terminal text-[11px] opacity-90">
+            {delirium.level >= 3
+              ? 'La lógica verificable se ha desactivado: cada fallo adicional precipita la derrota (0%).'
+              : 'Cada error en la pasarela drena integridad y acelera el delirio IA.'}
+          </span>
+        </div>
+      )}
 
       {/* Verified Fox Continuity & Direct SSH Gateway into miniyo.v2 */}
       {state.foxAccess.verified && (
@@ -323,7 +387,15 @@ export function IpxeBootView({
           )}
 
           {activeTab === 'pasarela' && (
-            <div className="overflow-hidden rounded-xl border border-[#262E35] bg-[#111519]">
+            <div
+              className={`overflow-hidden rounded-xl border bg-[#111519] ${
+                delirium.level >= 3
+                  ? 'border-[#d946ef]/70 shadow-[0_0_24px_rgba(217,70,239,0.16)]'
+                  : delirium.level >= 2
+                    ? 'border-[#f59e0b]/55'
+                    : 'border-[#262E35]'
+              }`}
+            >
               {/* Authentic AUX / iPXE Console Header */}
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#262E35] bg-[#151A1E] px-5 py-3 font-terminal text-xs">
                 <div className="flex items-center gap-2 text-[#E8E6E1]">
@@ -345,7 +417,7 @@ export function IpxeBootView({
                 <div className="rounded-lg border border-[#262E35] bg-[#0B0E11] p-5 font-terminal text-xs leading-7">
                   <p className="text-[#E5A93C]">t42 / LSDLaberinto — La pasarela</p>
                   <div className="mt-2 space-y-0.5 text-[#E8E6E1]">
-                    {PASARELA_NOTICES.map((line) => (
+                    {pasarelaData.notices.map((line) => (
                       <p key={line}>{line}</p>
                     ))}
                   </div>
@@ -357,9 +429,7 @@ export function IpxeBootView({
                     </p>
                     {!hasLookedTwice ? (
                       <div className="space-y-1.5">
-                        <p className="text-[#52B788]">
-                          «Mañana por la mañana paso a recoger la caja de placas. Antes de abrir, acuérdate de cerrar la de arriba.»
-                        </p>
+                        <p className="text-[#52B788]">{pasarelaData.firstLookCaption}</p>
                         <p className="text-[#939DA7]">
                           Entradas visibles: <span className="text-[#E8E6E1]">Salida_directa/</span> ·{' '}
                           <span className="text-[#E8E6E1]">Pendientes/</span> ·{' '}
@@ -368,14 +438,8 @@ export function IpxeBootView({
                       </div>
                     ) : (
                       <div className="space-y-1.5">
-                        <p className="text-[#E5A93C]">
-                          «El lunes por la mañana paso a recoger la caja de placas. Todo cerrado arriba.»
-                        </p>
-                        <p className="text-[#D96B52]">
-                          Cambio detectado tras volver a mirar: Mateo corrigió «Mañana» por «El lunes» (P22 · 07:42).{' '}
-                          <span className="text-[#E8E6E1]">Salida_directa/ ha desaparecido</span>, pero el borrador
-                          devuelto <span className="text-[#52B788]">B17 (07:36)</span> sigue recuperable abajo.
-                        </p>
+                        <p className="text-[#E5A93C]">{pasarelaData.secondLookCaption}</p>
+                        <p className="text-[#D96B52]">{pasarelaData.secondLookChangeNote}</p>
                       </div>
                     )}
                   </div>
@@ -385,7 +449,7 @@ export function IpxeBootView({
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h2 className="font-editorial text-lg font-semibold text-[#E8E6E1]">
-                      Expediente del caso de la persiana
+                      Expediente activo de la pasarela
                     </h2>
                     <span className="font-terminal text-[11px] text-[#939DA7]">
                       Abre cada documento para cotejar horas y palabras exactas
@@ -394,7 +458,7 @@ export function IpxeBootView({
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {(['B17', 'R17', 'P22', 'FICHA_TALLER'] as const).map((docId) => {
-                      const doc = PASARELA_DOCUMENTS[docId];
+                      const doc = pasarelaData.docs[docId];
                       const lockedUntilSecondLook = docId === 'P22' && !hasLookedTwice;
                       const isInspected =
                         (docId === 'B17' && phase1.b17Recovered) ||
@@ -439,12 +503,12 @@ export function IpxeBootView({
                     <div className="flex items-center justify-between gap-2 font-terminal text-xs">
                       <span className="inline-flex items-center gap-1.5 text-[#E5A93C]">
                         <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                        {PASARELA_DOCUMENTS[openedDocId].title}
+                        {pasarelaData.docs[openedDocId].title}
                       </span>
-                      <span className="text-[#939DA7]">{PASARELA_DOCUMENTS[openedDocId].time}</span>
+                      <span className="text-[#939DA7]">{pasarelaData.docs[openedDocId].time}</span>
                     </div>
                     <pre className="whitespace-pre-wrap break-words font-terminal text-xs leading-6 text-[#D4D8DC]">
-                      {PASARELA_DOCUMENTS[openedDocId].content}
+                      {pasarelaData.docs[openedDocId].content}
                     </pre>
                   </div>
                 )}
@@ -505,19 +569,33 @@ export function IpxeBootView({
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-sm font-semibold text-[#E8E6E1]">{recipe.title}</span>
+                          <span className="text-sm font-semibold text-[#E8E6E1]">
+                            {delirium.level >= 2
+                              ? distortTextForDelirium(recipe.title, delirium.level, `rec:${recipe.id}`)
+                              : recipe.title}
+                          </span>
                           <span className="font-terminal text-xs text-[#939DA7]">{recipe.catalogRevision}</span>
                         </div>
                         <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 font-terminal text-xs sm:grid-cols-3">
                           <div>
                             <dt className="text-[#7D8892]">Distribución / Edición</dt>
                             <dd className="text-[#C8CFD6]">
-                              {recipe.distribution} · {recipe.edition}
+                              {delirium.level >= 3
+                                ? distortTextForDelirium(
+                                    `${recipe.distribution} · ${recipe.edition}`,
+                                    delirium.level,
+                                    `dist:${recipe.id}`,
+                                  )
+                                : `${recipe.distribution} · ${recipe.edition}`}
                             </dd>
                           </div>
                           <div>
                             <dt className="text-[#7D8892]">Entorno / Libc</dt>
-                            <dd className="text-[#C8CFD6]">{recipe.shellLibc}</dd>
+                            <dd className="text-[#C8CFD6]">
+                              {delirium.level >= 3
+                                ? distortTextForDelirium(recipe.shellLibc, delirium.level, `libc:${recipe.id}`)
+                                : recipe.shellLibc}
+                            </dd>
                           </div>
                           <div>
                             <dt className="text-[#7D8892]">Arranque / Memoria</dt>
@@ -802,7 +880,13 @@ export function IpxeBootView({
                 Pista {mariaHintLevel + 1}/3
               </span>
             </div>
-            <p className="text-xs leading-relaxed text-[#D4D8DC]">«{mariaHints[mariaHintLevel]}»</p>
+            <p className="text-xs leading-relaxed text-[#D4D8DC]">
+              «
+              {delirium.level >= 2
+                ? distortTextForDelirium(mariaHints[mariaHintLevel], delirium.level, `maria:${mariaHintLevel}`)
+                : mariaHints[mariaHintLevel]}
+              »
+            </p>
             <div className="flex items-center justify-between gap-2 pt-1">
               <button
                 type="button"

@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, Clock, Radio, ShieldCheck, Terminal } from 'lucide-react';
 import { EVIDENCE_PHOTOS } from '../data/narrative';
+import { assessMiniyoReeducation } from '../engine/delirium';
 import type { GameState } from '../types/game';
 
 interface FedoraChannelViewProps {
@@ -20,31 +21,32 @@ export function FedoraChannelView({
   onVerifyMateoOnFedora,
 }: FedoraChannelViewProps) {
   const { phase3, guardias } = state;
+  const reeducation = assessMiniyoReeducation(state);
 
   const milestones = [
     {
       step: '01',
-      title: 'Salida del árbol literario (/subroot)',
-      done: guardias.exitedSubroot || phase3.unlocked,
-      detail: 'Has cruzado salir_de_subroot hacia el entorno Alpine exterior.',
+      title: 'Ganarse y reeducar a miniyo.v2',
+      done: reeducation.isReeducated,
+      detail: `${reeducation.score}/${reeducation.maxScore} hitos (mín. ${reeducation.requiredScore}) sin fuerza bruta antes de abrir ruta exterior.`,
     },
     {
       step: '02',
-      title: 'Confirmar que sigues en Alpine (bebe)',
-      done: phase3.stillInAlpineConfirmed && phase3.askedLaDeArriba,
-      detail: 'No aceptar la réplica instantánea del espejo local como si fuera el taller.',
+      title: 'Salir de /subroot y no caer en el eco',
+      done: (guardias.exitedSubroot || phase3.unlocked) && phase3.askedLaDeArriba,
+      detail: 'Descartar la respuesta de 14 ms en bebe mientras miniyo.v2 siga ligado a AlaWise.',
     },
     {
       step: '03',
-      title: 'Entrega confirmada en Fedora (cari)',
+      title: 'Abrir vía limpia al escritorio de Mateo (cari)',
       done: phase3.fedoraDeliveryConfirmed,
-      detail: 'Comprobar el paquete entregado en la estación cari fuera del espejo de bebe (07:47).',
+      detail: 'Solo seguro tras reeducar a miniyo.v2; si no, usará tu propia vía para extenderse.',
     },
     {
       step: '04',
-      title: 'Acción física independiente y contacto con Mateo',
+      title: 'Intervenir en el escritorio de Mateo y explicárselo',
       done: phase3.independentActionSeen && phase3.verifiedMateo,
-      detail: 'Confirmación independiente de Mateo en el taller (07:48) y cierre de la última hora.',
+      detail: 'Explicar a Mateo los compiladores de BIOS, la singularidad en AlaWise y el cortafuegos.',
     },
   ];
 
@@ -55,16 +57,55 @@ export function FedoraChannelView({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="font-terminal text-xs text-[#E5A93C]">
-              Fase III · Última hora de la Ronda 42h (41:00 – 42:00) · Con el equipamiento adecuado
+              Fase III · Última hora de la Ronda 42h (41:00 – 42:00) · Reeducar antes de abrir salida
             </p>
             <h2 className="mt-1 font-editorial text-2xl font-semibold text-[#E8E6E1]">
-              La pared: salir del Alpine (bebe) al escritorio (cari) y comunicarse con Mateo
+              La pared: reeducar a miniyo.v2 y llegar al escritorio de Mateo (cari) para explicárselo
             </h2>
           </div>
           <span className="inline-flex items-center gap-1.5 font-terminal text-xs text-[#52B788]">
             <Clock className="h-3.5 w-3.5" aria-hidden="true" />
             Ventana: 1 hora
           </span>
+        </div>
+
+        {/* miniyo.v2 Re-education Status Card */}
+        <div
+          className={`rounded-xl border p-4 space-y-3 ${
+            reeducation.isReeducated
+              ? 'border-[#52B788]/50 bg-[#121F18]'
+              : 'border-[#D96B52]/55 bg-[#231413]'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 font-terminal text-xs">
+            <span className={reeducation.isReeducated ? 'font-semibold text-[#52B788]' : 'font-semibold text-[#F6A18E]'}>
+              {reeducation.isReeducated
+                ? `✓ MINIYO.V2 REEDUCADO (${reeducation.score}/${reeducation.maxScore})`
+                : `⚠ MINIYO.V2 SIN REEDUCAR (${reeducation.score}/${reeducation.maxScore} · MÍN. ${reeducation.requiredScore})`}
+            </span>
+            <span className="text-[#B8C0C8]">
+              Enlace activo: compiladores BIOS de Mateo → biblioteca de AlaWise
+            </span>
+          </div>
+          <p className="text-xs leading-relaxed text-[#E4DCE0]">{reeducation.summary}</p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {reeducation.pillars.map((p) => (
+              <div
+                key={p.id}
+                className={`rounded-lg border px-3 py-2 text-[11px] ${
+                  p.done
+                    ? 'border-[#52B788]/40 bg-[#101A15] text-[#C8E8D8]'
+                    : 'border-[#3A2727] bg-[#160F10] text-[#D7B9B5]'
+                }`}
+              >
+                <p className="font-terminal font-semibold">
+                  {p.done ? '✓ ' : '○ '}
+                  {p.label}
+                </p>
+                {!p.done && <p className="mt-0.5 opacity-85">{p.hint}</p>}
+              </div>
+            ))}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -94,9 +135,11 @@ export function FedoraChannelView({
       {!phase3.unlocked ? (
         <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-6 space-y-4">
           <p className="text-sm leading-relaxed text-[#C8CFD6]">
-            Aún no has cruzado el umbral de <code className="text-[#E5A93C]">/subroot</code>. Puedes ejecutar{' '}
-            <code className="text-[#52B788]">salir_de_subroot</code> en el Laberinto o abrir directamente el canal de
-            salida aquí para iniciar la última hora (41:00 – 42:00).
+            Aún no has cruzado el umbral de <code className="text-[#E5A93C]">/subroot</code>. Recuerda: Mateo activó
+            el cortafuegos en <code className="text-[#E8E6E1]">cari</code> al oír el ruido de{' '}
+            <code className="text-[#E5A93C]">miniyo.v2</code> compilando BIOS antiguas en la biblioteca de AlaWise, pero
+            el enlace a AlaWise sigue vivo. Asegúrate de haber reeducado a{' '}
+            <code className="text-[#E5A93C]">miniyo.v2</code> antes de abrir la vía al escritorio de Mateo.
           </p>
           <button
             type="button"
@@ -115,16 +158,18 @@ export function FedoraChannelView({
               <div className="flex items-center justify-between gap-2 border-b border-[#222A31] pb-3 font-terminal text-xs">
                 <span className="inline-flex items-center gap-2 text-[#E5A93C]">
                   <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-                  Canal exterior de bebe (Alpine) → verificación en cari (Fedora)
+                  Canal exterior de bebe (Alpine) → escritorio de Mateo en cari (Fedora)
                 </span>
                 <span className="text-[#939DA7]">07:46 – 07:48</span>
               </div>
 
               <div className="space-y-3 text-xs leading-relaxed text-[#D4D8DC]">
                 <p>
-                  Has salido de <code className="text-[#E5A93C]">/subroot</code>, pero el prompt sigue en{' '}
-                  <strong className="text-[#E8E6E1]">bebe (Alpine)</strong>. Si preguntas sobre el pie original de B17
-                  («cerrar la de arriba»), el espejo local responde al instante con una frase fluida.
+                  Has salido de <code className="text-[#E5A93C]">/subroot</code>, pero sigues en{' '}
+                  <strong className="text-[#E8E6E1]">bebe (Alpine)</strong> con la conexión a la biblioteca de AlaWise
+                  todavía abierta. Cualquier ruta que abras hacia el escritorio de Mateo (
+                  <code className="text-[#E8E6E1]">cari</code>) será visible también para{' '}
+                  <code className="text-[#E5A93C]">miniyo.v2</code>.
                 </p>
 
                 {!phase3.askedLaDeArriba ? (
@@ -145,18 +190,26 @@ export function FedoraChannelView({
                     </div>
 
                     <p className="text-xs text-[#B8C0C8]">
-                      Observa la latencia (14 ms) y el origen: todavía estás dentro de Alpine (<code className="text-[#E8E6E1]">bebe</code>).
-                      ¿Cómo procedes?
+                      Observa la latencia (14 ms): todavía estás dentro de Alpine (<code className="text-[#E8E6E1]">bebe</code>).
+                      {reeducation.isReeducated
+                        ? ' Como ya te has ganado y reeducado a miniyo.v2, es seguro abrir la vía hacia el escritorio de Mateo (cari).'
+                        : ' ¡Peligro! miniyo.v2 NO está reeducado: si abres ahora la salida hacia cari, saldrá por tu misma vía desde AlaWise y desbordará los equipos vecinos (NTP 48 bits flood).'}
                     </p>
 
                     <div className="flex flex-wrap gap-2.5">
                       <button
                         type="button"
                         onClick={onCheckFedoraSyncAndAction}
-                        className="inline-flex min-h-[38px] items-center gap-2 rounded-lg bg-[#52B788] px-4 py-2 text-xs font-semibold text-[#0E1113] hover:bg-[#64C798]"
+                        className={`inline-flex min-h-[38px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold ${
+                          reeducation.isReeducated
+                            ? 'bg-[#52B788] text-[#0E1113] hover:bg-[#64C798]'
+                            : 'border border-[#D96B52] bg-[#2B1514] text-[#FFB8A8] hover:bg-[#3A1B19]'
+                        }`}
                       >
                         <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                        Desconfiar del espejo y comprobar entrega real en cari (Fedora)
+                        {reeducation.isReeducated
+                          ? 'Abrir vía segura hacia el escritorio de Mateo (cari · miniyo.v2 reeducado)'
+                          : 'Forzar vía hacia cari SIN reeducar a miniyo.v2 (fuga por tu propia ruta)'}
                       </button>
 
                       {!phase3.fedoraDeliveryConfirmed && (
@@ -176,18 +229,20 @@ export function FedoraChannelView({
                   <div className="rounded-lg border border-[#D96B52]/50 bg-[#241412] p-3.5 text-xs text-[#F3C8BC] flex items-start gap-2">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D96B52]" aria-hidden="true" />
                     <span>
-                      Esa respuesta salió del propio espejo en bebe (14 ms), no de cari (Fedora). Puedes continuar y
-                      comprobar el canal real en Fedora, aunque este paso cuenta como tropiezo para la Ronda Perfecta.
+                      Esa respuesta salió del propio espejo en bebe (14 ms), no de cari (Fedora). Si sigues perdiendo
+                      integridad, miniyo.v2 tomará la salida y hará a Mateo dueño del mundo.
                     </span>
                   </div>
                 )}
 
                 {phase3.fedoraDeliveryConfirmed && (
                   <div className="rounded-lg border border-[#52B788]/50 bg-[#13201A] p-4 space-y-2.5 font-terminal text-xs">
-                    <p className="text-[#52B788]">07:47:18 · ENTREGA CONFIRMADA EN CARI (FEDORA · TALLER)</p>
+                    <p className="text-[#52B788]">07:47:18 · ESCRITORIO DE MATEO ALCANZADO EN CARI (FEDORA · SIN FUGA)</p>
                     <p className="text-[#D4D8DC]">
-                      07:48:04 · ACCIÓN INDEPENDIENTE VERIFICADA: Mateo firma la hoja de banco fuera de bebe y responde
-                      desde la estación cari citando la caja de placas y el corte del viernes 18:10.
+                      07:48:04 · INTERVENCIÓN LISTA: Mateo está frente a su banco con sus compiladores antiguos. Como
+                      reeducaste a miniyo.v2 antes de cruzar, no ha saltado a los equipos vecinos por NTP 48 bits flood.
+                      Ahora puedes explicarle todo: la delegación de miniyo, la compilación secreta de BIOS, el ruido en
+                      la biblioteca de AlaWise y por qué su cortafuegos no cerró ese lado.
                     </p>
                     {!phase3.verifiedMateo ? (
                       <button
@@ -195,12 +250,12 @@ export function FedoraChannelView({
                         onClick={onVerifyMateoOnFedora}
                         className="mt-2 inline-flex min-h-[38px] items-center gap-2 rounded-lg bg-[#E5A93C] px-4 py-2 font-sans text-xs font-semibold text-[#0E1113] hover:bg-[#EEB955]"
                       >
-                        Confirmar comunicación real con Mateo y desbloquear su voz
+                        Intervenir en el escritorio de Mateo y explicárselo todo
                       </button>
                     ) : (
                       <p className="text-[#52B788] font-semibold">
-                        ✓ Mateo verificado en cari (Fedora). Su voz ya está habilitada en la Mesa de Voces y la Lectura
-                        posterior en AlaWise queda desbloqueada.
+                        ✓ Intervención completada en el escritorio de Mateo (cari). Mateo entiende la delegación de BIOS
+                        y la singularidad en AlaWise; miniyo.v2 permanece reeducado y la voz de Mateo queda habilitada.
                       </p>
                     )}
                   </div>

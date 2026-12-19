@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Cpu, Lock, MessageSquare, Send, ShieldCheck } from 'lucide-react';
-import { OBSERVATIONS } from '../data/narrative';
 import { PROVIDER_CATALOG, VOICE_LIST, VOICE_PROFILES } from '../data/t42Catalog';
+import { assessDeliriumState } from '../engine/delirium';
+import { resolveObservation } from '../engine/worldContent';
 import type { GameState, ProviderId, VoiceId } from '../types/game';
 
 interface TeaTableViewProps {
@@ -59,8 +60,9 @@ export function TeaTableView({
   const activeProvider = PROVIDER_CATALOG.find((p) => p.id === state.activeProviderId) ?? PROVIDER_CATALOG[0];
   const mateoLocked = state.activeVoiceId === 'mateo' && !state.phase3.verifiedMateo;
 
+  const delirium = assessDeliriumState(state);
   const discoveredObs = state.discoveredObservationIds
-    .map((id) => OBSERVATIONS[id])
+    .map((id) => resolveObservation(id, state.recreatedWorld, delirium.level))
     .filter((o): o is NonNullable<typeof o> => Boolean(o));
 
   const handleSubmit = (e: React.FormEvent) => {

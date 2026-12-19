@@ -1,5 +1,12 @@
 import { STORY_BLUEPRINT } from '../data/storyBlueprint';
-import type { ChapterMeta, TreePhase } from '../types/game';
+import type {
+  ChapterMeta,
+  RecreatedFileId,
+  RecreatedRoomId,
+  RecreatedWorldContent,
+  TreePhase,
+} from '../types/game';
+import { type DeliriumLevel, distortTextForDelirium } from './delirium';
 import type { StoryNodeSpec } from './storySchema';
 
 export interface VfsNode {
@@ -30,9 +37,52 @@ function isNodeVisibleInPhase(spec: StoryNodeSpec, phase: TreePhase): boolean {
   return true;
 }
 
-function compileNode(spec: StoryNodeSpec, parentPath: string, phase: TreePhase): VfsNode | null {
+function warpChapter(chapter: ChapterMeta, deliriumLevel: DeliriumLevel, salt: string): ChapterMeta {
+  if (deliriumLevel <= 0) return chapter;
+  return {
+    ...chapter,
+    title: distortTextForDelirium(chapter.title, deliriumLevel, `${salt}_t`),
+    epigraph: distortTextForDelirium(chapter.epigraph, deliriumLevel, `${salt}_ep`),
+    narrative: chapter.narrative.map((p, idx) =>
+      distortTextForDelirium(p, deliriumLevel, `${salt}_p${idx}`),
+    ),
+  };
+}
+
+function compileNode(
+  spec: StoryNodeSpec,
+  parentPath: string,
+  phase: TreePhase,
+  recreatedWorld?: RecreatedWorldContent | null,
+  deliriumLevel: DeliriumLevel = 0,
+): VfsNode | null {
   if (!isNodeVisibleInPhase(spec, phase)) return null;
   const fullPath = parentPath === '/' ? `/${spec.fsName}` : `${parentPath}/${spec.fsName}`;
+
+  const roomOverride = recreatedWorld?.laberinto?.rooms?.[spec.id as RecreatedRoomId];
+  const fileOverride = recreatedWorld?.laberinto?.files?.[spec.id as RecreatedFileId];
+
+  const baseChapter: ChapterMeta | undefined =
+    spec.chapter && roomOverride
+      ? {
+          ...spec.chapter,
+          title: roomOverride.title?.trim() || spec.chapter.title,
+          epigraph: roomOverride.epigraph?.trim() || spec.chapter.epigraph,
+          narrative:
+            Array.isArray(roomOverride.narrative) && roomOverride.narrative.length > 0
+              ? roomOverride.narrative
+              : spec.chapter.narrative,
+          workRef: `${spec.chapter.workRef} · Edición #${recreatedWorld!.editionNumber}`,
+        }
+      : spec.chapter;
+
+  const mergedChapter = baseChapter ? warpChapter(baseChapter, deliriumLevel, spec.id) : undefined;
+  const rawContent = fileOverride?.trim() ? fileOverride : spec.content;
+  const mergedContent =
+    rawContent && deliriumLevel >= 1
+      ? distortTextForDelirium(rawContent, deliriumLevel, `file_${spec.id}`)
+      : rawContent;
+
   const node: VfsNode = {
     id: spec.id,
     name: spec.fsName,
@@ -40,12 +90,20 @@ function compileNode(spec: StoryNodeSpec, parentPath: string, phase: TreePhase):
     type: spec.type,
     permissions: spec.permissions,
     owner: spec.owner,
-    size: spec.size,
-    modified: spec.modified,
+    size: fileOverride ? `${Math.max(240, fileOverride.length)}B` : spec.size,
+    modified:
+      deliriumLevel >= 3
+        ? '07:99·∞'
+        : recreatedWorld && (roomOverride || fileOverride)
+          ? `Edición #${recreatedWorld.editionNumber}`
+          : spec.modified,
     workRef: spec.workRef,
-    adventureChoice: spec.adventureChoice,
-    chapter: spec.chapter,
-    content: spec.content,
+    adventureChoice:
+      deliriumLevel >= 2
+        ? distortTextForDelirium(spec.adventureChoice, deliriumLevel, `ch_${spec.id}`)
+        : spec.adventureChoice,
+    chapter: mergedChapter,
+    content: mergedContent,
     photoId: spec.photoId,
     symlinkTarget: spec.symlinkTarget,
     unlocksObservationIds: spec.unlocksObservationIds,
@@ -57,7 +115,7 @@ function compileNode(spec: StoryNodeSpec, parentPath: string, phase: TreePhase):
   if (spec.type === 'dir') {
     const compiledChildren: Record<string, VfsNode> = {};
     for (const childSpec of spec.children ?? []) {
-      const compiled = compileNode(childSpec, fullPath, phase);
+      const compiled = compileNode(childSpec, fullPath, phase, recreatedWorld, deliriumLevel);
       if (compiled) {
         compiledChildren[compiled.name] = compiled;
       }
@@ -71,17 +129,23 @@ function compileNode(spec: StoryNodeSpec, parentPath: string, phase: TreePhase):
 export function buildVfsForPhase(
   phase: TreePhase,
   livingBook?: { rewriteCount: number; liveFolioText: string; lastMutationTag: string },
+  recreatedWorld?: RecreatedWorldContent | null,
+  deliriumLevel: DeliriumLevel = 0,
 ): VfsNode {
   const rootPath = STORY_BLUEPRINT.rootPathName;
   const children: Record<string, VfsNode> = {};
   for (const spec of STORY_BLUEPRINT.nodes) {
-    const compiled = compileNode(spec, rootPath, phase);
+    const compiled = compileNode(spec, rootPath, phase, recreatedWorld, deliriumLevel);
     if (compiled) {
       children[compiled.name] = compiled;
     }
   }
 
   if (livingBook) {
+    const folioBody =
+      deliriumLevel >= 2
+        ? distortTextForDelirium(livingBook.liveFolioText, deliriumLevel, 'folio_vivo')
+        : livingBook.liveFolioText;
     children['folio_vivo.txt'] = {
       id: 'file_folio_vivo',
       name: 'folio_vivo.txt',
@@ -89,15 +153,31 @@ export function buildVfsForPhase(
       type: 'file',
       permissions: '-r--r--r--',
       owner: 'miniyo.v2',
-      size: `${Math.max(420, livingBook.liveFolioText.length)}B`,
-      modified: `Jugada #${livingBook.rewriteCount}`,
+      size: `${Math.max(420, folioBody.length)}B`,
+      modified: deliriumLevel >= 3 ? '43:∞' : `Jugada #${livingBook.rewriteCount}`,
       workRef: livingBook.lastMutationTag,
       adventureChoice: `Leer folio_vivo.txt (reescritura #${livingBook.rewriteCount} de miniyo.v2)`,
-      content: livingBook.liveFolioText,
+      content: folioBody,
     };
   }
 
-  return {
+  const rootOverride = recreatedWorld?.laberinto?.rootChapter;
+  const baseRootChapter: ChapterMeta = rootOverride
+    ? {
+        ...STORY_BLUEPRINT.rootChapter,
+        title: rootOverride.title?.trim() || STORY_BLUEPRINT.rootChapter.title,
+        epigraph: rootOverride.epigraph?.trim() || STORY_BLUEPRINT.rootChapter.epigraph,
+        narrative:
+          Array.isArray(rootOverride.narrative) && rootOverride.narrative.length > 0
+            ? rootOverride.narrative
+            : STORY_BLUEPRINT.rootChapter.narrative,
+        workRef: `Edición #${recreatedWorld!.editionNumber} · ${recreatedWorld!.profileId.toUpperCase()}`,
+      }
+    : STORY_BLUEPRINT.rootChapter;
+
+  const mergedRootChapter = warpChapter(baseRootChapter, deliriumLevel, 'root');
+
+  const rootNode: VfsNode = {
     id: 'root',
     name: rootPath,
     path: rootPath,
@@ -105,12 +185,52 @@ export function buildVfsForPhase(
     permissions: 'drwxr-xr-x',
     owner: 'miniyo.v2',
     size: '4.0K',
-    modified: livingBook ? `Reescritura #${livingBook.rewriteCount}` : 'Activo',
+    modified:
+      deliriumLevel >= 3
+        ? 'PSICODELIA'
+        : recreatedWorld
+          ? `Edición #${recreatedWorld.editionNumber}`
+          : livingBook
+            ? `Reescritura #${livingBook.rewriteCount}`
+            : 'Activo',
     workRef: STORY_BLUEPRINT.title,
     adventureChoice: 'Volver a la raíz del archivo (/subroot)',
-    chapter: STORY_BLUEPRINT.rootChapter,
+    chapter: mergedRootChapter,
     children,
   };
+
+  if (recreatedWorld?.laberinto?.extraFileContent) {
+    const extraName = recreatedWorld.laberinto.extraFileName || 'escena_recreada.txt';
+    const extraBody =
+      deliriumLevel >= 2
+        ? distortTextForDelirium(recreatedWorld.laberinto.extraFileContent, deliriumLevel, 'extra_file')
+        : recreatedWorld.laberinto.extraFileContent;
+    const makeExtraNode = (dirPath: string): VfsNode => ({
+      id: 'file_escena_recreada',
+      name: extraName,
+      path: `${dirPath}/${extraName}`,
+      type: 'file',
+      permissions: '-r--r--r--',
+      owner: 'miniyo.v2',
+      size: `${Math.max(240, extraBody.length)}B`,
+      modified: deliriumLevel >= 3 ? '07:99' : `Edición #${recreatedWorld.editionNumber}`,
+      workRef: `Recreado por ${recreatedWorld.enginesUsed.join(' + ')}`,
+      adventureChoice: `Leer ${extraName} (edición #${recreatedWorld.editionNumber} recreada por los 3 motores)`,
+      content: extraBody,
+    });
+
+    children[extraName] = makeExtraNode(rootPath);
+
+    const targetDirPath = recreatedWorld.laberinto.extraFileTargetCwd;
+    if (targetDirPath && targetDirPath !== rootPath) {
+      const targetNode = resolveNode(rootNode, targetDirPath);
+      if (targetNode && targetNode.type === 'dir' && targetNode.children) {
+        targetNode.children[extraName] = makeExtraNode(targetNode.path);
+      }
+    }
+  }
+
+  return rootNode;
 }
 
 export function normalizePath(cwd: string, target: string): string {

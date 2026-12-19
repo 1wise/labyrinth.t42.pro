@@ -12,16 +12,21 @@ import {
   History,
   Plus,
   Scale,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
-import { ALAWISE_GEMS, OBSERVATIONS } from '../data/narrative';
+import { ALAWISE_GEMS } from '../data/narrative';
 import { SIX_PERSPECTIVES, getPerspectiveById } from '../data/prologueData';
 import { ROUND42_MILESTONES } from '../data/t42Catalog';
-import { PARTE_AUSENCIA_DOCS, formatRound42Clock } from '../engine/mateo';
+import { formatRound42Clock } from '../engine/mateo';
+import { assessDeliriumState, distortTextForDelirium } from '../engine/delirium';
+import { resolveObservation, resolveParteAusenciaDocs } from '../engine/worldContent';
 import type { GameState, GemId, PerspectiveId } from '../types/game';
 
 interface NotebookViewProps {
   state: GameState;
+  isReinventingScene?: boolean;
+  onReinventScene?: (context: 'laberinto' | 'alpine', playerNote?: string, generateImage?: boolean) => void;
   onAddNote: (text: string, category: 'observacion' | 'testimonio' | 'hipotesis', perspectiveId: PerspectiveId) => void;
   onSubmitManualDeduction: (claim: string, evidenceCodes: string[], gemTarget: GemId) => void;
   onMoveParteDoc: (docId: string, direction: 'up' | 'down') => void;
@@ -36,6 +41,8 @@ type NotebookTab = 'parte' | 'registros' | 'gemas' | 'auditoria';
 
 export function NotebookView({
   state,
+  isReinventingScene = false,
+  onReinventScene,
   onAddNote,
   onSubmitManualDeduction,
   onMoveParteDoc,
@@ -62,12 +69,14 @@ export function NotebookView({
   const [profileAlias, setProfileAlias] = useState(state.helpProfile.alias);
   const [showSavedProfile, setShowSavedProfile] = useState(false);
 
+  const delirium = useMemo(() => assessDeliriumState(state), [state]);
+
   const discoveredObs = useMemo(
     () =>
       state.discoveredObservationIds
-        .map((id) => OBSERVATIONS[id])
+        .map((id) => resolveObservation(id, state.recreatedWorld, delirium.level))
         .filter((o): o is NonNullable<typeof o> => Boolean(o)),
-    [state.discoveredObservationIds],
+    [state.discoveredObservationIds, state.recreatedWorld, delirium.level],
   );
 
   const sortedDiscoveredObs = useMemo(() => {
@@ -81,12 +90,17 @@ export function NotebookView({
   const observationsOnly = sortedDiscoveredObs.filter((o) => o.kind === 'observacion');
   const testimoniesOnly = sortedDiscoveredObs.filter((o) => o.kind === 'testimonio');
 
+  const resolvedParteDocs = useMemo(
+    () => resolveParteAusenciaDocs(state.recreatedWorld, delirium.level),
+    [state.recreatedWorld, delirium.level],
+  );
+
   const orderedParteDocs = useMemo(() => {
-    const map = new Map(PARTE_AUSENCIA_DOCS.map((d) => [d.id, d]));
+    const map = new Map(resolvedParteDocs.map((d) => [d.id, d]));
     return state.parteAusencia.orderedDocIds
-      .map((id) => map.get(id as (typeof PARTE_AUSENCIA_DOCS)[number]['id']))
+      .map((id) => map.get(id as (typeof resolvedParteDocs)[number]['id']))
       .filter((d): d is NonNullable<typeof d> => Boolean(d));
-  }, [state.parteAusencia.orderedDocIds]);
+  }, [state.parteAusencia.orderedDocIds, resolvedParteDocs]);
 
   const activePerspective = getPerspectiveById(selectedPerspective);
 
@@ -122,6 +136,17 @@ export function NotebookView({
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          {onReinventScene && (
+            <button
+              type="button"
+              disabled={isReinventingScene}
+              onClick={() => onReinventScene('laberinto', 'recrear pruebas y expediente desde el cuaderno', true)}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#52B788]/55 bg-[#121D18] px-3.5 py-1.5 font-terminal text-xs font-semibold text-[#A7DCA4] hover:border-[#52B788] disabled:opacity-50 whitespace-nowrap shrink-0"
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              {isReinventingScene ? 'Recreando pruebas...' : '✦ Recrear pruebas, pasarela y laberinto'}
+            </button>
+          )}
           <button
             type="button"
             onClick={onGoToTerminal}
@@ -139,6 +164,51 @@ export function NotebookView({
           </button>
         </div>
       </div>
+
+      {/* Active Recreated Forensic Challenge Banner */}
+      {state.recreatedWorld && (
+        <section
+          className={`rounded-xl border p-4 sm:p-5 space-y-2 ${
+            delirium.level >= 3
+              ? 'border-[#d946ef]/70 bg-[#1c1026]'
+              : delirium.level >= 2
+                ? 'border-[#f59e0b]/60 bg-[#1f1712]'
+                : 'border-[#52B788]/45 bg-[#111C16]'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 font-terminal text-[11px]">
+            <span
+              className={`font-semibold ${
+                delirium.level >= 3
+                  ? 'text-[#f0abfc]'
+                  : delirium.level >= 2
+                    ? 'text-[#fbbf24]'
+                    : 'text-[#52B788]'
+              }`}
+            >
+              PRUEBAS RECREADAS · EDICIÓN #{state.recreatedWorld.editionNumber} ({state.recreatedWorld.profileId.toUpperCase()})
+              {delirium.level >= 1 ? ` · ${delirium.shortTag.toUpperCase()} (${delirium.integrity}%)` : ''}
+            </span>
+            <span className="text-[#9AA8A0]">
+              {state.recreatedWorld.enginesUsed.join(' + ')} · {state.recreatedWorld.timestamp}
+            </span>
+          </div>
+          <h2 className="font-editorial text-lg font-semibold text-[#E8E6E1]">
+            {distortTextForDelirium(
+              state.recreatedWorld.pruebas.challengeTitle,
+              delirium.level,
+              'nb:title',
+            )}
+          </h2>
+          <p className="text-xs leading-relaxed text-[#C8D5CE]">
+            {distortTextForDelirium(
+              state.recreatedWorld.pruebas.challengePrompt,
+              delirium.level,
+              'nb:prompt',
+            )}
+          </p>
+        </section>
+      )}
 
       {/* 42h Perfect Round Breakdown Bar (1h + 40h + 1h) */}
       <section className="rounded-xl border border-[#262E35] bg-[#151A1E] p-4 sm:p-5 space-y-3">

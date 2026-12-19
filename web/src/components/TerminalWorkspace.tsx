@@ -25,6 +25,7 @@ import {
 } from '../data/trainingProfiles';
 import { TRAINING_BASE_STORY_IMAGES } from '../data/trainingStoryImages';
 import { formatRound42Clock } from '../engine/mateo';
+import { assessDeliriumState, distortTextForDelirium } from '../engine/delirium';
 import { getTabCompletions } from '../engine/shell';
 import { buildVfsForPhase, listVisibleChildren, resolveNode } from '../engine/vfs';
 import type {
@@ -108,9 +109,10 @@ export function TerminalWorkspace({
   const [selfInclusionDraft, setSelfInclusionDraft] = useState(state.expedition.selfInclusionText);
   const termEndRef = useRef<HTMLDivElement | null>(null);
 
+  const delirium = useMemo(() => assessDeliriumState(state), [state]);
   const root = useMemo(
-    () => buildVfsForPhase(state.phase, state.livingBook),
-    [state.phase, state.livingBook],
+    () => buildVfsForPhase(state.phase, state.livingBook, state.recreatedWorld, delirium.level),
+    [state.phase, state.livingBook, state.recreatedWorld, delirium.level],
   );
   const currentDir = useMemo(() => resolveNode(root, state.cwd) ?? root, [root, state.cwd]);
   const activeFileNode = useMemo(
@@ -183,6 +185,20 @@ export function TerminalWorkspace({
           <div className="flex flex-wrap items-center gap-5 font-terminal text-xs tabular-nums text-[#c6c8b6]">
             <span>
               Ronda: <strong className="text-[#e1be7a]">{formatRound42Clock(round42.elapsedMinutes)} / 42:00</strong>
+            </span>
+            <span>
+              Integridad:{' '}
+              <strong
+                className={
+                  delirium.level >= 3
+                    ? 'text-[#f0abfc]'
+                    : delirium.level >= 2
+                      ? 'text-[#fbbf24]'
+                      : 'text-[#a7dca4]'
+                }
+              >
+                {delirium.integrity}% ({delirium.shortTag})
+              </strong>
             </span>
             <span>
               Reloj: <strong className="text-[#f3eddc]">{expedition.fictionalClock}</strong>
@@ -290,7 +306,13 @@ export function TerminalWorkspace({
             {/* Active Specific Training Profile & 3-Engine Reinvented Visual Scene */}
             <section
               aria-label="Escena viva reinventada por los 3 motores"
-              className="overflow-hidden rounded-xl border border-[#454d40] bg-[#182017]"
+              className={`overflow-hidden rounded-xl border bg-[#182017] ${
+                delirium.level >= 3
+                  ? 'border-[#d946ef]/80 shadow-[0_0_28px_rgba(217,70,239,0.2)]'
+                  : delirium.level >= 2
+                    ? 'border-[#f59e0b]/65'
+                    : 'border-[#454d40]'
+              }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#343c30] bg-[#141914] px-4 py-2.5">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -313,8 +335,18 @@ export function TerminalWorkspace({
                     );
                   })}
                 </div>
-                <span className="font-terminal text-[11px] text-[#a7dca4] tabular-nums">
-                  Espejo Fase 1: {hesitationSummary.totalSignals} señal(es)
+                <span
+                  className={`font-terminal text-[11px] tabular-nums ${
+                    delirium.level >= 3
+                      ? 'text-[#f0abfc]'
+                      : delirium.level >= 2
+                        ? 'text-[#fbbf24]'
+                        : 'text-[#a7dca4]'
+                  }`}
+                >
+                  {delirium.level >= 1
+                    ? `${delirium.label} · Deriva ${delirium.driftScore}/85`
+                    : `Espejo Fase 1: ${hesitationSummary.totalSignals} señal(es)`}
                 </span>
               </div>
 
@@ -323,9 +355,21 @@ export function TerminalWorkspace({
                   src={activeSceneImageUrl}
                   alt={activeReinvented?.title || activeProfile.baseStoryTitle}
                   referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover"
+                  className={`h-full w-full object-cover transition-all duration-500 ${
+                    delirium.level >= 3
+                      ? 'hue-rotate-90 saturate-200 contrast-125'
+                      : delirium.level >= 2
+                        ? 'hue-rotate-30 saturate-150'
+                        : ''
+                  }`}
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#141914] via-[#141914]/30 to-transparent" />
+                <div
+                  className={`absolute inset-0 bg-gradient-to-t ${
+                    delirium.level >= 3
+                      ? 'from-[#1a0b24] via-[#d946ef]/20 to-[#22d3ee]/10'
+                      : 'from-[#141914] via-[#141914]/30 to-transparent'
+                  }`}
+                />
                 <div className="absolute bottom-3 left-4 right-4 flex flex-wrap items-end justify-between gap-2">
                   <div className="space-y-0.5">
                     <p
@@ -352,28 +396,45 @@ export function TerminalWorkspace({
                   <div className="space-y-2.5 text-xs leading-relaxed">
                     <div className="rounded-lg border border-[#363f32] bg-[#141914] p-3 space-y-1">
                       <p className="font-terminal text-[10px] uppercase tracking-wider text-[#e1be7a]">
-                        Motor 1 · Mariane (Gemma · historia reinventada)
+                        Motor 1 · Mariane (Qwen · Motor de Historias + RAG completo)
                       </p>
-                      <p className="text-[#f3eddc]">{activeReinvented.marianeStory}</p>
+                      <p className="text-[#f3eddc]">
+                        {delirium.level >= 2
+                          ? distortTextForDelirium(activeReinvented.marianeStory, delirium.level, 'scene:m')
+                          : activeReinvented.marianeStory}
+                      </p>
                     </div>
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       <div className="rounded-lg border border-[#363f32] bg-[#141914] p-3 space-y-1">
                         <p className="font-terminal text-[10px] uppercase tracking-wider text-[#a7dca4]">
-                          Motor 2 · Puck (Ángel · entrenamiento {activeProfile.shortLabel})
+                          Motor 2 · Puck (GPT-OSS · entrenamiento {activeProfile.shortLabel})
                         </p>
-                        <p className="text-[#dfdfd0]">{activeReinvented.puckTrainingDrill}</p>
+                        <p className="text-[#dfdfd0]">
+                          {delirium.level >= 2
+                            ? distortTextForDelirium(activeReinvented.puckTrainingDrill, delirium.level, 'scene:p')
+                            : activeReinvented.puckTrainingDrill}
+                        </p>
                       </div>
                       <div className="rounded-lg border border-[#363f32] bg-[#141914] p-3 space-y-1">
                         <p className="font-terminal text-[10px] uppercase tracking-wider text-[#8ecae6]">
-                          Motor 3 · Miniyo.v2 (Qwen · libertad)
+                          Motor 3 · Miniyo.v2 (Gemma · Laberinto /subroot)
                         </p>
-                        <p className="text-[#dfdfd0]">{activeReinvented.miniyoMutation}</p>
+                        <p className="text-[#dfdfd0]">
+                          {delirium.level >= 2
+                            ? distortTextForDelirium(activeReinvented.miniyoMutation, delirium.level, 'scene:q')
+                            : activeReinvented.miniyoMutation}
+                        </p>
                       </div>
                     </div>
                     {activeReinvented.hesitationMirror && (
                       <p className="font-terminal text-[11px] text-[#c6c8b6] border-t border-[#2d352a] pt-2">
                         <strong className="text-[#e1be7a]">Reflejo de dudas de Fase 1: </strong>
                         {activeReinvented.hesitationMirror}
+                      </p>
+                    )}
+                    {state.recreatedWorld && (
+                      <p className="font-terminal text-[11px] text-[#a7dca4]">
+                        ✓ Contenido real recreado (Edición #{state.recreatedWorld.editionNumber}): Pasarela (B17/R17/P22/T-02) · Laberinto (/subroot + {state.recreatedWorld.laberinto.extraFileName}) · Pruebas (F31/A31/R31 y Cuaderno).
                       </p>
                     )}
                   </div>
@@ -442,8 +503,8 @@ export function TerminalWorkspace({
                       >
                         <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                         {isReinventingScene
-                          ? 'Reinventando 3 motores + imagen...'
-                          : '✦ Reinventar todo + imagen (3 motores)'}
+                          ? 'Recreando pasarela, laberinto y pruebas...'
+                          : '✦ Recrear pasarela, laberinto y pruebas'}
                       </button>
                     )}
                     {onRegenerateSceneImage && (
@@ -643,7 +704,8 @@ export function TerminalWorkspace({
 
                 <form onSubmit={handleSubmitSelfInclusion} className="space-y-2.5">
                   <label htmlFor="self-inclusion-input" className="block text-xs font-medium text-[#f3eddc]">
-                    Pregunta de autoinclusión: «¿Qué escribí yo al contar?»
+                    Pregunta de autoinclusión: «
+                    {state.recreatedWorld?.pruebas.selfInclusionQuestion || '¿Qué escribí yo al contar?'}»
                   </label>
                   <div className="flex flex-wrap gap-2">
                     <input

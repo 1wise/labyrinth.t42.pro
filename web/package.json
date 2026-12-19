@@ -2,7 +2,7 @@
   "name": "t42-pro",
   "private": true,
   "version": "2.9.0",
-  "description": "labyrinth.t42.pro · Protocolo v2 (Jefa de Protocolo · Fox Malapinta Guild): Mariane (zorra), libro vivo multi-motor <=8000 tokens y datamining de reclutamiento",
+  "description": "labyrinth.t42.pro · Protocolo v2/v3 (Jefa de Protocolo · Fox Malapinta Guild): Mariane (Qwen · Motor de Historias + RAG), libro vivo multi-motor <=8000 tokens y datamining de reclutamiento",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",

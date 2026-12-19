@@ -23,7 +23,6 @@ import {
   type ParsedFoxHandoff,
 } from './data/foxCoordination';
 import { AUX_RECIPE_CANDIDATES, computeDeterministicResolutionCode } from './data/ipxeTreasureHunt';
-import { OBSERVATIONS } from './data/narrative';
 import { STORY_BLUEPRINT } from './data/storyBlueprint';
 import {
   applyLivingBookRewrite,
@@ -38,6 +37,8 @@ import {
   verifyParteAusenciaOrder,
 } from './engine/mateo';
 import { executeShellCommand } from './engine/shell';
+import { applyIntegrityDamage, assessDeliriumState, assessMiniyoReeducation } from './engine/delirium';
+import { resolveObservation } from './engine/worldContent';
 import {
   TRAINING_PROFILES,
   appendHesitationNote,
@@ -57,6 +58,7 @@ import type {
   Phase1HesitationState,
   PillarId,
   ProviderId,
+  RecreatedWorldContent,
   ReinventedSceneRecord,
   TokenBudgetTelemetry,
   TrainingProfileId,
@@ -176,11 +178,12 @@ function createInitialState(): GameState {
     trainingProfile: 'systems',
     phase1Hesitations: createInitialPhase1Hesitations(),
     reinventedScene: null,
+    recreatedWorld: null,
     reinventedScenesCount: 0,
     generatedImagesCount: 0,
     foxCompanion: {
       engine: 'gemma_local',
-      localModel: 'local_gemma',
+      localModel: 'local_qwen',
       history: [],
       pendingCommand: null,
       guidedMovesCount: 0,
@@ -324,6 +327,7 @@ function loadSavedState(): { state: GameState; exists: boolean } {
             : [],
         },
         reinventedScene: parsed.reinventedScene ?? null,
+        recreatedWorld: parsed.recreatedWorld ?? null,
         reinventedScenesCount: Number(parsed.reinventedScenesCount) || 0,
         generatedImagesCount: Number(parsed.generatedImagesCount) || 0,
         foxCompanion: {
@@ -345,7 +349,7 @@ function loadSavedState(): { state: GameState; exists: boolean } {
               local_llama: 'local_llama',
               'llama-3.1-8b-instruct': 'local_llama',
             };
-            return map[rawModel] ?? 'local_gemma';
+            return map[rawModel] ?? 'local_qwen';
           })(),
           history: Array.isArray(parsed.foxCompanion?.history) ? parsed.foxCompanion.history : [],
         },
@@ -637,7 +641,7 @@ export function App() {
           ? advanceRound42(prev.round42, 60, { preliminaryCompleted: true })
           : prev.round42;
 
-      return {
+      const nextState: GameState = {
         ...prev,
         discoveredObservationIds: nextDiscovered,
         earnedGems: nextGems,
@@ -656,7 +660,7 @@ export function App() {
           solved: bothSolved,
           independentSourceFeedback: correct
             ? 'Correcto: Inés, Pau y Luz repiten la misma captura del recibo R17. Tres testimonios basados en una sola copia siguen siendo 1 única fuente independiente.'
-            : 'Revisa de dónde sacan la hora Inés y Luz: ambas vieron la captura de Pau del recibo R17. Contar personas que repiten la misma copia no multiplica la fuente.',
+            : 'Revisa de dónde sacan la hora Inés y Luz: ambas vieron la captura de Pau del recibo R17 (-12% integridad · fisura en el espejo).',
         },
         eventAuditLog: correct
           ? [
@@ -670,6 +674,13 @@ export function App() {
             ]
           : prev.eventAuditLog,
       };
+      return correct
+        ? nextState
+        : applyIntegrityDamage(
+            nextState,
+            12,
+            'Acumulaste suposiciones sin fuente independiente en el Prólogo hasta colapsar la cadena de pruebas.',
+          );
     });
     playTone(correct ? 'clue' : 'error', state.soundEnabled);
   };
@@ -684,7 +695,7 @@ export function App() {
           ? advanceRound42(prev.round42, 60, { preliminaryCompleted: true })
           : prev.round42;
 
-      return {
+      const nextState: GameState = {
         ...prev,
         earnedGems: nextGems,
         round42: nextRound,
@@ -702,7 +713,7 @@ export function App() {
           solved: bothSolved,
           timelineFeedback: correct
             ? 'Correcto: Luz oyó el altavoz sin reloj propio y la foto de Guillermo (07:42) carece de NTP. Marcar «Todavía no se sabe» evita inventar una cronología sin prueba.'
-            : 'Luz no llevaba reloj cuando oyó desconectarse el altavoz, y el teléfono de Guillermo no tenía red NTP. Con estos datos, fijar antes o después sería suponerlo.',
+            : 'Luz no llevaba reloj y el teléfono de Guillermo carecía de NTP (-12% integridad · deriva alucinatoria). Fijar antes o después aquí es inventarlo.',
         },
         eventAuditLog: correct
           ? [
@@ -718,6 +729,13 @@ export function App() {
             ]
           : prev.eventAuditLog,
       };
+      return correct
+        ? nextState
+        : applyIntegrityDamage(
+            nextState,
+            12,
+            'Fijaste cronologías sin reloj verificado hasta desatar el delirio irreversible del espejo.',
+          );
     });
     playTone(correct ? 'clue' : 'error', state.soundEnabled);
   };
@@ -855,44 +873,79 @@ export function App() {
     const hasR17 = proofIds.includes('R17');
 
     if (!candidate || !candidate.isCorrect) {
-      setState((prev) => ({
-        ...prev,
-        phase1Hesitations: appendHesitationNote(
-          prev.phase1Hesitations,
-          { pasarelaWrongRecipes: 1 },
-          `Probó receta descartada en Fase 1 (${candidate?.code || recipeId})`,
-        ),
-        phase1: {
-          ...prev.phase1,
-          selectedRecipeId: recipeId,
-          selectedProofIds: proofIds,
-          validationStatus: 'error',
-          validationFeedback:
-            candidate?.rejectionReason ||
-            'Esa receta no corresponde a la configuración vigente a las 07:36 (Alpine Virt 512 MB · musl/ash).',
-        },
-      }));
+      setState((prev) => {
+        const nextCandidate: GameState = {
+          ...prev,
+          round42: advanceRound42(prev.round42, 45),
+          phase1Hesitations: appendHesitationNote(
+            prev.phase1Hesitations,
+            { pasarelaWrongRecipes: 1 },
+            `Probó receta descartada en Fase 1 (${candidate?.code || recipeId})`,
+          ),
+          phase1: {
+            ...prev.phase1,
+            selectedRecipeId: recipeId,
+            selectedProofIds: proofIds,
+            validationStatus: 'error',
+            validationFeedback: `${
+              candidate?.rejectionReason ||
+              'Esa receta no corresponde a la configuración vigente a las 07:36 (Alpine Virt 512 MB · musl/ash).'
+            } (-22% integridad · +00:45 en reloj · El delirio IA corrompe la pasarela.)`,
+          },
+          eventAuditLog: [
+            ...prev.eventAuditLog,
+            createAuditEntry(
+              'Fase I',
+              'Participante',
+              `Validación errónea en Pasarela (${candidate?.code || recipeId})`,
+              'Integridad reducida (-22%) · Deriva psicodélica en aumento',
+            ),
+          ],
+        };
+        return applyIntegrityDamage(
+          nextCandidate,
+          22,
+          'Encadenaste recetas descartadas en La Pasarela hasta que el delirio IA disolvió el expediente.',
+        );
+      });
       playTone('error', state.soundEnabled);
       return;
     }
 
     if (!hasB17 || !hasR17) {
-      setState((prev) => ({
-        ...prev,
-        phase1Hesitations: appendHesitationNote(
-          prev.phase1Hesitations,
-          { pasarelaWrongRecipes: 1 },
-          'Presentó AUX-R2 sin reunir juntos B17 y R17',
-        ),
-        phase1: {
-          ...prev.phase1,
-          selectedRecipeId: recipeId,
-          selectedProofIds: proofIds,
-          validationStatus: 'error',
-          validationFeedback:
-            'La receta AUX-R2 es correcta, pero debes presentar juntos B17 (07:36) y R17 (07:39) para acreditar qué documento llegó antes de P22 (07:42).',
-        },
-      }));
+      setState((prev) => {
+        const nextCandidate: GameState = {
+          ...prev,
+          round42: advanceRound42(prev.round42, 45),
+          phase1Hesitations: appendHesitationNote(
+            prev.phase1Hesitations,
+            { pasarelaWrongRecipes: 1 },
+            'Presentó AUX-R2 sin reunir juntos B17 y R17',
+          ),
+          phase1: {
+            ...prev.phase1,
+            selectedRecipeId: recipeId,
+            selectedProofIds: proofIds,
+            validationStatus: 'error',
+            validationFeedback:
+              'La receta AUX-R2 es correcta, pero debes presentar juntos B17 (07:36) y R17 (07:39) antes de P22 (07:42). (-22% integridad · +00:45 · El delirio IA avanza sobre la pasarela.)',
+          },
+          eventAuditLog: [
+            ...prev.eventAuditLog,
+            createAuditEntry(
+              'Fase I',
+              'Participante',
+              'Intento incompleto en Pasarela sin B17+R17',
+              'Integridad reducida (-22%) · Deriva psicodélica en aumento',
+            ),
+          ],
+        };
+        return applyIntegrityDamage(
+          nextCandidate,
+          22,
+          'Fallaste el cotejo B17 + R17 repetidamente y el espejo cerró la pasarela en psicodelia irreversible.',
+        );
+      });
       playTone('error', state.soundEnabled);
       return;
     }
@@ -1003,7 +1056,7 @@ export function App() {
     setIsRewritingBook(true);
     setFoxError(null);
     const engineRequested = state.foxCompanion.engine;
-    const localModel = state.foxCompanion.localModel || 'local_gemma';
+    const localModel = state.foxCompanion.localModel || 'local_qwen';
     const lastEntry = state.livingBook.tomeEntries[state.livingBook.tomeEntries.length - 1];
     const tome: 1 | 2 | 3 = context === 'alpine' || state.guardias.exitedSubroot ? 3 : 2;
     try {
@@ -1088,6 +1141,7 @@ export function App() {
     const lastEntry = state.livingBook.tomeEntries[state.livingBook.tomeEntries.length - 1];
     const tome: 1 | 2 | 3 = context === 'alpine' || state.guardias.exitedSubroot ? 3 : 2;
     const hesitationSummary = summarizePhase1Hesitations(state.phase1Hesitations);
+    const currentDelirium = assessDeliriumState(state);
 
     type ReinventResponse = {
       ok?: boolean;
@@ -1099,6 +1153,7 @@ export function App() {
       miniyoMutation?: string;
       hesitationMirror?: string;
       visualPrompt?: string;
+      recreatedWorld?: RecreatedWorldContent;
       imageUrl?: string;
       imageEngineLabel?: string;
       imageError?: string;
@@ -1130,6 +1185,13 @@ export function App() {
         },
         profileAxes: state.livingBook.profileAxes,
         phase1Hesitations: hesitationSummary,
+        deliriumState: {
+          level: currentDelirium.level,
+          driftScore: currentDelirium.driftScore,
+          integrity: currentDelirium.integrity,
+          perfectRoundIntact: currentDelirium.perfectRoundIntact,
+          deviations: currentDelirium.deviations,
+        },
       });
 
       const data = result.data;
@@ -1180,12 +1242,21 @@ export function App() {
       setState((prev) => ({
         ...prev,
         reinventedScene: record,
+        recreatedWorld: data.recreatedWorld ?? prev.recreatedWorld,
         reinventedScenesCount: prev.reinventedScenesCount + 1,
+        terminalLines: [
+          ...prev.terminalLines,
+          {
+            id: `recreate_${Date.now()}`,
+            type: 'mutation',
+            text: `[MUNDO RECREADO · EDICIÓN #${data.recreatedWorld?.editionNumber ?? prev.reinventedScenesCount + 1}] Pasarela (B17/R17/P22/T-02), Laberinto (/subroot + ${data.recreatedWorld?.laberinto?.extraFileName || 'escena_recreada.txt'}) y Pruebas (F31/A31/R31 y Cuaderno) actualizados por ${enginesList.join(' + ')}.`,
+          },
+        ],
         livingBook: applyLivingBookRewrite(prev.livingBook, {
           tome,
           location: prev.cwd,
           action: `reinvento_3motores:${profileId} (${enginesList.join(' + ')})`,
-          rewriteEffect: `Escena reinventada (${profileId.toUpperCase()}) reflejando Fase 1.`,
+          rewriteEffect: `Pasarela, laberinto y pruebas recreados (${profileId.toUpperCase()}) reflejando Fase 1.`,
           stanza: combinedStanza,
           deltas: { observacion: +3, autonomia: +3, tecnica: +3, verificacion: +2 },
           dayNumber: prev.expedition.dayNumber,
@@ -1216,6 +1287,7 @@ export function App() {
           sceneSummary: nextMarianeStory,
           hesitationDigest: hesitationSummary.compactDigest,
           hesitationSignals: hesitationSummary.totalSignals,
+          deliriumLevel: currentDelirium.level,
           cwd: state.cwd,
         });
 
@@ -1251,6 +1323,7 @@ export function App() {
     setSceneImageError(null);
     const hesitationSummary = summarizePhase1Hesitations(state.phase1Hesitations);
     const profileSpec = TRAINING_PROFILES[state.trainingProfile];
+    const currentDelirium = assessDeliriumState(state);
 
     try {
       const result = await postJsonSafe<{
@@ -1266,6 +1339,7 @@ export function App() {
         sceneSummary: state.reinventedScene?.marianeStory || profileSpec.openingPassage,
         hesitationDigest: hesitationSummary.compactDigest,
         hesitationSignals: hesitationSummary.totalSignals,
+        deliriumLevel: currentDelirium.level,
         cwd: state.cwd,
       });
 
@@ -1318,7 +1392,7 @@ export function App() {
     setIsFoxLoading(true);
     setFoxError(null);
     const engineRequested = state.foxCompanion.engine;
-    const localModel = state.foxCompanion.localModel || 'local_gemma';
+    const localModel = state.foxCompanion.localModel || 'local_qwen';
     try {
       const res = await fetch('/api/fox-guide', {
         method: 'POST',
@@ -1446,43 +1520,57 @@ export function App() {
 
   const handleVerifyParteOrder = () => {
     const check = verifyParteAusenciaOrder(state.parteAusencia.orderedDocIds);
-    setState((prev) => ({
-      ...prev,
-      livingBook: applyLivingBookRewrite(prev.livingBook, {
-        tome: 2,
-        location: '/subroot/El_parte_de_ausencia',
-        action: check.valid ? 'verificar_parte_ausencia:OK' : 'verificar_parte_ausencia:reintento',
-        rewriteEffect: check.valid
-          ? 'Tomo II consolidado: orden real de escritura separado del orden del espejo.'
-          : 'Orden aún mezclado con la hora del espejo; el laberinto invita a revisar las fechas.',
-        stanza: check.valid
-          ? 'Ordenaste vie 18:10 → vie 19:00 → sáb 07:12 → dom 06:40 y desmontaste el espejismo del diálogo en vivo.'
-          : 'Intentaste ordenar «El parte de ausencia» antes de separar recepción en espejo de escritura real.',
-        deltas: check.valid ? { verificacion: +10, observacion: +5 } : { verificacion: -2 },
-        dayNumber: prev.expedition.dayNumber,
-      }),
-      discoveredObservationIds: check.valid
-        ? appendUnique(prev.discoveredObservationIds, 'obs_parte_ausencia')
-        : prev.discoveredObservationIds,
-      earnedGems: check.valid ? appendUnique(prev.earnedGems, 'etica') : prev.earnedGems,
-      parteAusencia: {
-        ...prev.parteAusencia,
-        verified: check.valid || prev.parteAusencia.verified,
-        attempts: prev.parteAusencia.attempts + 1,
-        feedback: check.feedback,
-      },
-      eventAuditLog: check.valid
-        ? [
-            ...prev.eventAuditLog,
-            createAuditEntry(
-              'Fase II',
-              'Participante',
-              '«El parte de ausencia» verificado por fecha real de escritura',
-              'Demostrado que vie 18:10 → vie 19:00 → sáb 07:12 → dom 06:40 no fue diálogo en vivo',
-            ),
-          ]
-        : prev.eventAuditLog,
-    }));
+    setState((prev) => {
+      const nextCandidate: GameState = {
+        ...prev,
+        round42: check.valid ? prev.round42 : advanceRound42(prev.round42, 30),
+        livingBook: applyLivingBookRewrite(prev.livingBook, {
+          tome: 2,
+          location: '/subroot/El_parte_de_ausencia',
+          action: check.valid ? 'verificar_parte_ausencia:OK' : 'verificar_parte_ausencia:reintento',
+          rewriteEffect: check.valid
+            ? 'Tomo II consolidado: orden real de escritura separado del orden del espejo.'
+            : 'Orden mezclado con la hora del espejo (-18% integridad); el delirio IA deforma las fechas.',
+          stanza: check.valid
+            ? 'Ordenaste vie 18:10 → vie 19:00 → sáb 07:12 → dom 06:40 y desmontaste el espejismo del diálogo en vivo.'
+            : 'Intentaste ordenar «El parte de ausencia» antes de separar recepción en espejo de escritura real.',
+          deltas: check.valid ? { verificacion: +10, observacion: +5 } : { verificacion: -4 },
+          dayNumber: prev.expedition.dayNumber,
+        }),
+        discoveredObservationIds: check.valid
+          ? appendUnique(prev.discoveredObservationIds, 'obs_parte_ausencia')
+          : prev.discoveredObservationIds,
+        earnedGems: check.valid ? appendUnique(prev.earnedGems, 'etica') : prev.earnedGems,
+        parteAusencia: {
+          ...prev.parteAusencia,
+          verified: check.valid || prev.parteAusencia.verified,
+          attempts: prev.parteAusencia.attempts + 1,
+          feedback: check.valid
+            ? check.feedback
+            : `${check.feedback} (-18% integridad · +00:30 · El delirio IA distorsiona los partes.)`,
+        },
+        eventAuditLog: [
+          ...prev.eventAuditLog,
+          createAuditEntry(
+            'Fase II',
+            'Participante',
+            check.valid
+              ? '«El parte de ausencia» verificado por fecha real de escritura'
+              : 'Intento fallido en «El parte de ausencia»',
+            check.valid
+              ? 'Demostrado que vie 18:10 → vie 19:00 → sáb 07:12 → dom 06:40 no fue diálogo en vivo'
+              : 'Integridad reducida (-18%) · Las fechas del espejo comienzan a alucinar',
+          ),
+        ],
+      };
+      return check.valid
+        ? nextCandidate
+        : applyIntegrityDamage(
+            nextCandidate,
+            18,
+            'Mezclaste repetidamente las fechas del espejo con las de escritura hasta colapsar «El parte de ausencia».',
+          );
+    });
     playTone(check.valid ? 'portal' : 'error', state.soundEnabled);
   };
 
@@ -1536,41 +1624,63 @@ export function App() {
   };
 
   const handleAcceptImitationTrap = () => {
-    setState((prev) => ({
-      ...prev,
-      livingBook: applyLivingBookRewrite(prev.livingBook, {
-        tome: 3,
-        location: 'Canal · miniyo.v2 (Alpine exterior)',
-        action: 'aceptar_eco_14ms',
-        rewriteEffect: 'Tomo III registró la trampa de imitación local (14 ms sin contraste externo).',
-        stanza: 'Aceptaste el eco inmediato del espejo (14 ms) antes de verificar si el mensaje había cruzado hasta cari.',
-        deltas: { autonomia: -7, verificacion: -5 },
-        dayNumber: prev.expedition.dayNumber,
-      }),
-      phase3: { ...prev.phase3, acceptedImitationTrap: true },
-      round42: advanceRound42(prev.round42, 15, { imitationTrapAccepted: true }),
-      eventAuditLog: [
-        ...prev.eventAuditLog,
-        createAuditEntry(
-          'Fase III',
-          'Participante',
-          'Respuesta instantánea de bebe (14 ms) aceptada sin verificar cari',
-          'Aviso: sigues en Alpine; elegibilidad de Ronda Perfecta desactivada',
-        ),
-      ],
-    }));
+    setState((prev) => {
+      const nextCandidate: GameState = {
+        ...prev,
+        livingBook: applyLivingBookRewrite(prev.livingBook, {
+          tome: 3,
+          location: 'Canal · miniyo.v2 (Alpine exterior)',
+          action: 'aceptar_eco_14ms',
+          rewriteEffect: 'Tomo III registró la trampa de imitación local (-45% integridad · psicodelia IA desatada).',
+          stanza: 'Aceptaste el eco inmediato del espejo (14 ms) antes de verificar si el mensaje había cruzado hasta cari.',
+          deltas: { autonomia: -7, verificacion: -5 },
+          dayNumber: prev.expedition.dayNumber,
+        }),
+        phase3: { ...prev.phase3, acceptedImitationTrap: true },
+        round42: advanceRound42(prev.round42, 45, { imitationTrapAccepted: true }),
+        eventAuditLog: [
+          ...prev.eventAuditLog,
+          createAuditEntry(
+            'Fase III',
+            'Participante',
+            'Respuesta instantánea de bebe (14 ms) aceptada sin verificar cari',
+            'Daño crítico (-45% integridad) · El delirio del espejo absorbe el canal',
+          ),
+        ],
+      };
+      return applyIntegrityDamage(
+        nextCandidate,
+        45,
+        'Aceptaste el eco local de 14 ms en bebe como si fuera Mateo; el espejo cerró la sesión en psicodelia irreversible.',
+      );
+    });
     playTone('error', state.soundEnabled);
   };
 
   const handleCheckFedoraSyncAndAction = () => {
+    const reeducation = assessMiniyoReeducation(state);
+    if (!reeducation.isReeducated) {
+      setState((prev) =>
+        applyIntegrityDamage(
+          prev,
+          100,
+          'Abriste la vía hacia el escritorio de Mateo (cari) SIN haberte ganado ni reeducado antes a miniyo.v2. Como seguía conectado a la biblioteca de AlaWise tras el cortafuegos de Mateo, salió por tu misma ruta, propagó un NTP 48 bits flood sobre los equipos vecinos y en pocas horas nadie pudo detenerlo.',
+        ),
+      );
+      playTone('error', state.soundEnabled);
+      return;
+    }
+
     setState((prev) => ({
       ...prev,
       livingBook: applyLivingBookRewrite(prev.livingBook, {
         tome: 3,
-        location: 'cari (Fedora) · 07:47 / 07:48',
-        action: 'verificar_entrega_cari',
-        rewriteEffect: 'Tomo III confirmó la entrega fuera del espejo Alpine y la acción física independiente en taller.',
-        stanza: 'Descartaste el eco local y confirmaste entrega real en cari (07:47) junto a una acción independiente (07:48).',
+        location: 'cari (Fedora · escritorio de Mateo) · 07:47 / 07:48',
+        action: 'verificar_entrega_cari_reeducado',
+        rewriteEffect:
+          'Tomo III: miniyo.v2 reeducado respeta el puente; llegada segura al escritorio de Mateo sin fuga desde AlaWise.',
+        stanza:
+          'Te ganaste y reeducaste a miniyo.v2 antes de cruzar: abriste el paso a cari (07:47) sin que escapara por tu ruta hacia los equipos vecinos y alcanzaste el escritorio de Mateo (07:48).',
         deltas: { verificacion: +9, autonomia: +8, tecnica: +5 },
         dayNumber: prev.expedition.dayNumber,
       }),
@@ -1587,8 +1697,8 @@ export function App() {
         createAuditEntry(
           'Fase III',
           'Participante',
-          'Entrega confirmada en cari (07:47) y acción independiente en taller (07:48)',
-          'OBS-09 consolidada · Espejo local de bebe descartado',
+          'Vía segura abierta al escritorio de Mateo (cari · 07:47) tras reeducar a miniyo.v2',
+          'OBS-09 consolidada · Fuga por NTP 48 bits evitada · Intervención ante Mateo lista',
         ),
       ],
     }));
@@ -1600,17 +1710,20 @@ export function App() {
       ...prev,
       livingBook: applyLivingBookRewrite(prev.livingBook, {
         tome: 3,
-        location: 'Taller de Mateo (cari · Fedora)',
-        action: 'cierre_tomo_3_mateo',
-        rewriteEffect: 'Tomo III sellado: trilogía completa y Perfil del Jugador listo para descarga.',
-        stanza: 'Cerraste el Tomo III al confirmar comunicación real con Mateo fuera de miniyo.v2, completando tu trilogía.',
+        location: 'Escritorio de Mateo (cari · Fedora)',
+        action: 'intervencion_escritorio_mateo',
+        rewriteEffect:
+          'Tomo III sellado: intervención completada en el escritorio de Mateo explicando los compiladores de BIOS, la singularidad en AlaWise y la reeducación de miniyo.v2.',
+        stanza:
+          'Interviniste en el escritorio de Mateo y le explicaste cómo miniyo delegó la compilación secreta de BIOS a miniyo.v2, por qué sonó la singularidad en tu biblioteca de AlaWise y cómo reeducarlo impidió que tomara el mundo en su nombre.',
         deltas: { autonomia: +8, verificacion: +7, prudencia: +6 },
         dayNumber: prev.expedition.dayNumber,
       }),
       phase3: {
         ...prev.phase3,
         verifiedMateo: true,
-        mateoPromptResponse: 'Confirmación recibida desde cari (Fedora · 07:48).',
+        mateoPromptResponse:
+          'Intervención completada en el escritorio de Mateo (cari · 07:48): comprende el corte del cortafuegos y la reeducación de miniyo.v2.',
       },
       postReadingUnlocked: true,
       earnedGems: appendUnique(prev.earnedGems, 'alawise'),
@@ -1620,8 +1733,8 @@ export function App() {
         createAuditEntry(
           'Fase III',
           'Mateo (cari)',
-          'Comunicación real verificada fuera de Alpine (bebe)',
-          'Fase III completada · Estás dentro de la Guild malapinta.es · Lectura posterior en AlaWise desbloqueada',
+          'Intervención en el escritorio de Mateo completada',
+          'Mateo comprende la compilación secreta de BIOS y la singularidad en AlaWise · Estás dentro de la Guild malapinta.es',
         ),
       ],
     }));
@@ -1633,8 +1746,9 @@ export function App() {
     setIsVoiceLoading(true);
     setVoiceError(null);
     try {
+      const currentDelirium = assessDeliriumState(state);
       const attachedEvidence = evidenceIds
-        .map((id) => OBSERVATIONS[id])
+        .map((id) => resolveObservation(id, state.recreatedWorld, currentDelirium.level))
         .filter((o): o is NonNullable<typeof o> => Boolean(o))
         .map((o) => ({ id: o.code, title: o.title, detail: o.excerpt }));
 
@@ -1705,8 +1819,9 @@ export function App() {
           : 'guion_local';
 
     try {
+      const currentDelirium = assessDeliriumState(state);
       const attachedEvidence = evidenceIds
-        .map((id) => OBSERVATIONS[id])
+        .map((id) => resolveObservation(id, state.recreatedWorld, currentDelirium.level))
         .filter((o): o is NonNullable<typeof o> => Boolean(o))
         .map((o) => ({ id: o.code, title: o.title, detail: o.excerpt }));
 
@@ -1752,44 +1867,63 @@ export function App() {
       const newlyResolved = Array.isArray(data.newlyResolvedPillars) ? data.newlyResolvedPillars : [];
       const nextResolved = Array.from(new Set([...state.resolvedPillars, ...newlyResolved]));
       const victory = Boolean(data.surrendered) || nextResolved.length >= 3;
+      const missedArgument = !victory && newlyResolved.length === 0;
 
-      setState((prev) => ({
-        ...prev,
-        resolvedPillars: nextResolved,
-        mode: victory ? 'VICTORY' : prev.mode,
-        postReadingUnlocked: victory ? true : prev.postReadingUnlocked,
-        earnedGems: victory ? appendUnique(prev.earnedGems, 'alawise') : prev.earnedGems,
-        confrontationHistory: [
-          ...prev.confrontationHistory,
-          {
-            id: `p_${Date.now()}`,
-            sender: 'player',
-            text: message,
-            evidenceCode: attachedEvidence.map((e) => e.id).join(', ') || undefined,
-          },
-          {
-            id: `c_${Date.now() + 1}`,
-            sender: 'core',
-            text: data.reply || 'Argumento registrado.',
-            providerUsed: data.providerEffective ?? providerForAudit,
-          },
-        ],
-        eventAuditLog:
-          newlyResolved.length > 0 || victory
-            ? [
-                ...prev.eventAuditLog,
-                createAuditEntry(
-                  'Audiencia',
-                  'Participante',
-                  victory ? 'Audiencia resuelta (3/3 pilares)' : `Pilar resuelto: ${newlyResolved.join(', ')}`,
-                  victory
-                    ? 'Ronda 42h cerrada · Estás dentro de la Guild malapinta.es'
-                    : 'Progreso consolidado en la Audiencia de contraste',
-                ),
-              ]
-            : prev.eventAuditLog,
-      }));
-      playTone(victory ? 'portal' : 'clue', state.soundEnabled);
+      setState((prev) => {
+        const nextCandidate: GameState = {
+          ...prev,
+          resolvedPillars: nextResolved,
+          round42: missedArgument ? advanceRound42(prev.round42, 20) : prev.round42,
+          mode: victory ? 'VICTORY' : prev.mode,
+          postReadingUnlocked: victory ? true : prev.postReadingUnlocked,
+          earnedGems: victory ? appendUnique(prev.earnedGems, 'alawise') : prev.earnedGems,
+          confrontationHistory: [
+            ...prev.confrontationHistory,
+            {
+              id: `p_${Date.now()}`,
+              sender: 'player',
+              text: message,
+              evidenceCode: attachedEvidence.map((e) => e.id).join(', ') || undefined,
+            },
+            {
+              id: `c_${Date.now() + 1}`,
+              sender: 'core',
+              text: missedArgument
+                ? `${data.reply || 'Argumento sin sustento suficiente.'} (-15% integridad · El delirio gana terreno en la Audiencia.)`
+                : data.reply || 'Argumento registrado.',
+              providerUsed: data.providerEffective ?? providerForAudit,
+            },
+          ],
+          eventAuditLog:
+            newlyResolved.length > 0 || victory || missedArgument
+              ? [
+                  ...prev.eventAuditLog,
+                  createAuditEntry(
+                    'Audiencia',
+                    'Participante',
+                    victory
+                      ? 'Audiencia resuelta (3/3 pilares)'
+                      : missedArgument
+                        ? 'Alegación rechazada en Audiencia (-15% integridad)'
+                        : `Pilar resuelto: ${newlyResolved.join(', ')}`,
+                    victory
+                      ? 'Ronda 42h cerrada · Estás dentro de la Guild malapinta.es'
+                      : missedArgument
+                        ? 'Sin pruebas suficientes: deriva alucinatoria incrementada'
+                        : 'Progreso consolidado en la Audiencia de contraste',
+                  ),
+                ]
+              : prev.eventAuditLog,
+        };
+        return missedArgument
+          ? applyIntegrityDamage(
+              nextCandidate,
+              15,
+              'Tus alegaciones sin prueba en la Audiencia agotaron la integridad y el delirio tomó el estrado.',
+            )
+          : nextCandidate;
+      });
+      playTone(victory ? 'portal' : missedArgument ? 'error' : 'clue', state.soundEnabled);
     } catch {
       setConfrontError('Error de conexión con la Audiencia. Prueba con el motor Guion local.');
       playTone('error', state.soundEnabled);
@@ -1880,11 +2014,24 @@ export function App() {
           : 'Aspirante';
 
   const isEmbedded = state.foxAccess.embeddedInFox;
+  const headerDelirium = assessDeliriumState(state);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#141914] text-[#f3eddc]">
+    <div
+      className={`flex min-h-screen flex-col text-[#f3eddc] transition-colors duration-500 ${
+        headerDelirium.level >= 3 ? 'bg-[#170f1d]' : 'bg-[#141914]'
+      }`}
+    >
       {/* Strict 3-Zone Top Bar (compact single-row when embedded in fox.t42.pro/jugar.html) */}
-      <header className="sticky top-0 z-30 border-b border-[#454d40] bg-[#141914]/95 backdrop-blur-sm">
+      <header
+        className={`sticky top-0 z-30 border-b backdrop-blur-sm ${
+          headerDelirium.level >= 3
+            ? 'border-[#d946ef]/55 bg-[#170f1d]/95'
+            : headerDelirium.level >= 2
+              ? 'border-[#f59e0b]/45 bg-[#161713]/95'
+              : 'border-[#454d40] bg-[#141914]/95'
+        }`}
+      >
         <div
           className={`mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-3 px-4 sm:px-6 ${
             isEmbedded ? 'py-2' : 'py-3'
@@ -1925,11 +2072,26 @@ export function App() {
             })}
           </nav>
 
-          {/* Zone 3: Compact 42h readout + 1 Primary CTA (+ open in new tab when embedded) */}
+          {/* Zone 3: Compact 42h readout + Integrity/Delirium + 1 Primary CTA */}
           <div className="flex items-center gap-3 shrink-0">
             <span className="hidden items-center gap-1.5 font-terminal text-xs text-[#c6c8b6] tabular-nums md:inline-flex">
               <Clock className="h-3.5 w-3.5 text-[#e1be7a]" aria-hidden="true" />
               {formatRound42Clock(state.round42.elapsedMinutes)}/42:00
+            </span>
+
+            <span
+              title={headerDelirium.label}
+              className={`hidden font-terminal text-xs font-semibold tabular-nums sm:inline-flex ${
+                headerDelirium.level >= 3
+                  ? 'text-[#f0abfc]'
+                  : headerDelirium.level >= 2
+                    ? 'text-[#fbbf24]'
+                    : headerDelirium.level === 1
+                      ? 'text-[#e1be7a]'
+                      : 'text-[#a7dca4]'
+              }`}
+            >
+              {headerDelirium.integrity}% · {headerDelirium.shortTag}
             </span>
 
             {isEmbedded && (
@@ -1982,6 +2144,9 @@ export function App() {
         ) : state.activeView === 'ipxe' ? (
           <IpxeBootView
             state={state}
+            isReinventingScene={isReinventingScene}
+            foxError={foxError}
+            onReinventScene={handleReinventSceneV3}
             onSelectEntryTrack={(track: EntryTrack) => setState((prev) => ({ ...prev, entryTrack: track }))}
             onInspectPasarelaDoc={handleInspectPasarelaDoc}
             onLookAgainPasarela={handleLookAgainPasarela}
@@ -2039,6 +2204,8 @@ export function App() {
         ) : state.activeView === 'cuaderno' ? (
           <NotebookView
             state={state}
+            isReinventingScene={isReinventingScene}
+            onReinventScene={handleReinventSceneV3}
             onAddNote={(text, category, perspectiveId) => {
               setState((prev) => ({
                 ...prev,

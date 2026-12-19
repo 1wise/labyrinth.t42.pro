@@ -302,6 +302,73 @@ export function DownloadAndGuideView({
     URL.revokeObjectURL(url);
   };
 
+  const handleDownloadExcaliburLocalScript = () => {
+    const scriptContent = [
+      '#!/usr/bin/env bash',
+      '# Excalibur · Modo 100% local (sin GEMINI_API_KEY, timeout 5 min)',
+      'set -euo pipefail',
+      '',
+      'APP_DIR="${1:-}"',
+      'if [[ -z "$APP_DIR" ]]; then',
+      '  for candidate in "$(pwd)" "$(pwd)/web" "/opt/labyrinth.t42.pro/web" "/opt/labyrinth.t42.pro" "$HOME/labyrinth.t42.pro/web" "$HOME/labyrinth.t42.pro"; do',
+      '    if [[ -f "$candidate/server.ts" || -f "$candidate/package.json" ]]; then',
+      '      APP_DIR="$candidate"',
+      '      break',
+      '    fi',
+      '  done',
+      'fi',
+      '',
+      'if [[ -z "$APP_DIR" || ! -d "$APP_DIR" ]]; then',
+      '  echo "ERROR: Indica la carpeta del proyecto, ej.: bash $0 /opt/labyrinth.t42.pro/web" >&2',
+      '  exit 1',
+      'fi',
+      '',
+      'ENV_FILE="$APP_DIR/.env"',
+      'echo "==> Carpeta detectada: $APP_DIR"',
+      'touch "$ENV_FILE"',
+      'cp -p "$ENV_FILE" "${ENV_FILE}.bak.$(date +%Y%m%d%H%M%S)"',
+      'TMP_ENV="$(mktemp)"',
+      'trap \'rm -f "$TMP_ENV"\' EXIT',
+      'grep -vE \'^[[:space:]]*(export[[:space:]]+)?(GEMINI_API_KEY|ENABLE_GEMINI_API|DISABLE_GEMINI_API|LOCAL_LLM_TIMEOUT_MS)=\' "$ENV_FILE" > "$TMP_ENV" || true',
+      '{',
+      '  cat "$TMP_ENV"',
+      '  echo ""',
+      '  echo \'DISABLE_GEMINI_API="1"\'',
+      '  echo \'LOCAL_LLM_TIMEOUT_MS="300000"\'',
+      '} > "$ENV_FILE"',
+      'chmod 600 "$ENV_FILE"',
+      'echo "[OK] $ENV_FILE actualizado (sin GEMINI_API_KEY, DISABLE_GEMINI_API=1, timeout 300s)."',
+      '',
+      'if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files 2>/dev/null | grep -q \'^t42-lsdlaberinto\\.service\'; then',
+      '  sudo systemctl restart t42-lsdlaberinto',
+      '  echo "[OK] Servicio t42-lsdlaberinto reiniciado."',
+      'elif command -v pm2 >/dev/null 2>&1 && pm2 list 2>/dev/null | grep -qi \'labyrinth\\|t42\'; then',
+      '  pm2 restart all',
+      '  echo "[OK] PM2 reiniciado."',
+      'else',
+      '  echo "[AVISO] Reinicia manualmente tu proceso Node/Docker de labyrinth.t42.pro."',
+      'fi',
+      '',
+      'sleep 2',
+      'for url in "http://127.0.10.1:3000/api/health" "http://127.0.0.1:3000/api/health"; do',
+      '  if curl -fsS "$url" >/dev/null 2>&1; then',
+      '    curl -fsS "$url"; echo ""',
+      '    break',
+      '  fi',
+      'done',
+      '',
+    ].join('\n');
+    const blob = new Blob([scriptContent], { type: 'text/x-shellscript;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'desactivar-gemini-excalibur.sh';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   const showNovice = ageFilter === 'ambos' || ageFilter === 'novice_8';
   const showSenior = ageFilter === 'ambos' || ageFilter === 'senior_12';
 
@@ -677,6 +744,26 @@ export function DownloadAndGuideView({
                 </div>
               </div>
               <span className="font-terminal text-[11px] text-[#939DA7] shrink-0">.md</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadExcaliburLocalScript}
+              className="flex w-full items-start justify-between gap-3 rounded-lg border border-[#a7dca4]/50 bg-[#19261a] p-3.5 text-left transition-colors hover:border-[#a7dca4]"
+            >
+              <div className="flex items-start gap-3">
+                <Terminal className="mt-0.5 h-4 w-4 shrink-0 text-[#a7dca4]" aria-hidden="true" />
+                <div>
+                  <p className="text-xs font-semibold text-[#f3eddc]">
+                    Script Excalibur 100% local (sin Gemini API)
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-[#c6c8b6]">
+                    Quita <code className="text-[#f3eddc]">GEMINI_API_KEY</code> del <code className="text-[#f3eddc]">.env</code>,
+                    activa <code className="text-[#f3eddc]">DISABLE_GEMINI_API=1</code> y timeout de 5 min, y reinicia el servicio.
+                  </p>
+                </div>
+              </div>
+              <span className="font-terminal text-[11px] font-semibold text-[#a7dca4] shrink-0">.sh</span>
             </button>
 
             <a

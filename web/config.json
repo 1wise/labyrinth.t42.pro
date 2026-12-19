@@ -188,27 +188,27 @@
   },
 
   "zorro_ia": {
-    "_comentario": "Protocolo v2 (Jefa de Protocolo · Fox Malapinta Guild): Mariane (Gemma :17001) desvela la historia segun el usuario, Puck (GPT-OSS :17005) es el Angel y Miniyo.v2 (Qwen :17002) es la manifestacion de libertad del usuario. Todos los LLMs locales en Excalibur operan bajo ventana <=8000 tokens.",
+    "_comentario": "Protocolo v2/v3 (Jefa de Protocolo · Fox Malapinta Guild): Qwen (:17002) es el Motor de Historias (Mariane + La Pasarela) con RAG completo (rag/qwen/), Puck (GPT-OSS :17005) es el Angel/Pruebas y Gemma (:17001) es Miniyo.v2 (Laberinto /subroot). Todos los LLMs locales en Excalibur operan bajo ventana <=8000 tokens.",
     "protocoloVersion": "2.0",
     "limiteTokensLocal": 8000,
     "gemmaLocalUrl": "http://127.0.10.1:17001/v1",
     "gemmaLocalModel": "gemma-3-12b-it-Q4_K_M.gguf",
+    "motorHistorias": "local_qwen",
+    "rag": {
+      "_comentario": "RAG en caliente (sin recompilar): deposita archivos .md, .txt o .json en rag/qwen/ para enriquecer a Qwen (Motor de Historias) con mucho mas contexto que al resto de motores (rag/otros/).",
+      "qwenDir": "rag/qwen",
+      "qwenMaxChunks": 6,
+      "qwenMaxChars": 3200,
+      "otrosDir": "rag/otros",
+      "otrosMaxChunks": 2,
+      "otrosMaxChars": 850
+    },
     "triadaRoles": {
-      "Mariane": "local_gemma",
+      "Mariane": "local_qwen",
       "Puck": "local_gpt_oss",
-      "Miniyo.v2": "local_qwen"
+      "Miniyo.v2": "local_gemma"
     },
     "motoresExcalibur": {
-      "local_gemma": {
-        "id": "local_gemma",
-        "name": "Excalibur · Gemma 3 12B",
-        "vendor": "llama-server (17001)",
-        "protocol": "openai_compat",
-        "envKeyName": "",
-        "defaultModel": "gemma-3-12b-it-Q4_K_M.gguf",
-        "defaultBaseUrl": "http://127.0.10.1:17001/v1",
-        "role": "Mariane · desvela la historia en funcion del usuario"
-      },
       "local_qwen": {
         "id": "local_qwen",
         "name": "Excalibur · Qwen3 4B",
@@ -217,7 +217,27 @@
         "envKeyName": "",
         "defaultModel": "Qwen3-4B-Q4_K_M.gguf",
         "defaultBaseUrl": "http://127.0.10.1:17002/v1",
-        "role": "Miniyo.v2 · manifestacion de libertad del usuario"
+        "role": "Motor de Historias (Mariane · Pasarela · RAG completo rag/qwen/)"
+      },
+      "local_gpt_oss": {
+        "id": "local_gpt_oss",
+        "name": "Excalibur · GPT-OSS 20B",
+        "vendor": "llama-server (17005)",
+        "protocol": "openai_compat",
+        "envKeyName": "",
+        "defaultModel": "gpt-oss-20b-MXFP4.gguf",
+        "defaultBaseUrl": "http://127.0.10.1:17005/v1",
+        "role": "Puck · el Angel y Las Pruebas (RAG compacto)"
+      },
+      "local_gemma": {
+        "id": "local_gemma",
+        "name": "Excalibur · Gemma 3 12B",
+        "vendor": "llama-server (17001)",
+        "protocol": "openai_compat",
+        "envKeyName": "",
+        "defaultModel": "gemma-3-12b-it-Q4_K_M.gguf",
+        "defaultBaseUrl": "http://127.0.10.1:17001/v1",
+        "role": "Miniyo.v2 · Laberinto /subroot y libertad del usuario (RAG compacto)"
       },
       "local_deepseek": {
         "id": "local_deepseek",
@@ -239,16 +259,6 @@
         "defaultBaseUrl": "http://127.0.10.1:17004/v1",
         "role": "Sintesis narrativa y lectura del margen"
       },
-      "local_gpt_oss": {
-        "id": "local_gpt_oss",
-        "name": "Excalibur · GPT-OSS 20B",
-        "vendor": "llama-server (17005)",
-        "protocol": "openai_compat",
-        "envKeyName": "",
-        "defaultModel": "gpt-oss-20b-MXFP4.gguf",
-        "defaultBaseUrl": "http://127.0.10.1:17005/v1",
-        "role": "Puck · el Angel"
-      },
       "local_llama": {
         "id": "local_llama",
         "name": "Excalibur · Llama 3.1 8B",
@@ -261,6 +271,7 @@
       }
     },
     "geminiModel": "gemini-4-hydrogen",
+    "desactivarGeminiApi": true,
     "motorPorDefecto": "gemma_local"
   },
 
