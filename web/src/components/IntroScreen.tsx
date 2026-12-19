@@ -188,8 +188,9 @@ export function IntroScreen({
               <span className="font-editorial text-lg font-semibold tracking-tight text-[#f3eddc]">
                 La saga del Laberinto
               </span>
-              <span className="hidden font-terminal text-xs text-[#c6c8b6] sm:inline">
-                · Pasarela SSH → miniyo.v2 (/subroot)
+              <span className="font-terminal text-xs text-[#e1be7a]">v2.9.0 · Protocolo v2</span>
+              <span className="hidden font-terminal text-xs text-[#c6c8b6] lg:inline">
+                · Mariane (Gemma) · Puck (GPT-OSS · Ángel) · Miniyo.v2 (Qwen · Libertad)
               </span>
             </div>
 
@@ -219,7 +220,8 @@ export function IntroScreen({
         <div className="border-b border-[#454d40] bg-[#182017]">
           <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-3 px-5 py-2.5 text-xs">
             <span className="font-terminal text-[#c6c8b6]">
-              Pasarela SSH → <strong className="text-[#f3eddc]">miniyo.v2</strong> · Ronda{' '}
+              labyrinth.t42.pro <strong className="text-[#e1be7a]">v2.9.0</strong> · Protocolo v2 →{' '}
+              <strong className="text-[#f3eddc]">miniyo.v2</strong> · Ronda{' '}
               <span className="text-[#e1be7a]">{formatRoundClock(round42.elapsedMinutes)}/42:00</span>
             </span>
             <div className="flex items-center gap-3">
@@ -259,9 +261,9 @@ export function IntroScreen({
               done: foxAccess.verified,
             },
             {
-              num: 'Tomo II · ~2 h salir del laberinto /subroot',
-              title: 'Guía a Mariane por SSH → miniyo.v2 (libro vivo)',
-              desc: 'Mariane, zorra protagonista (Gemma local o Gemini API), entra en /subroot: tu equipo la guía, cada jugada reescribe folio_vivo.txt y Puck orienta el camino.',
+              num: 'Tomo II · Protocolo v2 · Tríada Excalibur (≤8K tok)',
+              title: 'Mariane (Gemma) · Puck (GPT-OSS) · Miniyo.v2 (Qwen)',
+              desc: 'Mariane desvela la historia según el usuario, Puck guarda el margen como el Ángel y Miniyo.v2 encarna tu libertad: juntos reescriben historias auténticas a cada jugada desde el libro de fox.t42.pro.',
               active: foxAccess.verified && livingBook.rewriteCount > 0,
               done: state.parteAusencia.verified || state.guardias.exitedSubroot,
             },
@@ -320,8 +322,8 @@ export function IntroScreen({
               </h1>
               <p className="text-sm leading-relaxed text-[#c6c8b6]">
                 {foxAccess.verified
-                  ? 'Entra a /subroot: tu equipo guía a Mariane (Gemma local, Gemini API o Guion local) sobre el terminal SSH real mientras el libro se reescribe a cada jugada.'
-                  : 'La protagonista aquí es Mariane (zorra) dentro de miniyo.v2, y tú o tu equipo debéis guiarla paso a paso por el motor SSH real junto a Puck. Pega tu clave de fox.t42.pro, acredita tu billete o entra al instante con la clave demo.'}
+                  ? 'Entra a /subroot: Mariane (Gemma :17001), Puck el Ángel (GPT-OSS :17005) y Miniyo.v2 (Qwen :17002) reescriben el libro vivo a cada jugada sobre tu clave de fox.t42.pro, alimentando tu dosier de la Fox Malapinta Guild.'
+                  : 'Protocolo v2 (Jefa de Protocolo · Fox Malapinta Guild): a partir del libro que trae la pasarela fox.t42.pro, Mariane (Gemma), Puck (GPT-OSS, el Ángel) y Miniyo.v2 (Qwen, tu libertad) reescriben historias auténticas en cada jugada dentro del límite de 8.000 tokens.'}
               </p>
             </div>
 

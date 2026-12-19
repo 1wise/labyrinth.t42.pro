@@ -97,11 +97,11 @@ export function BetaHubSection({ state, onJumpToView, onImportSession }: BetaHub
   const handleExportBetaReport = () => {
     const report = {
       schemaVersion: 't42-beta-v1',
-      appVersion: '2.8.0',
+      appVersion: '2.9.0',
       exportedAt: new Date().toISOString(),
       platform: 'labyrinth.t42.pro',
       contactEmail: 'jeeves@t42.pro',
-      repository: 'https://github.com/1wise/labyrinth.t42.pro/tree/integration/labyrinth-t42d/web',
+      repository: 'https://github.com/1wise/labyrinth.t42.pro/tree/edicion/mariane-2.9.0/web',
       betaProgress: {
         doneObjectives,
         totalObjectives,

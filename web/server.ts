@@ -664,13 +664,13 @@ async function startServer() {
 
     if (!isSafeGitBranch(newBranch)) {
       res.status(400).json({
-        error: 'Nombre de rama no válido. Usa solo letras, números, puntos, guiones o barras (ej.: edicion/mariane-2.8.0).',
+        error: 'Nombre de rama no válido. Usa solo letras, números, puntos, guiones o barras (ej.: edicion/mariane-2.9.0).',
       });
       return;
     }
     if (!isSafeGitTag(releaseTag)) {
       res.status(400).json({
-        error: 'Nombre de etiqueta no válido. Usa un formato como v2.8.0 (solo letras, números, puntos o guiones).',
+        error: 'Nombre de etiqueta no válido. Usa un formato como v2.9.0 (solo letras, números, puntos o guiones).',
       });
       return;
     }

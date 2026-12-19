@@ -1722,7 +1722,7 @@ export function App() {
         <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-4 px-4 py-4 text-xs text-[#c6c8b6] sm:px-6">
           <div className="flex flex-wrap items-center gap-3 font-terminal">
             <span>
-              labyrinth.t42.pro <strong className="text-[#f3eddc]">v2.8.0</strong> · miniyo.v2:{' '}
+              labyrinth.t42.pro <strong className="text-[#f3eddc]">v2.9.0</strong> · Protocolo v2 · miniyo.v2:{' '}
               <strong className="text-[#a7dca4]">Reescritura #{state.livingBook.rewriteCount}</strong>
             </span>
             <span aria-hidden="true">·</span>
