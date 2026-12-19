@@ -1,36 +1,56 @@
 import { useState, type FormEvent } from 'react';
-import { AlertTriangle, Compass, Cpu, Play, Send, Sparkles } from 'lucide-react';
-import type { FoxGuideEngine, GameState } from '../types/game';
+import { AlertTriangle, BookOpen, Compass, Cpu, Play, Send, Sparkles } from 'lucide-react';
+import type { BookRewriteVoice, FoxGuideEngine, GameState, LocalLlmModelId } from '../types/game';
 
 interface FoxGuidePanelProps {
   state: GameState;
   context: 'laberinto' | 'alpine';
   isLoading: boolean;
+  isRewritingBook?: boolean;
   errorMsg: string | null;
   onSelectEngine: (engine: FoxGuideEngine) => void;
+  onSelectLocalModel?: (model: LocalLlmModelId) => void;
   onSendGuidance: (guidance: string, context: 'laberinto' | 'alpine') => void;
+  onRewriteBookWithAi?: (
+    voice: BookRewriteVoice,
+    context: 'laberinto' | 'alpine',
+    playerNote?: string,
+  ) => void;
   onConfirmCommand: (cmd: string) => void;
 }
 
 const ENGINE_OPTIONS: Array<{ id: FoxGuideEngine; label: string; hint: string }> = [
-  { id: 'gemma_local', label: 'Gemma local', hint: 'gemma-3-12b-it · Ollama / Excalibur' },
-  { id: 'gemini_api', label: 'Gemini API', hint: 'Proxy seguro en servidor' },
-  { id: 'guion_local', label: 'Guion local', hint: 'Sin conexión' },
+  { id: 'gemma_local', label: 'Excalibur 8K', hint: '6 llama-server locales en Excalibur (127.0.10.1:17001-17006 · ≤8000 tok)' },
+  { id: 'gemini_api', label: 'Gemini API', hint: 'Proxy seguro en servidor · Protocolo v2' },
+  { id: 'guion_local', label: 'Guion local', hint: 'Sin conexión · Protocolo v2' },
+];
+
+const LOCAL_MODEL_OPTIONS: Array<{ id: LocalLlmModelId; label: string }> = [
+  { id: 'local_gemma', label: 'Gemma 3 12B (:17001) · Mariane (historia)' },
+  { id: 'local_gpt_oss', label: 'GPT-OSS 20B (:17005) · Puck (el Ángel)' },
+  { id: 'local_qwen', label: 'Qwen3 4B (:17002) · Miniyo.v2 (libertad)' },
+  { id: 'local_deepseek', label: 'DeepSeek R1 7B (:17003) · Auditoría' },
+  { id: 'local_ministral', label: 'Ministral 3 8B (:17004) · Margen' },
+  { id: 'local_llama', label: 'Llama 3.1 8B (:17006) · Contraste' },
 ];
 
 export function FoxGuidePanel({
   state,
   context,
   isLoading,
+  isRewritingBook = false,
   errorMsg,
   onSelectEngine,
+  onSelectLocalModel,
   onSendGuidance,
+  onRewriteBookWithAi,
   onConfirmCommand,
 }: FoxGuidePanelProps) {
   const [guidanceInput, setGuidanceInput] = useState('');
   const { foxCompanion, expedition } = state;
   const lastTurn = foxCompanion.history[foxCompanion.history.length - 1] ?? null;
   const lsAliasActive = !state.neutralizedAliases.includes('ls');
+  const activeLocalModel: LocalLlmModelId = foxCompanion.localModel || 'local_gemma';
 
   const quickPrompts =
     context === 'alpine'
@@ -59,7 +79,7 @@ export function FoxGuidePanel({
 
   return (
     <section
-      aria-label="Guía a Mariane (zorra protagonista)"
+      aria-label="Guía a Mariane (zorra protagonista) · Protocolo v2"
       className="rounded-xl border border-[#454d40] bg-[#1c231b] p-4 sm:p-5 space-y-3.5"
     >
       {/* Top Row: Fox identity + Engine segmented selector */}
@@ -67,10 +87,10 @@ export function FoxGuidePanel({
         <div className="space-y-0.5">
           <div className="flex items-center gap-2 font-terminal text-xs text-[#e1be7a]">
             <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Mariane (zorra) · Protagonista guiada en miniyo.v2</span>
+            <span>Mariane (zorra) · Protocolo v2 (≤8000 tok)</span>
           </div>
           <p className="font-terminal text-[11px] text-[#c6c8b6] tabular-nums">
-            Pasos guiados en equipo: {foxCompanion.guidedMovesCount} · Sala: {state.cwd} · Ninguna IA altera el expediente sin tu confirmación
+            Pasos guiados: {foxCompanion.guidedMovesCount} · Sala: {state.cwd} · Libro vivo #{state.livingBook.rewriteCount}
           </p>
         </div>
 
@@ -100,13 +120,39 @@ export function FoxGuidePanel({
         </div>
       </div>
 
+      {/* Local 8K LLM model picker (aligned with Fox 0.7.1 / Excalibur) */}
+      {foxCompanion.engine === 'gemma_local' && onSelectLocalModel && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#363f32] bg-[#141914] px-3 py-2">
+          <label htmlFor="local-llm-model-select" className="font-terminal text-[11px] text-[#c6c8b6]">
+            Modelo local (ventana ≤8000 tok):
+          </label>
+          <select
+            id="local-llm-model-select"
+            value={activeLocalModel}
+            onChange={(e) => onSelectLocalModel(e.target.value as LocalLlmModelId)}
+            className="rounded-md border border-[#454d40] bg-[#1c231b] px-2.5 py-1 font-terminal text-[11px] text-[#e1be7a] focus:border-[#e1be7a] focus:outline-none"
+          >
+            {LOCAL_MODEL_OPTIONS.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
       {/* Fox's latest spoken response & observation */}
       <div className="rounded-lg border border-[#363f32] bg-[#141914] p-3.5 space-y-2">
         {lastTurn ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2 font-terminal text-[11px] text-[#a7dca4]">
               <span>Mariane dice ({lastTurn.modelLabel})</span>
-              <span className="text-[#9fa392]">{lastTurn.timestamp}</span>
+              <span className="text-[#9fa392] tabular-nums">
+                {lastTurn.tokenBudget
+                  ? `~${lastTurn.tokenBudget.totalTokens} / ${lastTurn.tokenBudget.limit} tok · `
+                  : ''}
+                {lastTurn.timestamp}
+              </span>
             </div>
             <p className="text-xs leading-relaxed text-[#f3eddc]">«{lastTurn.reply}»</p>
             <p className="font-terminal text-[11px] text-[#c6c8b6]">
@@ -117,12 +163,11 @@ export function FoxGuidePanel({
           <>
             <div className="flex items-center gap-2 font-terminal text-[11px] text-[#a7dca4]">
               <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Mariane espera tu indicación en la puerta SSH</span>
+              <span>Mariane (Gemma :17001) · Puck (GPT-OSS :17005 · Ángel) · Miniyo.v2 (Qwen :17002 · Libertad)</span>
             </div>
             <p className="text-xs leading-relaxed text-[#f3eddc]">
-              «Soy Mariane; seguí el rastro contigo desde el jardín del 4.3 y el molino hasta <code className="text-[#e1be7a]">miniyo.v2</code>.
-              A veces dudo y agradezco que caminemos juntos: dime qué quieres inspeccionar y te propondré el comando SSH
-              exacto para que lo confirmes.»
+              «Soy Mariane; a partir del libro que trajiste desde <code className="text-[#e1be7a]">fox.t42.pro</code> desvelo la historia
+              según tus pasos, mientras Puck guarda el margen y Miniyo.v2 expresa tu libertad. Indícame qué revisar o reescribe la hoja en conjunto.»
             </p>
           </>
         )}
@@ -168,7 +213,7 @@ export function FoxGuidePanel({
         </div>
       )}
 
-      {/* Quick guidance chips (interactive buttons) */}
+      {/* Quick guidance chips */}
       <div className="flex flex-wrap gap-1.5">
         {quickPrompts.map((prompt) => (
           <button
@@ -203,6 +248,47 @@ export function FoxGuidePanel({
           {isLoading ? 'Pensando...' : 'Guiar'}
         </button>
       </form>
+
+      {/* Protocol v2: Triad & Ensemble (Conjunto) authentic living-book rewrite bar */}
+      {onRewriteBookWithAi && (
+        <div className="space-y-2 border-t border-[#343c30] pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 font-terminal text-[11px] text-[#c6c8b6]">
+              <BookOpen className="h-3.5 w-3.5 text-[#a7dca4] shrink-0" aria-hidden="true" />
+              <span>Reescribir hoja auténtica (libro fox.t42.pro + jugada):</span>
+            </div>
+            <button
+              type="button"
+              disabled={isRewritingBook || isLoading}
+              onClick={() => onRewriteBookWithAi('Conjunto', context, guidanceInput)}
+              title="Combina en paralelo Mariane (Gemma :17001), Puck (GPT-OSS :17005) y Miniyo.v2 (Qwen :17002)"
+              className="rounded-md border border-[#e1be7a]/70 bg-[#262e23] px-2.5 py-1 font-terminal text-[11px] font-semibold text-[#e1be7a] transition-colors hover:bg-[#e1be7a] hover:text-[#141914] disabled:opacity-45"
+            >
+              {isRewritingBook ? 'Reescribiendo...' : '✦ Conjunto (3 voces)'}
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { voice: 'Mariane', label: '+ Mariane (Gemma :17001)', title: 'Desvela la historia en función del usuario' },
+                { voice: 'Puck', label: '+ Puck · Ángel (GPT-OSS :17005)', title: 'El Ángel · protege el margen y la calma' },
+                { voice: 'Miniyo.v2', label: '+ Miniyo.v2 · Libertad (Qwen :17002)', title: 'Manifestación de libertad del usuario' },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.voice}
+                type="button"
+                title={item.title}
+                disabled={isRewritingBook || isLoading}
+                onClick={() => onRewriteBookWithAi(item.voice, context, guidanceInput)}
+                className="rounded-md border border-[#454d40] bg-[#141914] px-2.5 py-1 font-terminal text-[11px] text-[#f3eddc] transition-colors hover:border-[#a7dca4] hover:text-[#a7dca4] disabled:opacity-45"
+              >
+                {isRewritingBook ? '...' : item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

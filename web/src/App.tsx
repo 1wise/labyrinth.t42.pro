@@ -40,14 +40,17 @@ import {
 import { executeShellCommand } from './engine/shell';
 import type {
   ActiveView,
+  BookRewriteVoice,
   EntryTrack,
   EventAuditEntry,
   FoxGuideEngine,
   GameState,
   GemId,
+  LocalLlmModelId,
   PerspectiveId,
   PillarId,
   ProviderId,
+  TokenBudgetTelemetry,
   VoiceId,
 } from './types/game';
 import { playTone } from './utils/sound';
@@ -106,7 +109,8 @@ function createInitialState(): GameState {
     },
     foxAccess: createInitialFoxAccess(),
     foxCompanion: {
-      engine: 'guion_local',
+      engine: 'gemma_local',
+      localModel: 'local_gemma',
       history: [],
       pendingCommand: null,
       guidedMovesCount: 0,
@@ -238,6 +242,24 @@ function loadSavedState(): { state: GameState; exists: boolean } {
         foxCompanion: {
           ...fresh.foxCompanion,
           ...(parsed.foxCompanion ?? {}),
+          localModel: (() => {
+            const rawModel = String(parsed.foxCompanion?.localModel || '');
+            const map: Record<string, LocalLlmModelId> = {
+              local_gemma: 'local_gemma',
+              'gemma-3-12b-it': 'local_gemma',
+              local_qwen: 'local_qwen',
+              'qwen3-4b': 'local_qwen',
+              local_deepseek: 'local_deepseek',
+              'deepseek-r1-distill-qwen-7b': 'local_deepseek',
+              local_ministral: 'local_ministral',
+              'ministral-3-8b': 'local_ministral',
+              local_gpt_oss: 'local_gpt_oss',
+              'gpt-oss-20b': 'local_gpt_oss',
+              local_llama: 'local_llama',
+              'llama-3.1-8b-instruct': 'local_llama',
+            };
+            return map[rawModel] ?? 'local_gemma';
+          })(),
           history: Array.isArray(parsed.foxCompanion?.history) ? parsed.foxCompanion.history : [],
         },
         livingBook: {
@@ -277,6 +299,7 @@ export function App() {
   const [isVoiceLoading, setIsVoiceLoading] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [isFoxLoading, setIsFoxLoading] = useState(false);
+  const [isRewritingBook, setIsRewritingBook] = useState(false);
   const [foxError, setFoxError] = useState<string | null>(null);
 
   const applyFoxHandoff = (handoff: ParsedFoxHandoff) => {
@@ -372,7 +395,7 @@ export function App() {
         window.parent.postMessage(
           {
             type: 't42:labyrinth-ready',
-            version: '2.8.0',
+            version: '2.9.0',
             protocol: FOX_HANDOFF_PROTOCOL_VERSION,
             accepts: ['query', 'postMessage'],
           },
@@ -758,10 +781,103 @@ export function App() {
     playTone('click', state.soundEnabled);
   };
 
+  const handleSelectLocalModel = (localModel: LocalLlmModelId) => {
+    setFoxError(null);
+    setState((prev) => ({
+      ...prev,
+      foxCompanion: {
+        ...prev.foxCompanion,
+        localModel,
+      },
+    }));
+    playTone('click', state.soundEnabled);
+  };
+
+  const handleRewriteBookWithAi = async (
+    voice: BookRewriteVoice,
+    context: 'laberinto' | 'alpine',
+    playerNote?: string,
+  ) => {
+    setIsRewritingBook(true);
+    setFoxError(null);
+    const engineRequested = state.foxCompanion.engine;
+    const localModel = state.foxCompanion.localModel || 'local_gemma';
+    const lastEntry = state.livingBook.tomeEntries[state.livingBook.tomeEntries.length - 1];
+    const tome: 1 | 2 | 3 = context === 'alpine' || state.guardias.exitedSubroot ? 3 : 2;
+    try {
+      const res = await fetch('/api/book-rewrite-v2', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          voice,
+          engine: engineRequested,
+          localModel,
+          tome,
+          cwd: state.cwd,
+          dayNumber: state.expedition.dayNumber,
+          rewriteCount: state.livingBook.rewriteCount,
+          lastAction: lastEntry?.action || `exploración en ${state.cwd}`,
+          playerNote: playerNote?.trim() || '',
+          foxBook: {
+            bookKeyGrouped: state.foxAccess.bookKeyGrouped,
+            bookPagesCount: state.foxAccess.bookPagesCount,
+            ticketSeal: state.foxAccess.ticketSeal,
+            stationName: state.foxAccess.stationName,
+            travelerAlias: state.foxAccess.travelerAlias || state.helpProfile.alias,
+          },
+          profileAxes: state.livingBook.profileAxes,
+        }),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        stanza?: string;
+        rewriteEffect?: string;
+        modelId?: string;
+        modelLabel?: string;
+        tokenBudget?: TokenBudgetTelemetry;
+      };
+      if (!res.ok || !data.stanza) {
+        setFoxError(
+          data.error ||
+            'No se pudo reescribir la hoja con este motor. Prueba otro modelo local de Excalibur o Guion local.',
+        );
+        playTone('error', state.soundEnabled);
+        return;
+      }
+
+      const modelLabel = data.modelLabel || engineRequested;
+      const tokensUsed = data.tokenBudget?.totalTokens;
+      setState((prev) => ({
+        ...prev,
+        livingBook: applyLivingBookRewrite(prev.livingBook, {
+          tome,
+          location: prev.cwd,
+          action: `reescritura_v2:${voice.toLowerCase()} (${data.modelId || engineRequested})`,
+          rewriteEffect:
+            data.rewriteEffect ||
+            `Hoja #${prev.livingBook.rewriteCount + 1} reescrita por ${voice} con ${modelLabel}.`,
+          stanza: data.stanza!,
+          deltas: voice === 'Conjunto' ? { observacion: +3, autonomia: +3, verificacion: +2 } : { observacion: +2, autonomia: +2 },
+          dayNumber: prev.expedition.dayNumber,
+          engineLabel: modelLabel,
+          modelId: data.modelId || engineRequested,
+          tokensUsed,
+        }),
+      }));
+      playTone('clue', state.soundEnabled);
+    } catch {
+      setFoxError('No se pudo contactar con /api/book-rewrite-v2. Puedes usar Guion local v2.');
+      playTone('error', state.soundEnabled);
+    } finally {
+      setIsRewritingBook(false);
+    }
+  };
+
   const handleSendFoxGuidance = async (guidance: string, context: 'laberinto' | 'alpine') => {
     setIsFoxLoading(true);
     setFoxError(null);
     const engineRequested = state.foxCompanion.engine;
+    const localModel = state.foxCompanion.localModel || 'local_gemma';
     try {
       const res = await fetch('/api/fox-guide', {
         method: 'POST',
@@ -769,6 +885,7 @@ export function App() {
         body: JSON.stringify({
           guidance,
           engine: engineRequested,
+          localModel,
           context,
           cwd: state.cwd,
           dayNumber: state.expedition.dayNumber,
@@ -777,7 +894,15 @@ export function App() {
           lsAliasActive: !state.neutralizedAliases.includes('ls'),
           rewriteCount: state.livingBook.rewriteCount,
           alpineHardening: state.alpineHardening,
-          recentHistory: state.foxCompanion.history.slice(-3).map((t) => ({
+          foxBook: {
+            bookKeyGrouped: state.foxAccess.bookKeyGrouped,
+            bookPagesCount: state.foxAccess.bookPagesCount,
+            ticketSeal: state.foxAccess.ticketSeal,
+            stationName: state.foxAccess.stationName,
+            travelerAlias: state.foxAccess.travelerAlias || state.helpProfile.alias,
+          },
+          profileAxes: state.livingBook.profileAxes,
+          recentHistory: state.foxCompanion.history.slice(-2).map((t) => ({
             guidance: t.guidance,
             reply: t.reply,
           })),
@@ -788,16 +913,18 @@ export function App() {
         ok?: boolean;
         error?: string;
         engineUsed?: FoxGuideEngine;
+        modelId?: string;
         modelLabel?: string;
         reply?: string;
         observation?: string;
         suggestedCommand?: string | null;
+        tokenBudget?: TokenBudgetTelemetry;
       };
 
       if (!res.ok || data.ok === false) {
         setFoxError(
           data.error ||
-            'El motor elegido para el zorro no pudo responder. Puedes cambiar a Guion local si lo prefieres.',
+            'El motor elegido para Mariane no pudo responder. Puedes cambiar a Guion local si lo prefieres.',
         );
         playTone('error', state.soundEnabled);
         return;
@@ -807,7 +934,9 @@ export function App() {
         id: `fox_${Date.now()}`,
         timestamp: nowHHMM(),
         engineUsed: data.engineUsed ?? engineRequested,
+        modelId: data.modelId,
         modelLabel: data.modelLabel ?? engineRequested,
+        tokenBudget: data.tokenBudget,
         guidance,
         reply: data.reply || 'Escucho tu indicación desde el umbral.',
         observation: data.observation || '',
@@ -1489,10 +1618,13 @@ export function App() {
           <WorkstationView
             state={state}
             isFoxLoading={isFoxLoading}
+            isRewritingBook={isRewritingBook}
             foxError={foxError}
             onRunAlpineCommand={handleRunCommand}
             onSelectFoxEngine={handleSelectFoxEngine}
+            onSelectLocalModel={handleSelectLocalModel}
             onSendFoxGuidance={handleSendFoxGuidance}
+            onRewriteBookWithAi={handleRewriteBookWithAi}
             onConfirmFoxCommand={handleConfirmFoxCommand}
             onGoToTerminal={() => handleNavSelect('libro')}
             onOpenCore={() => setState((prev) => ({ ...prev, mode: 'CONFRONTATION', activeView: 'libro' }))}
@@ -1561,10 +1693,13 @@ export function App() {
             state={state}
             isSabotageLoading={false}
             isFoxLoading={isFoxLoading}
+            isRewritingBook={isRewritingBook}
             foxError={foxError}
             onRunCommand={handleRunCommand}
             onSelectFoxEngine={handleSelectFoxEngine}
+            onSelectLocalModel={handleSelectLocalModel}
             onSendFoxGuidance={handleSendFoxGuidance}
+            onRewriteBookWithAi={handleRewriteBookWithAi}
             onConfirmFoxCommand={handleConfirmFoxCommand}
             onSelectPhoto={(photoId) => setState((prev) => ({ ...prev, activePhotoId: photoId }))}
             onToggleSound={() => setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))}

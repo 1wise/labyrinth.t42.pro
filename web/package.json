@@ -1,8 +1,8 @@
 {
   "name": "t42-pro",
   "private": true,
-  "version": "2.8.0",
-  "description": "labyrinth.t42.pro · El Zorro guiado (Gemma local / Gemini API) en la pasarela SSH miniyo.v2, libro abierto en pergamino, Puck y Tres Tomos",
+  "version": "2.9.0",
+  "description": "labyrinth.t42.pro · Protocolo v2 (Jefa de Protocolo · Fox Malapinta Guild): Mariane (zorra), libro vivo multi-motor <=8000 tokens y datamining de reclutamiento",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",

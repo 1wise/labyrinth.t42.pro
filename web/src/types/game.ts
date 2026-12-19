@@ -201,7 +201,7 @@ export interface PlayerProfileAxes {
   tecnica: number;
 }
 
-/** Cada jugada reescribe el laberinto e inscribe un asiento vivo en Tomo I, II o III */
+/** Cada jugada o reescritura IA inscribe un asiento vivo en Tomo I, II o III */
 export interface TomeRewriteEntry {
   id: string;
   moveNumber: number;
@@ -211,6 +211,9 @@ export interface TomeRewriteEntry {
   action: string;
   rewriteEffect: string;
   stanza: string;
+  engineLabel?: string;
+  modelId?: string;
+  tokensUsed?: number;
 }
 
 /** Estado del libro vivo en miniyo.v2 que se reescribe a cada jugada */
@@ -224,8 +227,27 @@ export interface LivingBookState {
   lastMutationTag: string;
 }
 
-/** Motores del protagonista Zorro: Gemma local, Gemini API en servidor o Guion local sin conexión */
+/** Motores de Mariane y reescritura del libro: LLM local (<=8K), Gemini API en servidor o Guion local */
 export type FoxGuideEngine = 'gemma_local' | 'gemini_api' | 'guion_local';
+
+/** Modelos locales de Excalibur (llama-server 127.0.10.1:17001..17006 · ventana <=8000 tokens) */
+export type LocalLlmModelId =
+  | 'local_gemma'
+  | 'local_qwen'
+  | 'local_deepseek'
+  | 'local_ministral'
+  | 'local_gpt_oss'
+  | 'local_llama';
+
+/** Voces del libro vivo: Mariane (Gemma), Puck (GPT-OSS · Ángel), Miniyo.v2 (Qwen · Libertad) o Conjunto */
+export type BookRewriteVoice = 'Mariane' | 'Puck' | 'Miniyo.v2' | 'Conjunto';
+
+export interface TokenBudgetTelemetry {
+  promptTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  limit: number;
+}
 
 export interface FoxGuideTurn {
   id: string;
@@ -235,13 +257,16 @@ export interface FoxGuideTurn {
   observation: string;
   suggestedCommand: string | null;
   engineUsed: FoxGuideEngine;
+  modelId?: string;
   modelLabel: string;
+  tokenBudget?: TokenBudgetTelemetry;
   executed: boolean;
 }
 
-/** Estado del Zorro protagonista guiado por el usuario o el equipo dentro de miniyo.v2 */
+/** Estado de Mariane (zorra protagonista) guiada por el usuario o equipo dentro de miniyo.v2 */
 export interface FoxCompanionState {
   engine: FoxGuideEngine;
+  localModel: LocalLlmModelId;
   history: FoxGuideTurn[];
   pendingCommand: string | null;
   guidedMovesCount: number;

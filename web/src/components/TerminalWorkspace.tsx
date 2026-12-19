@@ -18,7 +18,7 @@ import { EVIDENCE_PHOTOS } from '../data/narrative';
 import { formatRound42Clock } from '../engine/mateo';
 import { getTabCompletions } from '../engine/shell';
 import { buildVfsForPhase, listVisibleChildren, resolveNode } from '../engine/vfs';
-import type { FoxGuideEngine, GameState, ReadingLayout } from '../types/game';
+import type { BookRewriteVoice, FoxGuideEngine, GameState, LocalLlmModelId, ReadingLayout } from '../types/game';
 import { FoxGuidePanel } from './FoxGuidePanel';
 import { PuckCompanionBar } from './PuckCompanionBar';
 
@@ -26,10 +26,17 @@ interface TerminalWorkspaceProps {
   state: GameState;
   isSabotageLoading: boolean;
   isFoxLoading: boolean;
+  isRewritingBook?: boolean;
   foxError: string | null;
   onRunCommand: (command: string) => void;
   onSelectFoxEngine: (engine: FoxGuideEngine) => void;
+  onSelectLocalModel?: (model: LocalLlmModelId) => void;
   onSendFoxGuidance: (guidance: string, context: 'laberinto' | 'alpine') => void;
+  onRewriteBookWithAi?: (
+    voice: BookRewriteVoice,
+    context: 'laberinto' | 'alpine',
+    playerNote?: string,
+  ) => void;
   onConfirmFoxCommand: (command: string) => void;
   onSelectPhoto: (photoId: string | null) => void;
   onToggleSound: () => void;
@@ -44,10 +51,13 @@ interface TerminalWorkspaceProps {
 export function TerminalWorkspace({
   state,
   isFoxLoading,
+  isRewritingBook,
   foxError,
   onRunCommand,
   onSelectFoxEngine,
+  onSelectLocalModel,
   onSendFoxGuidance,
+  onRewriteBookWithAi,
   onConfirmFoxCommand,
   onSelectPhoto,
   onToggleSound,
@@ -489,9 +499,12 @@ export function TerminalWorkspace({
               state={state}
               context="laberinto"
               isLoading={isFoxLoading}
+              isRewritingBook={isRewritingBook}
               errorMsg={foxError}
               onSelectEngine={onSelectFoxEngine}
+              onSelectLocalModel={onSelectLocalModel}
               onSendGuidance={onSendFoxGuidance}
+              onRewriteBookWithAi={onRewriteBookWithAi}
               onConfirmCommand={onConfirmFoxCommand}
             />
 

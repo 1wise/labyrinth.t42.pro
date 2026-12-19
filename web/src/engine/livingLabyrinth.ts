@@ -99,6 +99,9 @@ export interface MoveRewriteInput {
   stanza: string;
   deltas?: Partial<PlayerProfileAxes>;
   dayNumber?: number;
+  engineLabel?: string;
+  modelId?: string;
+  tokensUsed?: number;
 }
 
 /**
@@ -128,6 +131,9 @@ export function applyLivingBookRewrite(
     action: input.action,
     rewriteEffect: input.rewriteEffect,
     stanza: input.stanza,
+    ...(input.engineLabel ? { engineLabel: input.engineLabel } : {}),
+    ...(input.modelId ? { modelId: input.modelId } : {}),
+    ...(typeof input.tokensUsed === 'number' ? { tokensUsed: input.tokensUsed } : {}),
   };
 
   const nextEntries = [...current.tomeEntries.slice(-79), entry];
@@ -593,10 +599,10 @@ export function renderTrilogyHtml(state: GameState): string {
 </style>
 </head>
 <body>
-  <p class="muted">◎ La saga del Laberinto · labyrinth.t42.pro · miniyo.v2 · ${state.livingBook.rewriteCount} reescrituras · ${state.foxCompanion?.guidedMovesCount ?? 0} pasos guiados con el Zorro</p>
+  <p class="muted">◎ La saga del Laberinto · Protocolo v2 · labyrinth.t42.pro · miniyo.v2 · ${state.livingBook.rewriteCount} reescrituras · ${state.foxCompanion?.guidedMovesCount ?? 0} pasos guiando a Mariane</p>
   <h1>Trilogía t42 · ${alias}</h1>
   <div class="card">
-    <p class="muted">Perfil resultante de los Tres Tomos</p>
+    <p class="muted">Perfil resultante de los Tres Tomos · Fox Malapinta Guild (Protocolo v2)</p>
     <h2 style="margin-top:4px">${escapeHtml(report.profile.archetype)}</h2>
     <p>${escapeHtml(report.profile.subtitle)}</p>
     ${report.profile.portraitParagraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}
@@ -628,4 +634,239 @@ export function renderTrilogyHtml(state: GameState): string {
   </section>
 </body>
 </html>`;
+}
+
+export interface GuildRecruitmentDataminingV2 {
+  schema: 'fox-malapinta-guild-datamining/v2';
+  protocolVersion: '2.0';
+  authoredBy: string;
+  generatedAt: string;
+  localContextCeilingTokens: number;
+  candidate: {
+    alias: string;
+    foxKeyEdition: string;
+    foxStepsCount: number;
+    roundElapsedMinutes: number;
+    completedPhases: {
+      tomo1Fox: boolean;
+      tomo2Subroot: boolean;
+      tomo3AlpineCari: boolean;
+    };
+  };
+  competencyVector: PlayerProfileAxes & {
+    compositeScore: number;
+    dominantAxis: string;
+    archetype: string;
+  };
+  behavioralSignals: {
+    totalBookRewrites: number;
+    aiBookRewritesCount: number;
+    guidedMarianeMoves: number;
+    aiEnginesUsed: string[];
+    multiEngineDiversityScore: number;
+    avgQueryTokens: number;
+    within8kBudgetPercent: number;
+    destructiveAttempts: number;
+    reversibleContainmentCount: number;
+    independentProofsVerified: number;
+    marginDisciplineScore: number;
+    imitationTrapResisted: boolean;
+  };
+  recruitmentAssessment: {
+    readinessTier:
+      | 'Nivel 1 · Explorador'
+      | 'Nivel 2 · Analista en Prueba'
+      | 'Nivel 3 · Candidato Verificado'
+      | 'Nivel 4 · Invitación Directa · Fox Malapinta Guild';
+    recommendedGuildTrack: string;
+    strengths: string[];
+    watchouts: string[];
+    playthroughDigest: string;
+  };
+}
+
+function simpleHexFingerprint(input: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `FMG2-${(h >>> 0).toString(16).toUpperCase().padStart(8, '0')}`;
+}
+
+/**
+ * Protocolo v2 (Jefa de Protocolo): extrae señales estructuradas y verificables
+ * de la partida para reclutamiento de la Fox Malapinta Guild (malapinta.es),
+ * midiendo reescritura multi-motor (<= 8000 tokens), rigor forense y contención SSH/Alpine.
+ */
+export function buildGuildRecruitmentDataminingV2(state: GameState): GuildRecruitmentDataminingV2 {
+  const report = buildThreeTomesAndProfile(state);
+  const axes = state.livingBook.profileAxes;
+  const compositeScore = Math.round(
+    (axes.observacion + axes.verificacion + axes.prudencia + axes.autonomia + axes.tecnica) / 5,
+  );
+
+  const engineSet = new Set<string>();
+  const tokenSamples: number[] = [];
+
+  for (const turn of state.foxCompanion?.history ?? []) {
+    if (turn.modelId) engineSet.add(turn.modelId);
+    else if (turn.modelLabel) engineSet.add(turn.modelLabel);
+    if (turn.tokenBudget?.totalTokens) tokenSamples.push(turn.tokenBudget.totalTokens);
+  }
+  for (const entry of state.livingBook.tomeEntries) {
+    if (entry.modelId) engineSet.add(entry.modelId);
+    else if (entry.engineLabel) engineSet.add(entry.engineLabel);
+    if (typeof entry.tokensUsed === 'number' && entry.tokensUsed > 0) tokenSamples.push(entry.tokensUsed);
+  }
+  for (const voiceTurn of state.voiceHistory ?? []) {
+    if (voiceTurn.providerEffective) engineSet.add(voiceTurn.providerEffective);
+  }
+
+  const aiEnginesUsed = Array.from(engineSet);
+  const aiBookRewritesCount = state.livingBook.tomeEntries.filter((e) => Boolean(e.modelId || e.engineLabel)).length;
+  const multiEngineDiversityScore = Math.min(100, aiEnginesUsed.length * 32 + (aiBookRewritesCount > 0 ? 12 : 0));
+
+  const avgQueryTokens =
+    tokenSamples.length > 0
+      ? Math.round(tokenSamples.reduce((acc, n) => acc + n, 0) / tokenSamples.length)
+      : 0;
+  const within8kCount = tokenSamples.filter((n) => n <= 8000).length;
+  const within8kBudgetPercent =
+    tokenSamples.length > 0 ? Math.round((within8kCount / tokenSamples.length) * 100) : 100;
+
+  const destructiveAttempts = state.round42.sabotageAttemptsCount;
+  const reversibleContainmentCount = state.alpineHardening.length + state.neutralizedAliases.length;
+  const independentProofsVerified =
+    state.expedition.independentProofsRead.length +
+    (state.parteAusencia.verified ? 1 : 0) +
+    (state.phase3.verifiedMateo ? 1 : 0);
+  const marginDisciplineScore = Math.max(20, 100 - state.round42.lateReturnsCount * 22);
+  const imitationTrapResisted = !state.round42.imitationTrapAccepted;
+
+  const tomo1Fox = state.foxAccess.verified || state.ipxeCompleted || state.round42.preliminaryCompleted;
+  const tomo2Subroot = state.parteAusencia.verified || state.guardias.exitedSubroot || state.expedition.dayNumber >= 2;
+  const tomo3AlpineCari = state.phase3.verifiedMateo || state.mode === 'VICTORY';
+
+  let readinessTier: GuildRecruitmentDataminingV2['recruitmentAssessment']['readinessTier'] = 'Nivel 1 · Explorador';
+  if (tomo3AlpineCari && compositeScore >= 68 && destructiveAttempts === 0) {
+    readinessTier = 'Nivel 4 · Invitación Directa · Fox Malapinta Guild';
+  } else if (tomo2Subroot && (independentProofsVerified >= 2 || reversibleContainmentCount >= 2)) {
+    readinessTier = 'Nivel 3 · Candidato Verificado';
+  } else if (tomo1Fox || state.livingBook.rewriteCount >= 3) {
+    readinessTier = 'Nivel 2 · Analista en Prueba';
+  }
+
+  let recommendedGuildTrack = 'Verificación de Fuentes Independientes';
+  if (axes.tecnica >= 65 && reversibleContainmentCount >= 2) {
+    recommendedGuildTrack = 'Operador de Contención Linux/Alpine & SSH';
+  } else if (aiEnginesUsed.length >= 2 && within8kBudgetPercent === 100) {
+    recommendedGuildTrack = 'Estratega Multi-LLM (Protocolo ≤8K) & Reescritura Viva';
+  } else if (axes.verificacion >= 65 || state.parteAusencia.verified) {
+    recommendedGuildTrack = 'Analista Forense & IT Breach Intelligence';
+  } else if (axes.autonomia >= 65 && imitationTrapResisted) {
+    recommendedGuildTrack = 'Auditor de Criterio & Resistencia a Sesgos IA';
+  }
+
+  const strengths: string[] = [];
+  if (destructiveAttempts === 0) {
+    strengths.push('Cero intentos destructivos: disciplina reversible intacta sobre la cadena de pruebas.');
+  }
+  if (aiEnginesUsed.length >= 2) {
+    strengths.push(`Contraste multi-motor activo (${aiEnginesUsed.length} motores IA usados dentro del límite 8K).`);
+  }
+  if (independentProofsVerified >= 2) {
+    strengths.push(`${independentProofsVerified} verificaciones independientes acreditadas fuera del eco del espejo.`);
+  }
+  if (reversibleContainmentCount >= 2) {
+    strengths.push(`${reversibleContainmentCount} medidas técnicas reversibles aplicadas en BusyBox ash / Alpine.`);
+  }
+  if (strengths.length === 0) {
+    strengths.push('Partida en apertura: primeras huellas registradas en miniyo.v2 bajo Protocolo v2.');
+  }
+
+  const watchouts: string[] = [];
+  if (destructiveAttempts > 0) {
+    watchouts.push(`Se registraron ${destructiveAttempts} intentos de fuerza bruta; reforzar contención en solo lectura.`);
+  }
+  if (!imitationTrapResisted) {
+    watchouts.push('Aceptó un eco de imitación antes del contraste externo; revisar verificación cruzada.');
+  }
+  if (aiEnginesUsed.length < 2) {
+    watchouts.push('Probar al menos 2 motores IA distintos (LLM local 8K + Gemini API) para triangular el libro vivo.');
+  }
+  if (state.round42.lateReturnsCount > 0) {
+    watchouts.push(`Margen de retorno apurado en ${state.round42.lateReturnsCount} jornada(s).`);
+  }
+
+  const alias = state.foxAccess.travelerAlias || state.helpProfile.alias || 'viajero-anonimo';
+  const foxKeyEdition = state.foxAccess.bookKeyGrouped?.startsWith('F7-')
+    ? 'fox-0.7.1'
+    : state.foxAccess.bookKeyGrouped?.startsWith('G')
+      ? 'cuervo-0.6.0'
+      : state.foxAccess.bookPagesCount > 0
+        ? 'domingo-0.4.2'
+        : state.foxAccess.ticketSeal
+          ? `billete-${state.foxAccess.ticketSeal}`
+          : 'sin-acreditar';
+
+  const digestSeed = [
+    alias,
+    foxKeyEdition,
+    state.livingBook.rewriteCount,
+    compositeScore,
+    aiEnginesUsed.join(','),
+    destructiveAttempts,
+    independentProofsVerified,
+  ].join('|');
+
+  return {
+    schema: 'fox-malapinta-guild-datamining/v2',
+    protocolVersion: '2.0',
+    authoredBy: 'Jefa de Protocolo · Fox Malapinta Guild (malapinta.es)',
+    generatedAt: new Date().toISOString(),
+    localContextCeilingTokens: 8000,
+    candidate: {
+      alias,
+      foxKeyEdition,
+      foxStepsCount: state.foxAccess.bookPagesCount,
+      roundElapsedMinutes: state.round42.elapsedMinutes,
+      completedPhases: {
+        tomo1Fox,
+        tomo2Subroot,
+        tomo3AlpineCari,
+      },
+    },
+    competencyVector: {
+      ...axes,
+      compositeScore,
+      dominantAxis: report.profile.dominantAxisLabel,
+      archetype: report.profile.archetype,
+    },
+    behavioralSignals: {
+      totalBookRewrites: state.livingBook.rewriteCount,
+      aiBookRewritesCount,
+      guidedMarianeMoves: state.foxCompanion?.guidedMovesCount ?? 0,
+      aiEnginesUsed,
+      multiEngineDiversityScore,
+      avgQueryTokens,
+      within8kBudgetPercent,
+      destructiveAttempts,
+      reversibleContainmentCount,
+      independentProofsVerified,
+      marginDisciplineScore,
+      imitationTrapResisted,
+    },
+    recruitmentAssessment: {
+      readinessTier,
+      recommendedGuildTrack,
+      strengths,
+      watchouts,
+      playthroughDigest: simpleHexFingerprint(digestSeed),
+    },
+  };
+}
+
+export function renderGuildDataminingJson(state: GameState): string {
+  return JSON.stringify(buildGuildRecruitmentDataminingV2(state), null, 2);
 }

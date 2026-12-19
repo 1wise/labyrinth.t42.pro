@@ -50,14 +50,14 @@ interface PublicPlatformInfo {
 }
 
 const DEFAULT_INFO: PublicPlatformInfo = {
-  version: '2.8.0',
+  version: '2.9.0',
   excaliburDomain: 'labyrinth.t42.pro',
   ovhDomain: 'baremetal.t42.pro',
   ovhActive: false,
   githubUrl: 'https://github.com/1wise/labyrinth.t42.pro',
-  branch: 'integration/labyrinth-t42d',
+  branch: 'edicion/mariane-2.8.0',
   webSubdir: 'web',
-  webTreeUrl: 'https://github.com/1wise/labyrinth.t42.pro/tree/integration/labyrinth-t42d/web',
+  webTreeUrl: 'https://github.com/1wise/labyrinth.t42.pro/tree/edicion/mariane-2.8.0/web',
   foxGithubUrl: 'https://github.com/1wise/fox.t42.pro',
 };
 
@@ -165,7 +165,7 @@ export function DownloadAndGuideView({
     `TMP_DIR="$(mktemp -d)" && unzip -q -o "$ZIP_PATH" -d "$TMP_DIR"`,
     `rm -rf ${platformInfo.webSubdir} && cp -a "$TMP_DIR/${platformInfo.webSubdir}" ${platformInfo.webSubdir} && rm -rf "$TMP_DIR"`,
     `git add -A ${platformInfo.webSubdir}/ && git status -s ${platformInfo.webSubdir}/`,
-    `git commit -m "release(${platformInfo.webSubdir}): ${trimmedTag || `v${platformInfo.version}`} Mariane (zorra), estetica fox.t42.pro y motor SSH miniyo.v2"`,
+    `git commit -m "release(${platformInfo.webSubdir}): ${trimmedTag || `v${platformInfo.version}`} Protocolo v2, libro vivo multi-motor <=8K y Fox Malapinta Guild"`,
     ...(trimmedTag ? [`git tag -a ${trimmedTag} -m "Release ${trimmedTag}" 2>/dev/null || true`] : []),
     `git push -u origin ${trimmedBranch}${trimmedTag ? ` && git push origin ${trimmedTag}` : ''}`,
   ].join('\n');
@@ -390,7 +390,7 @@ export function DownloadAndGuideView({
                   setReleaseBranch(e.target.value);
                   setScriptError(null);
                 }}
-                placeholder="edicion/mariane-2.8.0"
+                placeholder="edicion/mariane-2.9.0"
                 className={`w-full rounded-md border bg-[#192018] px-3 py-2 font-terminal text-xs text-[#f3eddc] focus:outline-none ${
                   branchValid ? 'border-[#454d40] focus:border-[#e1be7a]' : 'border-[#ffa698]'
                 }`}
@@ -415,14 +415,14 @@ export function DownloadAndGuideView({
                   setReleaseTag(e.target.value);
                   setScriptError(null);
                 }}
-                placeholder="v2.8.0"
+                placeholder="v2.9.0"
                 className={`w-full rounded-md border bg-[#192018] px-3 py-2 font-terminal text-xs text-[#f3eddc] focus:outline-none ${
                   tagValid ? 'border-[#454d40] focus:border-[#a7dca4]' : 'border-[#ffa698]'
                 }`}
               />
               {!tagValid && (
                 <span className="block font-terminal text-[10px] text-[#ffa698]">
-                  Formato sugerido: v2.8.0 (déjalo vacío para no crear tag).
+                  Formato sugerido: v2.9.0 (déjalo vacío para no crear tag).
                 </span>
               )}
             </label>

@@ -1,5 +1,5 @@
 import { ArrowRight, ShieldCheck, Terminal } from 'lucide-react';
-import type { FoxGuideEngine, GameState } from '../types/game';
+import type { BookRewriteVoice, FoxGuideEngine, GameState, LocalLlmModelId } from '../types/game';
 import { FedoraChannelView } from './FedoraChannelView';
 import { FoxGuidePanel } from './FoxGuidePanel';
 import { PuckCompanionBar } from './PuckCompanionBar';
@@ -7,10 +7,17 @@ import { PuckCompanionBar } from './PuckCompanionBar';
 interface WorkstationViewProps {
   state: GameState;
   isFoxLoading: boolean;
+  isRewritingBook?: boolean;
   foxError: string | null;
   onRunAlpineCommand: (command: string) => void;
   onSelectFoxEngine: (engine: FoxGuideEngine) => void;
+  onSelectLocalModel?: (model: LocalLlmModelId) => void;
   onSendFoxGuidance: (guidance: string, context: 'laberinto' | 'alpine') => void;
+  onRewriteBookWithAi?: (
+    voice: BookRewriteVoice,
+    context: 'laberinto' | 'alpine',
+    playerNote?: string,
+  ) => void;
   onConfirmFoxCommand: (command: string) => void;
   onGoToTerminal: () => void;
   onOpenCore: () => void;
@@ -25,10 +32,13 @@ interface WorkstationViewProps {
 export function WorkstationView({
   state,
   isFoxLoading,
+  isRewritingBook,
   foxError,
   onRunAlpineCommand,
   onSelectFoxEngine,
+  onSelectLocalModel,
   onSendFoxGuidance,
+  onRewriteBookWithAi,
   onConfirmFoxCommand,
   onGoToTerminal,
   onOpenCore,
@@ -105,9 +115,12 @@ export function WorkstationView({
         state={state}
         context="alpine"
         isLoading={isFoxLoading}
+        isRewritingBook={isRewritingBook}
         errorMsg={foxError}
         onSelectEngine={onSelectFoxEngine}
+        onSelectLocalModel={onSelectLocalModel}
         onSendGuidance={onSendFoxGuidance}
+        onRewriteBookWithAi={onRewriteBookWithAi}
         onConfirmCommand={onConfirmFoxCommand}
       />
 

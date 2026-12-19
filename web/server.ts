@@ -94,8 +94,24 @@ interface T42ConfigFile {
     angelitos?: Record<string, { modelo?: string; baseUrl?: string; cualidad?: string }>;
   };
   zorro_ia?: {
+    protocoloVersion?: string;
+    limiteTokensLocal?: number;
     gemmaLocalUrl?: string;
     gemmaLocalModel?: string;
+    triadaRoles?: Record<string, string>;
+    motoresExcalibur?: Record<
+      string,
+      {
+        id?: string;
+        name?: string;
+        vendor?: string;
+        protocol?: string;
+        envKeyName?: string;
+        defaultModel?: string;
+        defaultBaseUrl?: string;
+        role?: string;
+      }
+    >;
     geminiModel?: string;
     motorPorDefecto?: string;
   };
@@ -200,32 +216,137 @@ function resolveSafeAskJeevesApiBase(): string {
 
 const ASK_JEEVES_API_BASE = resolveSafeAskJeevesApiBase();
 
-function resolveSafeGemmaLocalUrl(): string {
-  const raw = (
-    process.env.GEMMA_LOCAL_URL ||
-    process.env.LOCAL_LLM_BASE_URL ||
-    fileConfig.zorro_ia?.gemmaLocalUrl ||
-    ''
-  ).trim();
-  if (!raw) return '';
+function sanitizeLoopbackOrHttpsUrl(raw: string | undefined): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
   try {
-    const parsed = new URL(raw);
+    const parsed = new URL(trimmed);
     const isHttps = parsed.protocol === 'https:';
     const isLoopbackHttp =
       parsed.protocol === 'http:' &&
       (parsed.hostname === 'localhost' || parsed.hostname.startsWith('127.'));
     if (!isHttps && !isLoopbackHttp) return '';
-    return raw.replace(/\/+$/, '');
+    return trimmed.replace(/\/+$/, '');
   } catch {
     return '';
   }
 }
 
-const GEMMA_LOCAL_URL = resolveSafeGemmaLocalUrl();
+type ExcaliburLocalModelId =
+  | 'local_gemma'
+  | 'local_qwen'
+  | 'local_deepseek'
+  | 'local_ministral'
+  | 'local_gpt_oss'
+  | 'local_llama';
+
+interface ExcaliburLocalModelSpec {
+  id: ExcaliburLocalModelId;
+  name: string;
+  vendor: string;
+  protocol: 'openai_compat';
+  envKeyName: string;
+  defaultModel: string;
+  defaultBaseUrl: string;
+  role: string;
+}
+
+const DEFAULT_EXCALIBUR_LOCAL_MODELS: Record<ExcaliburLocalModelId, ExcaliburLocalModelSpec> = {
+  local_gemma: {
+    id: 'local_gemma',
+    name: 'Excalibur · Gemma 3 12B',
+    vendor: 'llama-server (17001)',
+    protocol: 'openai_compat',
+    envKeyName: '',
+    defaultModel: 'gemma-3-12b-it-Q4_K_M.gguf',
+    defaultBaseUrl: 'http://127.0.10.1:17001/v1',
+    role: 'Mariane · desvela la historia en función del usuario',
+  },
+  local_qwen: {
+    id: 'local_qwen',
+    name: 'Excalibur · Qwen3 4B',
+    vendor: 'llama-server (17002)',
+    protocol: 'openai_compat',
+    envKeyName: '',
+    defaultModel: 'Qwen3-4B-Q4_K_M.gguf',
+    defaultBaseUrl: 'http://127.0.10.1:17002/v1',
+    role: 'Miniyo.v2 · manifestación de libertad del usuario',
+  },
+  local_deepseek: {
+    id: 'local_deepseek',
+    name: 'Excalibur · DeepSeek R1 7B',
+    vendor: 'llama-server (17003)',
+    protocol: 'openai_compat',
+    envKeyName: '',
+    defaultModel: 'DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf',
+    defaultBaseUrl: 'http://127.0.10.1:17003/v1',
+    role: 'Auditoría lógica y cadena de pruebas',
+  },
+  local_ministral: {
+    id: 'local_ministral',
+    name: 'Excalibur · Ministral 3 8B',
+    vendor: 'llama-server (17004)',
+    protocol: 'openai_compat',
+    envKeyName: '',
+    defaultModel: 'Ministral-3-8B-Instruct-2512-Q4_K_M.gguf',
+    defaultBaseUrl: 'http://127.0.10.1:17004/v1',
+    role: 'Síntesis narrativa y lectura del margen',
+  },
+  local_gpt_oss: {
+    id: 'local_gpt_oss',
+    name: 'Excalibur · GPT-OSS 20B',
+    vendor: 'llama-server (17005)',
+    protocol: 'openai_compat',
+    envKeyName: '',
+    defaultModel: 'gpt-oss-20b-MXFP4.gguf',
+    defaultBaseUrl: 'http://127.0.10.1:17005/v1',
+    role: 'Puck · el Ángel',
+  },
+  local_llama: {
+    id: 'local_llama',
+    name: 'Excalibur · Llama 3.1 8B',
+    vendor: 'llama-server (17006)',
+    protocol: 'openai_compat',
+    envKeyName: '',
+    defaultModel: 'Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf',
+    defaultBaseUrl: 'http://127.0.10.1:17006/v1',
+    role: 'Memoria de campo y contraste del laberinto',
+  },
+};
+
+const EXCALIBUR_LOCAL_MODELS: Record<ExcaliburLocalModelId, ExcaliburLocalModelSpec> = (
+  Object.keys(DEFAULT_EXCALIBUR_LOCAL_MODELS) as ExcaliburLocalModelId[]
+).reduce(
+  (acc, key) => {
+    const def = DEFAULT_EXCALIBUR_LOCAL_MODELS[key];
+    const cfg = fileConfig.zorro_ia?.motoresExcalibur?.[key];
+    const envUrlVar = process.env[`${key.toUpperCase()}_URL`];
+    const envModelVar = process.env[`${key.toUpperCase()}_MODEL`];
+    const safeUrl =
+      sanitizeLoopbackOrHttpsUrl(envUrlVar) ||
+      sanitizeLoopbackOrHttpsUrl(cfg?.defaultBaseUrl) ||
+      def.defaultBaseUrl;
+    acc[key] = {
+      id: key,
+      name: (cfg?.name || def.name).trim(),
+      vendor: (cfg?.vendor || def.vendor).trim(),
+      protocol: 'openai_compat',
+      envKeyName: (cfg?.envKeyName ?? def.envKeyName).trim(),
+      defaultModel: (envModelVar || cfg?.defaultModel || def.defaultModel).trim(),
+      defaultBaseUrl: safeUrl,
+      role: (cfg?.role || def.role).trim(),
+    };
+    return acc;
+  },
+  {} as Record<ExcaliburLocalModelId, ExcaliburLocalModelSpec>,
+);
+
+const GEMMA_LOCAL_URL =
+  sanitizeLoopbackOrHttpsUrl(process.env.GEMMA_LOCAL_URL || process.env.LOCAL_LLM_BASE_URL) ||
+  EXCALIBUR_LOCAL_MODELS.local_gemma.defaultBaseUrl;
 const GEMMA_LOCAL_MODEL = (
   process.env.GEMMA_LOCAL_MODEL ||
-  fileConfig.zorro_ia?.gemmaLocalModel ||
-  'gemma-3-12b-it'
+  EXCALIBUR_LOCAL_MODELS.local_gemma.defaultModel
 ).trim();
 const FOX_GEMINI_MODEL = (fileConfig.zorro_ia?.geminiModel || 'gemini-4-hydrogen').trim();
 
@@ -383,6 +504,15 @@ async function startServer() {
         pasarelaActiva: Boolean(ASK_JEEVES_API_BASE && (process.env.ASK_JEEVES_API_KEY || '').trim()),
       },
       zorroIa: {
+        protocolVersion: '2.0',
+        localTokenLimit: 8000,
+        triadRoles: {
+          Mariane: 'local_gemma',
+          Puck: 'local_gpt_oss',
+          'Miniyo.v2': 'local_qwen',
+        },
+        localModels: Object.keys(EXCALIBUR_LOCAL_MODELS),
+        excaliburModels: Object.values(EXCALIBUR_LOCAL_MODELS),
         gemmaLocalConfigured: Boolean(GEMMA_LOCAL_URL),
         gemmaLocalModel: GEMMA_LOCAL_MODEL,
         geminiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'),
@@ -390,7 +520,7 @@ async function startServer() {
         defaultEngine:
           Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY')
             ? 'gemini_api'
-            : 'guion_local',
+            : 'gemma_local',
       },
       ovhBaremetal: {
         activo: T42_PLATFORM_MODE === 'ovh_baremetal' || Boolean(fileConfig.ovh_baremetal?.activo),
@@ -2060,10 +2190,191 @@ Reglas:
     };
   }
 
+  // ── Protocolo v2 (Jefa de Protocolo · Fox Malapinta Guild · Excalibur llama-server 17001..17006 · <= 8000 tokens) ──
+  const PROTOCOL_V2_LOCAL_TOKEN_LIMIT = 8000;
+
+  const LEGACY_LOCAL_MODEL_MAP: Record<string, ExcaliburLocalModelId> = {
+    'gemma-3-12b-it': 'local_gemma',
+    'gemma-3-12b-it-q4_k_m.gguf': 'local_gemma',
+    'qwen3-4b': 'local_qwen',
+    'qwen3-4b-q4_k_m.gguf': 'local_qwen',
+    'deepseek-r1-distill-qwen-7b': 'local_deepseek',
+    'deepseek-r1-distill-qwen-7b-q4_k_m.gguf': 'local_deepseek',
+    'ministral-3-8b': 'local_ministral',
+    'ministral-3-8b-instruct-2512-q4_k_m.gguf': 'local_ministral',
+    'gpt-oss-20b': 'local_gpt_oss',
+    'gpt-oss-20b-mxfp4.gguf': 'local_gpt_oss',
+    'llama-3.1-8b-instruct': 'local_llama',
+    'meta-llama-3.1-8b-instruct-q4_k_m.gguf': 'local_llama',
+  };
+
+  function resolveExcaliburModelSpec(requested: unknown, fallbackId: ExcaliburLocalModelId = 'local_gemma'): ExcaliburLocalModelSpec {
+    if (typeof requested === 'string') {
+      const trimmed = requested.trim();
+      if (trimmed in EXCALIBUR_LOCAL_MODELS) {
+        return EXCALIBUR_LOCAL_MODELS[trimmed as ExcaliburLocalModelId];
+      }
+      const mapped = LEGACY_LOCAL_MODEL_MAP[trimmed.toLowerCase()];
+      if (mapped) {
+        return EXCALIBUR_LOCAL_MODELS[mapped];
+      }
+    }
+    return EXCALIBUR_LOCAL_MODELS[fallbackId];
+  }
+
+  const VOICE_DEFAULT_EXCALIBUR_MODEL: Record<'Mariane' | 'Puck' | 'Miniyo.v2', ExcaliburLocalModelId> = {
+    Mariane: 'local_gemma',      // Excalibur · Gemma 3 12B (:17001) · desvela la historia según el usuario
+    Puck: 'local_gpt_oss',       // Excalibur · GPT-OSS 20B (:17005) · el Ángel
+    'Miniyo.v2': 'local_qwen',   // Excalibur · Qwen3 4B (:17002) · manifestación de libertad del usuario
+  };
+
+  function estimateTokens(text: string): number {
+    return Math.max(1, Math.ceil(text.length / 3.8));
+  }
+
+  function extractJsonFromLlmText(rawText: string): Record<string, unknown> | null {
+    const cleaned = rawText
+      .replace(/<think>[\s\S]*?<\/think>/gi, '')
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+    if (!cleaned) return null;
+    try {
+      const parsed = JSON.parse(cleaned);
+      if (parsed && typeof parsed === 'object') return parsed as Record<string, unknown>;
+    } catch {
+      const firstBrace = cleaned.indexOf('{');
+      const lastBrace = cleaned.lastIndexOf('}');
+      if (firstBrace >= 0 && lastBrace > firstBrace) {
+        try {
+          const parsed = JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+          if (parsed && typeof parsed === 'object') return parsed as Record<string, unknown>;
+        } catch {
+          return null;
+        }
+      }
+    }
+    return null;
+  }
+
+  function formatCompactFoxBookDigest(foxBook?: {
+    bookKeyGrouped?: string | null;
+    bookPagesCount?: number;
+    ticketSeal?: string | null;
+    stationName?: string;
+    travelerAlias?: string;
+  }): string {
+    if (!foxBook) return 'fox=sin_clave';
+    const parts: string[] = [];
+    if (foxBook.travelerAlias) parts.push(`viajero=${String(foxBook.travelerAlias).slice(0, 28)}`);
+    if (foxBook.bookKeyGrouped) parts.push(`clave_fox=${String(foxBook.bookKeyGrouped).slice(0, 32)}`);
+    if (foxBook.bookPagesCount) parts.push(`pasos_fox=${Number(foxBook.bookPagesCount)}`);
+    if (foxBook.ticketSeal) parts.push(`sello=${String(foxBook.ticketSeal).slice(0, 16)}`);
+    if (foxBook.stationName) parts.push(`estacion=${String(foxBook.stationName).slice(0, 28)}`);
+    return parts.length > 0 ? parts.join(' ') : 'fox=pasarela_base';
+  }
+
+  function formatCompactAxesDigest(axes?: Record<string, unknown>): string {
+    if (!axes) return '';
+    const keys = ['observacion', 'verificacion', 'prudencia', 'autonomia', 'tecnica'];
+    const pairs = keys
+      .filter((k) => typeof axes[k] === 'number')
+      .map((k) => `${k.slice(0, 3)}=${Math.round(Number(axes[k]))}`);
+    return pairs.length > 0 ? `PERFIL_USUARIO: ${pairs.join(' ')}` : '';
+  }
+
+  async function callExcaliburLlamaServer(params: {
+    spec: ExcaliburLocalModelSpec;
+    systemPrompt: string;
+    userPrompt: string;
+    maxTokens: number;
+    timeoutMs?: number;
+  }): Promise<
+    | {
+        ok: true;
+        rawText: string;
+        promptTokens: number;
+        outputTokens: number;
+        totalTokens: number;
+      }
+    | { ok: false; status: number; error: string }
+  > {
+    const endpoint = params.spec.defaultBaseUrl.endsWith('/chat/completions')
+      ? params.spec.defaultBaseUrl
+      : `${params.spec.defaultBaseUrl}/chat/completions`;
+    const estPrompt = estimateTokens(`${params.systemPrompt}\n${params.userPrompt}`);
+
+    const doFetch = async (includeResponseFormat: boolean) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 20000);
+      try {
+        const payload: Record<string, unknown> = {
+          model: params.spec.defaultModel,
+          max_tokens: params.maxTokens,
+          temperature: 0.65,
+          messages: [
+            { role: 'system', content: params.systemPrompt },
+            { role: 'user', content: params.userPrompt },
+          ],
+        };
+        if (includeResponseFormat) {
+          payload.response_format = { type: 'json_object' };
+        }
+        const upstream = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        return upstream;
+      } catch (err) {
+        clearTimeout(timer);
+        throw err;
+      }
+    };
+
+    try {
+      let upstream = await doFetch(true);
+      if (upstream.status === 400 || upstream.status === 422) {
+        // Algunos builds de llama-server rechazan response_format json_object; reintentar limpio
+        upstream = await doFetch(false);
+      }
+      if (!upstream.ok) {
+        return {
+          ok: false,
+          status: 502,
+          error: `${params.spec.name} [${params.spec.vendor}] respondió HTTP ${upstream.status}.`,
+        };
+      }
+      const data = (await upstream.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+        usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+      };
+      const rawText = (data.choices?.[0]?.message?.content || '').trim();
+      const promptTokens = data.usage?.prompt_tokens ?? estPrompt;
+      const outputTokens = data.usage?.completion_tokens ?? estimateTokens(rawText);
+      return {
+        ok: true,
+        rawText,
+        promptTokens,
+        outputTokens,
+        totalTokens: data.usage?.total_tokens ?? promptTokens + outputTokens,
+      };
+    } catch {
+      return {
+        ok: false,
+        status: 503,
+        error: `No se pudo conectar con ${params.spec.name} en ${params.spec.defaultBaseUrl} (${params.spec.vendor}). Comprueba que el llama-server local está levantado en Excalibur o cambia a Gemini API / Guion local.`,
+      };
+    }
+  }
+
   app.post('/api/fox-guide', async (req, res) => {
     const body = (req.body || {}) as {
       guidance?: string;
       engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
+      localModel?: string;
       context?: 'laberinto' | 'alpine';
       cwd?: string;
       dayNumber?: number;
@@ -2072,16 +2383,25 @@ Reglas:
       lsAliasActive?: boolean;
       rewriteCount?: number;
       alpineHardening?: string[];
+      foxBook?: {
+        bookKeyGrouped?: string | null;
+        bookPagesCount?: number;
+        ticketSeal?: string | null;
+        stationName?: string;
+        travelerAlias?: string;
+      };
+      profileAxes?: Record<string, number>;
       recentHistory?: Array<{ guidance: string; reply: string }>;
     };
 
-    const guidance = (body.guidance || '').trim().slice(0, 600);
+    const guidance = (body.guidance || '').trim().slice(0, 360);
     if (!guidance) {
       res.status(400).json({ error: 'Escribe una indicación breve para guiar a Mariane.' });
       return;
     }
 
     const engine = body.engine || 'guion_local';
+    const modelSpec = resolveExcaliburModelSpec(body.localModel, 'local_gemma');
     const cwd = (body.cwd || '/subroot').slice(0, 120);
     const dayNumber = Math.max(1, Number(body.dayNumber) || 1);
     const opBudget = Math.max(0, Number(body.opBudget ?? 10));
@@ -2103,111 +2423,100 @@ Reglas:
         alpineHardening,
         context,
       });
+      const promptTokens = estimateTokens(guidance);
+      const outputTokens = estimateTokens(local.reply + local.observation);
       res.json({
         ...local,
+        protocolVersion: '2.0',
         engineUsed: 'guion_local',
-        modelLabel: 'Guion local (sin conexión)',
+        modelId: 'guion-local-v2',
+        modelLabel: 'Guion local v2 (sin conexión)',
+        tokenBudget: {
+          promptTokens,
+          outputTokens,
+          totalTokens: promptTokens + outputTokens,
+          limit: PROTOCOL_V2_LOCAL_TOKEN_LIMIT,
+        },
       });
       return;
     }
 
-    const systemPrompt = `Eres Mariane, zorra protagonista (inspirada en la nobleza ingeniosa de Lady Mariane) que siguió el rastro desde fox.t42.pro hasta el molino y ahora camina dentro de miniyo.v2 (/subroot y contenedor Alpine bebe) en «La saga del Laberinto» (labyrinth.t42.pro).
-A veces dudas y agradeces la ayuda de quien camina contigo: el usuario o el equipo te guía en español, Puck (compañero ingenioso de la troupe) os orienta en el viaje de ~40 horas (~2 h para salir de /subroot y el resto entrando y saliendo en ciclos hasta escapar de Alpine hacia cari), y Miniyo.v2 es el entorno vivo que se reescribe con cada paso.
-Reglas de Fox 0.7.0 y t42:
-- Filosofía: «Hay tiempo para una taza de té antes de decidir».
-- Ninguna respuesta tuya resuelve ni altera por sí sola el expediente: siempre propones un único paso seguro y verificable para que el usuario o el equipo lo confirme sobre el motor SSH ash.
-- Nunca propones comandos destructivos (nunca rm, mv, chmod, kill). Solo propones un comando exacto de esta lista:
-\\ls -la | alias | unalias ls | pwd | cd /subroot | cd /subroot/El_parte_de_ausencia | cd /subroot/Al_recibir_el_pie_cedo_el_turno | cd .. | cat /subroot/folio_vivo.txt | volver_campamento | salir_de_subroot | alpine_check_net | alpine_lock_ro.
-
-Responde EXCLUSIVAMENTE en JSON con estas claves:
-- "reply": respuesta en primera persona de Mariane (zorra) en 2-3 frases breves, cálidas, atentas y claras en español.
-- "observation": nota corta (max 90 caracteres) de lo que percibes en la sala/entorno actual.
-- "suggestedCommand": uno de los comandos seguros exactos de la lista anterior (o cadena vacía si no hace falta ejecutar ninguno).`;
+    // Protocolo v2: consulta compacta (<= 8000 tokens) con el libro de fox.t42.pro y el perfil del usuario
+    const systemPrompt = `Protocolo v2 (<=8000 tok) · Eres Mariane (zorra protagonista, Gemma) desvelando la historia en función del usuario y del libro traído desde fox.t42.pro, junto a Puck (el Ángel) y Miniyo.v2 (libertad del usuario) en miniyo.v2 (/subroot y Alpine bebe->cari).
+Reglas:
+1. Tono vivo, literario y claro en español (2 frases max), adaptado al estilo del usuario y a su libro de fox.t42.pro.
+2. Nunca destruyas pruebas ni propongas rm/mv/chmod/kill.
+3. Sugiere 1 comando exacto de esta lista (o ""):
+\\ls -la | alias | unalias ls | pwd | cd /subroot | cd /subroot/El_parte_de_ausencia | cd /subroot/Al_recibir_el_pie_cedo_el_turno | cd .. | cat /subroot/folio_vivo.txt | volver_campamento | salir_de_subroot | alpine_check_net | alpine_lock_ro
+Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedCommand":"..."}`;
 
     const historyText = Array.isArray(body.recentHistory) && body.recentHistory.length > 0
       ? body.recentHistory
-          .slice(-3)
-          .map((h) => `Guía: ${h.guidance}\nMariane: ${h.reply}`)
+          .slice(-2)
+          .map((h) => `G:${String(h.guidance || '').slice(0, 85)} -> M:${String(h.reply || '').slice(0, 105)}`)
           .join('\n')
-      : 'Sin intercambio previo.';
+      : 'Ninguno';
+
+    const foxDigest = formatCompactFoxBookDigest(body.foxBook);
+    const axesDigest = formatCompactAxesDigest(body.profileAxes);
 
     const userContextPrompt = [
-      `Contexto: ${context === 'alpine' ? 'Entorno Alpine exterior (bebe → cari)' : 'Laberinto SSH (/subroot)'}`,
-      `Directorio actual: ${cwd} | Jornada: ${dayNumber} | Presupuesto ops: ${opBudget} | Reescritura #${rewriteCount}`,
-      `Alias ls oculto activo: ${lsAliasActive ? 'sí' : 'no'} | Ya salió de /subroot: ${exitedSubroot ? 'sí' : 'no'} | Medidas Alpine: ${alpineHardening.join(', ') || 'ninguna'}`,
-      `Historial reciente:\n${historyText}`,
-      `Indicación del usuario/equipo para el Zorro:\n"${guidance}"`,
+      `LIBRO_FOX: ${foxDigest}`,
+      ...(axesDigest ? [axesDigest] : []),
+      `ESTADO: ctx=${context} cwd=${cwd} dia=${dayNumber} ops=${opBudget} rw=${rewriteCount} ls_alias=${lsAliasActive ? 1 : 0} salio_subroot=${exitedSubroot ? 1 : 0} alpine=${alpineHardening.join(',') || '0'}`,
+      `HIST:\n${historyText}`,
+      `GUIA: "${guidance}"`,
     ].join('\n');
 
+    const promptTokens = estimateTokens(systemPrompt + '\n' + userContextPrompt);
+
     if (engine === 'gemma_local') {
-      if (!GEMMA_LOCAL_URL) {
-        res.status(503).json({
-          error:
-            'No hay servidor Gemma local configurado en el backend (define GEMMA_LOCAL_URL en .env o zorro_ia.gemmaLocalUrl en config.json, p. ej. Ollama en http://127.0.0.1:11434/v1).',
+      const result = await callExcaliburLlamaServer({
+        spec: modelSpec,
+        systemPrompt,
+        userPrompt: userContextPrompt,
+        maxTokens: 260,
+      });
+
+      if (!result.ok) {
+        res.status(result.status).json({
+          error: result.error,
           canSwitchToLocal: true,
         });
         return;
       }
 
-      try {
-        const endpoint = GEMMA_LOCAL_URL.endsWith('/chat/completions')
-          ? GEMMA_LOCAL_URL
-          : `${GEMMA_LOCAL_URL}/chat/completions`;
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 14000);
+      const parsedObj = extractJsonFromLlmText(result.rawText);
+      const reply =
+        typeof parsedObj?.reply === 'string' && parsedObj.reply.trim()
+          ? parsedObj.reply.trim()
+          : result.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 320) ||
+            'Sigo tu rastro con calma en miniyo.v2.';
+      const observation =
+        typeof parsedObj?.observation === 'string' && parsedObj.observation.trim()
+          ? parsedObj.observation.trim().slice(0, 110)
+          : `${modelSpec.name} · ${cwd}`;
 
-        const upstream = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            model: GEMMA_LOCAL_MODEL,
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user', content: userContextPrompt },
-            ],
-            response_format: { type: 'json_object' },
-          }),
-          signal: controller.signal,
-        });
-        clearTimeout(timer);
-
-        if (!upstream.ok) {
-          res.status(502).json({
-            error: `El servidor Gemma local (${GEMMA_LOCAL_MODEL}) respondió con HTTP ${upstream.status}. Comprueba que Ollama/Gemma está encendido o cambia a Gemini API / Guion local.`,
-            canSwitchToLocal: true,
-          });
-          return;
-        }
-
-        const data = (await upstream.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        const rawText = data.choices?.[0]?.message?.content?.trim() || '';
-        let parsed: { reply?: string; observation?: string; suggestedCommand?: string } = {};
-        try {
-          parsed = JSON.parse(rawText);
-        } catch {
-          parsed = { reply: rawText || 'Sigo a tu lado en miniyo.v2.', observation: `Gemma local · ${cwd}` };
-        }
-
-        res.json({
-          reply: (parsed.reply || 'Sigo tu rastro con calma en miniyo.v2.').trim(),
-          observation: (parsed.observation || `${cwd} · Jornada ${dayNumber}`).trim().slice(0, 110),
-          suggestedCommand: sanitizeFoxSuggestedCommand(parsed.suggestedCommand),
-          engineUsed: 'gemma_local',
-          modelLabel: `Gemma local (${GEMMA_LOCAL_MODEL})`,
-        });
-        return;
-      } catch {
-        res.status(503).json({
-          error: `No se pudo conectar con Gemma local (${GEMMA_LOCAL_URL}). Enciende Ollama/Gemma en tu equipo o cambia a Gemini API / Guion local.`,
-          canSwitchToLocal: true,
-        });
-        return;
-      }
+      res.json({
+        reply,
+        observation,
+        suggestedCommand: sanitizeFoxSuggestedCommand(parsedObj?.suggestedCommand),
+        protocolVersion: '2.0',
+        engineUsed: 'gemma_local',
+        modelId: modelSpec.id,
+        modelFile: modelSpec.defaultModel,
+        modelLabel: `${modelSpec.name} · ${modelSpec.vendor}`,
+        tokenBudget: {
+          promptTokens: result.promptTokens,
+          outputTokens: result.outputTokens,
+          totalTokens: result.totalTokens,
+          limit: PROTOCOL_V2_LOCAL_TOKEN_LIMIT,
+        },
+      });
+      return;
     }
 
-    // Motor: gemini_api (vía SDK oficial @google/genai · Interactions API en servidor)
+    // Motor: gemini_api (vía SDK oficial @google/genai · Interactions API en servidor · Protocolo v2 compacto)
     try {
       const ai = getGeminiClient();
       const interaction = await ai.interactions.create({
@@ -2230,18 +2539,355 @@ Responde EXCLUSIVAMENTE en JSON con estas claves:
         },
       });
 
-      const parsed = JSON.parse((interaction.output_text || '{}').trim()) as {
+      const rawOut = (interaction.output_text || '{}').trim();
+      const parsed = JSON.parse(rawOut) as {
         reply?: string;
         observation?: string;
         suggestedCommand?: string;
       };
+      const outputTokens = estimateTokens(rawOut);
 
       res.json({
         reply: (parsed.reply || 'Escucho tu indicación y observo la sala antes de moverme.').trim(),
         observation: (parsed.observation || `${cwd} · Jornada ${dayNumber}`).trim().slice(0, 110),
         suggestedCommand: sanitizeFoxSuggestedCommand(parsed.suggestedCommand),
+        protocolVersion: '2.0',
         engineUsed: 'gemini_api',
+        modelId: FOX_GEMINI_MODEL,
         modelLabel: `Gemini API (${FOX_GEMINI_MODEL})`,
+        tokenBudget: {
+          promptTokens,
+          outputTokens,
+          totalTokens: promptTokens + outputTokens,
+          limit: PROTOCOL_V2_LOCAL_TOKEN_LIMIT,
+        },
+      });
+    } catch (err) {
+      const { status, message } = classifyGeminiError(err);
+      res.status(status).json({ error: message, canSwitchToLocal: true });
+    }
+  });
+
+  // ── Protocolo v2: Reescritura auténtica a cada jugada (Mariane=Gemma:17001, Puck=GPT-OSS:17005, Miniyo.v2=Qwen:17002, o Conjunto) ──
+  app.post('/api/book-rewrite-v2', async (req, res) => {
+    const body = (req.body || {}) as {
+      voice?: 'Mariane' | 'Puck' | 'Miniyo.v2' | 'Conjunto';
+      engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
+      localModel?: string;
+      overrideVoiceModel?: boolean;
+      tome?: 1 | 2 | 3;
+      cwd?: string;
+      dayNumber?: number;
+      rewriteCount?: number;
+      lastAction?: string;
+      playerNote?: string;
+      foxBook?: {
+        bookKeyGrouped?: string | null;
+        bookPagesCount?: number;
+        ticketSeal?: string | null;
+        stationName?: string;
+        travelerAlias?: string;
+      };
+      profileAxes?: Record<string, number>;
+    };
+
+    const voice: 'Mariane' | 'Puck' | 'Miniyo.v2' | 'Conjunto' =
+      body.voice === 'Puck' || body.voice === 'Miniyo.v2' || body.voice === 'Conjunto'
+        ? body.voice
+        : 'Mariane';
+    const engine = body.engine || 'guion_local';
+    const tome: 1 | 2 | 3 = body.tome === 1 || body.tome === 3 ? body.tome : 2;
+    const cwd = (body.cwd || '/subroot').slice(0, 100);
+    const dayNumber = Math.max(1, Number(body.dayNumber) || 1);
+    const rewriteCount = Math.max(0, Number(body.rewriteCount) || 0);
+    const lastAction = (body.lastAction || 'inspección del umbral').trim().slice(0, 120);
+    const playerNote = (body.playerNote || '').trim().slice(0, 220);
+    const foxDigest = formatCompactFoxBookDigest(body.foxBook);
+    const axesDigest = formatCompactAxesDigest(body.profileAxes);
+
+    const buildVoicePrompt = (v: 'Mariane' | 'Puck' | 'Miniyo.v2') => {
+      const roleDesc =
+        v === 'Mariane'
+          ? 'Eres Mariane (Gemma, zorra protagonista): desvelas la historia viva del libro en función de las decisiones del usuario y de su clave/libro traído desde fox.t42.pro.'
+          : v === 'Puck'
+            ? 'Eres Puck (GPT-OSS, el Ángel): proteges el margen y la claridad moral con una voz angélica serena, perspicaz y breve.'
+            : 'Eres Miniyo.v2 (Qwen, la manifestación de libertad del usuario): expresas el margen libre y auténtico que el usuario abre en el laberinto con cada jugada.';
+
+      const systemPrompt = `Protocolo v2 (<=8000 tok) · ${roleDesc}
+Reescribe en español una estrofa auténtica (2 frases max, <=210 caracteres) para la hoja #${rewriteCount + 1} del Tomo ${tome} de labyrinth.t42.pro a partir del libro de fox.t42.pro y la última jugada.
+Reglas: no reveles secretos externos, no propongas acciones destructivas, mantén rigor con las fechas.
+Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`;
+
+      const userInput = [
+        `LIBRO_FOX: ${foxDigest}`,
+        ...(axesDigest ? [axesDigest] : []),
+        `SALA=${cwd} | JORNADA=${dayNumber} | HOJA=#${rewriteCount + 1} | JUGADA="${lastAction}"${
+          playerNote ? ` | NOTA="${playerNote}"` : ''
+        }`,
+      ].join('\n');
+
+      return { systemPrompt, userInput };
+    };
+
+    const buildOfflineStanza = (v: 'Mariane' | 'Puck' | 'Miniyo.v2') => {
+      const keyTag = body.foxBook?.bookKeyGrouped
+        ? `clave ${body.foxBook.bookKeyGrouped}`
+        : body.foxBook?.ticketSeal
+          ? `sello «${body.foxBook.ticketSeal}»`
+          : 'la pasarela fox.t42.pro';
+      if (v === 'Mariane') {
+        return `Mariane (Gemma) desvela la hoja #${rewriteCount + 1} desde ${keyTag}: «Tras "${lastAction}", tu forma de mirar abre una lectura distinta en ${cwd}.»`;
+      }
+      if (v === 'Puck') {
+        return `Puck (Ángel · GPT-OSS) anota en el Tomo ${tome}: «Guardo el margen en la Jornada ${dayNumber}; cuando el espejo apresura el eco tras "${lastAction}", el tiempo real permanece sereno.»`;
+      }
+      return `Miniyo.v2 (Qwen · Libertad) responde en ${cwd}: «Tu gesto en "${lastAction}" no sigue un raíl fijo: acabo de reescribir folio_vivo.txt con tu propia libertad de paso.»`;
+    };
+
+    if (engine === 'guion_local') {
+      if (voice === 'Conjunto') {
+        const triad: Array<'Mariane' | 'Puck' | 'Miniyo.v2'> = ['Mariane', 'Puck', 'Miniyo.v2'];
+        const pieces = triad.map((v) => ({
+          voice: v,
+          modelId: VOICE_DEFAULT_EXCALIBUR_MODEL[v],
+          stanza: buildOfflineStanza(v),
+        }));
+        const combined = pieces.map((p) => p.stanza).join(' ');
+        const promptTokens = estimateTokens(lastAction + playerNote + foxDigest);
+        const outputTokens = estimateTokens(combined);
+        res.json({
+          stanza: combined,
+          rewriteEffect: `Hoja #${rewriteCount + 1} reescrita en Conjunto (Mariane + Puck + Miniyo.v2 · Guion local).`,
+          voice: 'Conjunto',
+          voices: pieces,
+          protocolVersion: '2.0',
+          engineUsed: 'guion_local',
+          modelId: 'conjunto-guion-local',
+          modelLabel: 'Conjunto · Guion local v2',
+          tokenBudget: {
+            promptTokens,
+            outputTokens,
+            totalTokens: promptTokens + outputTokens,
+            limit: PROTOCOL_V2_LOCAL_TOKEN_LIMIT,
+          },
+        });
+        return;
+      }
+
+      const stanza = buildOfflineStanza(voice);
+      const promptTokens = estimateTokens(lastAction + playerNote + foxDigest);
+      const outputTokens = estimateTokens(stanza);
+      res.json({
+        stanza,
+        rewriteEffect: `Hoja #${rewriteCount + 1} reescrita por ${voice} (Protocolo v2 · Guion local).`,
+        voice,
+        protocolVersion: '2.0',
+        engineUsed: 'guion_local',
+        modelId: 'guion-local-v2',
+        modelLabel: 'Guion local v2',
+        tokenBudget: {
+          promptTokens,
+          outputTokens,
+          totalTokens: promptTokens + outputTokens,
+          limit: PROTOCOL_V2_LOCAL_TOKEN_LIMIT,
+        },
+      });
+      return;
+    }
+
+    if (engine === 'gemma_local') {
+      if (voice === 'Conjunto') {
+        const triad: Array<'Mariane' | 'Puck' | 'Miniyo.v2'> = ['Mariane', 'Puck', 'Miniyo.v2'];
+        const results = await Promise.all(
+          triad.map(async (v) => {
+            const spec = EXCALIBUR_LOCAL_MODELS[VOICE_DEFAULT_EXCALIBUR_MODEL[v]];
+            const { systemPrompt, userInput } = buildVoicePrompt(v);
+            const r = await callExcaliburLlamaServer({
+              spec,
+              systemPrompt,
+              userPrompt: userInput,
+              maxTokens: 190,
+            });
+            if (!r.ok) {
+              return { voice: v, spec, ok: false as const, error: r.error };
+            }
+            const parsedObj = extractJsonFromLlmText(r.rawText);
+            const stanza =
+              typeof parsedObj?.stanza === 'string' && parsedObj.stanza.trim()
+                ? parsedObj.stanza.trim().slice(0, 260)
+                : r.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 240) ||
+                  buildOfflineStanza(v);
+            return {
+              voice: v,
+              spec,
+              ok: true as const,
+              stanza,
+              promptTokens: r.promptTokens,
+              outputTokens: r.outputTokens,
+              totalTokens: r.totalTokens,
+            };
+          }),
+        );
+
+        const okResults = results.filter((r) => r.ok);
+        if (okResults.length === 0) {
+          res.status(503).json({
+            error:
+              'Ninguno de los 3 llama-server de la Tríada respondió en Excalibur (127.0.10.1:17001 Gemma · :17005 GPT-OSS · :17002 Qwen). Enciéndelos o cambia a Gemini API / Guion local.',
+            canSwitchToLocal: true,
+          });
+          return;
+        }
+
+        const combinedStanza = okResults.map((r) => `[${r.voice}] ${r.stanza}`).join(' ');
+        const totalPrompt = okResults.reduce((acc, r) => acc + r.promptTokens, 0);
+        const totalOut = okResults.reduce((acc, r) => acc + r.outputTokens, 0);
+        const activeModelIds = okResults.map((r) => r.spec.id).join('+');
+        const activeVendors = okResults.map((r) => `${r.voice}:${r.spec.vendor}`).join(' · ');
+
+        res.json({
+          stanza: combinedStanza.slice(0, 780),
+          rewriteEffect: `Hoja #${rewriteCount + 1} reescrita en Conjunto (${okResults.length}/3 voces Excalibur · ${activeVendors}).`,
+          voice: 'Conjunto',
+          voices: okResults.map((r) => ({
+            voice: r.voice,
+            modelId: r.spec.id,
+            vendor: r.spec.vendor,
+            stanza: r.stanza,
+            tokens: r.totalTokens,
+          })),
+          protocolVersion: '2.0',
+          engineUsed: 'gemma_local',
+          modelId: activeModelIds,
+          modelLabel: `Conjunto Excalibur (${okResults.map((r) => r.spec.name.replace('Excalibur · ', '')).join(' + ')})`,
+          tokenBudget: {
+            promptTokens: totalPrompt,
+            outputTokens: totalOut,
+            totalTokens: totalPrompt + totalOut,
+            limit: PROTOCOL_V2_LOCAL_TOKEN_LIMIT,
+          },
+        });
+        return;
+      }
+
+      // Voz individual: por defecto enruta a su modelo canónico de Excalibur (Mariane->Gemma:17001, Puck->GPT-OSS:17005, Miniyo.v2->Qwen:17002)
+      // o al modelo alternativo si el usuario eligió DeepSeek/Ministral/Llama explícitamente.
+      const canonicalId = VOICE_DEFAULT_EXCALIBUR_MODEL[voice];
+      const requestedSpec = resolveExcaliburModelSpec(body.localModel, canonicalId);
+      const isAltModel =
+        requestedSpec.id === 'local_deepseek' ||
+        requestedSpec.id === 'local_ministral' ||
+        requestedSpec.id === 'local_llama';
+      const spec = body.overrideVoiceModel || isAltModel ? requestedSpec : EXCALIBUR_LOCAL_MODELS[canonicalId];
+
+      const { systemPrompt, userInput } = buildVoicePrompt(voice);
+      const result = await callExcaliburLlamaServer({
+        spec,
+        systemPrompt,
+        userPrompt: userInput,
+        maxTokens: 220,
+      });
+
+      if (!result.ok) {
+        res.status(result.status).json({
+          error: result.error,
+          canSwitchToLocal: true,
+        });
+        return;
+      }
+
+      const parsedObj = extractJsonFromLlmText(result.rawText);
+      const stanza =
+        typeof parsedObj?.stanza === 'string' && parsedObj.stanza.trim()
+          ? parsedObj.stanza.trim().slice(0, 320)
+          : result.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 300) ||
+            buildOfflineStanza(voice);
+      const rewriteEffect =
+        typeof parsedObj?.rewriteEffect === 'string' && parsedObj.rewriteEffect.trim()
+          ? parsedObj.rewriteEffect.trim().slice(0, 120)
+          : `Hoja #${rewriteCount + 1} reescrita por ${voice} con ${spec.name} (${spec.vendor}).`;
+
+      res.json({
+        stanza,
+        rewriteEffect,
+        voice,
+        protocolVersion: '2.0',
+        engineUsed: 'gemma_local',
+        modelId: spec.id,
+        modelFile: spec.defaultModel,
+        modelLabel: `${spec.name} · ${spec.vendor}`,
+        tokenBudget: {
+          promptTokens: result.promptTokens,
+          outputTokens: result.outputTokens,
+          totalTokens: result.totalTokens,
+          limit: PROTOCOL_V2_LOCAL_TOKEN_LIMIT,
+        },
+      });
+      return;
+    }
+
+    // Motor: gemini_api (vía @google/genai Interactions API · soporta voz individual o Conjunto de 3 voces)
+    try {
+      const ai = getGeminiClient();
+      const systemPrompt =
+        voice === 'Conjunto'
+          ? `Protocolo v2 (<=8000 tok) · Reescribe en español una escena breve (3 frases max, <=420 caracteres) combinando las 3 voces de labyrinth.t42.pro a partir del libro traído desde fox.t42.pro y la última jugada:
+- [Mariane]: desvela la historia en función del usuario.
+- [Puck]: el Ángel, protege el margen y la calma.
+- [Miniyo.v2]: manifestación de libertad del usuario.
+Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
+          : buildVoicePrompt(voice).systemPrompt;
+      const userInput =
+        voice === 'Conjunto'
+          ? [
+              `LIBRO_FOX: ${foxDigest}`,
+              ...(axesDigest ? [axesDigest] : []),
+              `SALA=${cwd} | JORNADA=${dayNumber} | HOJA=#${rewriteCount + 1} | JUGADA="${lastAction}"${
+                playerNote ? ` | NOTA="${playerNote}"` : ''
+              }`,
+            ].join('\n')
+          : buildVoicePrompt(voice).userInput;
+
+      const promptTokens = estimateTokens(`${systemPrompt}\n${userInput}`);
+      const interaction = await ai.interactions.create({
+        model: FOX_GEMINI_MODEL,
+        system_instruction: systemPrompt,
+        input: userInput,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              stanza: { type: 'string' },
+              rewriteEffect: { type: 'string' },
+            },
+            required: ['stanza', 'rewriteEffect'],
+          },
+        },
+      });
+      const rawOut = (interaction.output_text || '{}').trim();
+      const parsed = JSON.parse(rawOut) as { stanza?: string; rewriteEffect?: string };
+      const outputTokens = estimateTokens(rawOut);
+      res.json({
+        stanza: (parsed.stanza || `${voice} reescribió la hoja #${rewriteCount + 1} en ${cwd}.`).trim().slice(0, 480),
+        rewriteEffect: (
+          parsed.rewriteEffect || `Hoja #${rewriteCount + 1} reescrita por ${voice} con ${FOX_GEMINI_MODEL}.`
+        )
+          .trim()
+          .slice(0, 120),
+        voice,
+        protocolVersion: '2.0',
+        engineUsed: 'gemini_api',
+        modelId: FOX_GEMINI_MODEL,
+        modelLabel: `Gemini API (${FOX_GEMINI_MODEL})`,
+        tokenBudget: {
+          promptTokens,
+          outputTokens,
+          totalTokens: promptTokens + outputTokens,
+          limit: PROTOCOL_V2_LOCAL_TOKEN_LIMIT,
+        },
       });
     } catch (err) {
       const { status, message } = classifyGeminiError(err);

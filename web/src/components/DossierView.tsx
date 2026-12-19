@@ -3,6 +3,8 @@ import {
   Award,
   BookOpen,
   CheckCircle2,
+  Cpu,
+  Database,
   Download,
   ExternalLink,
   FileText,
@@ -12,7 +14,9 @@ import {
   UserCheck,
 } from 'lucide-react';
 import {
+  buildGuildRecruitmentDataminingV2,
   buildThreeTomesAndProfile,
+  renderGuildDataminingJson,
   renderTrilogyHtml,
   renderTrilogyMarkdown,
 } from '../engine/livingLabyrinth';
@@ -26,6 +30,7 @@ interface DossierViewProps {
 
 export function DossierView({ state, onGoToTerminal }: DossierViewProps) {
   const report = buildThreeTomesAndProfile(state);
+  const guildData = buildGuildRecruitmentDataminingV2(state);
   const { profile, tomo1, tomo2, tomo3 } = report;
 
   const fase1Done = state.foxAccess.verified || state.ipxeCompleted || state.round42.preliminaryCompleted;
@@ -112,6 +117,20 @@ export function DossierView({ state, onGoToTerminal }: DossierViewProps) {
           </button>
           <button
             type="button"
+            onClick={() =>
+              triggerDownload(
+                `FoxMalapinta-Guild-v2-${slugAlias}.json`,
+                renderGuildDataminingJson(state),
+                'application/json;charset=utf-8',
+              )
+            }
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#e1be7a]/60 bg-[#252c22] px-3.5 py-1.5 text-xs font-semibold text-[#e1be7a] transition-colors hover:bg-[#e1be7a] hover:text-[#141914] whitespace-nowrap shrink-0"
+          >
+            <Database className="h-3.5 w-3.5" aria-hidden="true" />
+            Datamining Guild v2 (.json)
+          </button>
+          <button
+            type="button"
             onClick={onGoToTerminal}
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#a7dca4]/50 bg-[#18241a] px-3.5 py-1.5 text-xs font-semibold text-[#a7dca4] transition-colors hover:border-[#a7dca4] whitespace-nowrap shrink-0"
           >
@@ -171,6 +190,104 @@ export function DossierView({ state, onGoToTerminal }: DossierViewProps) {
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Protocol v2 · Fox Malapinta Guild Recruitment Datamining Panel */}
+      <section className="rounded-xl border border-[#e1be7a]/45 bg-[#1c231b] p-6 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#343c30] pb-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 font-terminal text-xs text-[#e1be7a]">
+              <Database className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Protocolo v2 · Jefa de Protocolo · Fox Malapinta Guild (Datamining de Reclutamiento)</span>
+            </div>
+            <h2 className="font-editorial text-2xl font-normal text-[#f3eddc]">
+              {guildData.recruitmentAssessment.readinessTier}
+            </h2>
+            <p className="text-xs text-[#c6c8b6]">
+              Pista recomendada en la Guild:{' '}
+              <strong className="text-[#a7dca4]">{guildData.recruitmentAssessment.recommendedGuildTrack}</strong> ·
+              Huella de partida <code className="text-[#e1be7a]">{guildData.recruitmentAssessment.playthroughDigest}</code>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              triggerDownload(
+                `FoxMalapinta-Guild-v2-${slugAlias}.json`,
+                renderGuildDataminingJson(state),
+                'application/json;charset=utf-8',
+              )
+            }
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#e1be7a] px-3.5 py-1.5 font-terminal text-xs font-semibold text-[#141914] transition-colors hover:bg-[#edd096] whitespace-nowrap shrink-0"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Exportar vector JSON v2
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded-lg border border-[#343c30] bg-[#141914] p-3.5 space-y-1">
+            <p className="font-terminal text-[11px] text-[#c6c8b6]">Índice compuesto</p>
+            <p className="font-terminal text-lg font-semibold text-[#e1be7a] tabular-nums">
+              {guildData.competencyVector.compositeScore} / 100
+            </p>
+          </div>
+          <div className="rounded-lg border border-[#343c30] bg-[#141914] p-3.5 space-y-1">
+            <p className="font-terminal text-[11px] text-[#c6c8b6]">Motores IA contrastados</p>
+            <p className="font-terminal text-lg font-semibold text-[#a7dca4] tabular-nums">
+              {guildData.behavioralSignals.aiEnginesUsed.length}
+            </p>
+            <p className="font-terminal text-[10px] text-[#9fa392] truncate">
+              {guildData.behavioralSignals.aiEnginesUsed.join(', ') || 'Pendiente de consulta IA'}
+            </p>
+          </div>
+          <div className="rounded-lg border border-[#343c30] bg-[#141914] p-3.5 space-y-1">
+            <p className="font-terminal text-[11px] text-[#c6c8b6]">Media consulta (≤8K)</p>
+            <p className="font-terminal text-lg font-semibold text-[#f3eddc] tabular-nums">
+              {guildData.behavioralSignals.avgQueryTokens > 0
+                ? `${guildData.behavioralSignals.avgQueryTokens} tok`
+                : '≤ 450 tok'}
+            </p>
+            <p className="font-terminal text-[10px] text-[#a7dca4]">
+              {guildData.behavioralSignals.within8kBudgetPercent}% bajo techo 8000 tok
+            </p>
+          </div>
+          <div className="rounded-lg border border-[#343c30] bg-[#141914] p-3.5 space-y-1">
+            <p className="font-terminal text-[11px] text-[#c6c8b6]">OPSEC reversible</p>
+            <p className="font-terminal text-lg font-semibold text-[#f3eddc] tabular-nums">
+              {guildData.behavioralSignals.reversibleContainmentCount} med. / {guildData.behavioralSignals.destructiveAttempts} bruta
+            </p>
+            <p className="font-terminal text-[10px] text-[#9fa392]">
+              {guildData.behavioralSignals.independentProofsVerified} pruebas independientes
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 text-xs">
+          <div className="rounded-lg border border-[#343c30] bg-[#141914] p-4 space-y-2">
+            <div className="flex items-center gap-1.5 font-terminal text-[11px] text-[#a7dca4]">
+              <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Señales verificables de reclutamiento</span>
+            </div>
+            <ul className="space-y-1.5 text-[#f3eddc]">
+              {guildData.recruitmentAssessment.strengths.map((s) => (
+                <li key={s}>• {s}</li>
+              ))}
+            </ul>
+          </div>
+          <div className="rounded-lg border border-[#343c30] bg-[#141914] p-4 space-y-2">
+            <p className="font-terminal text-[11px] text-[#e1be7a]">Puntos a reforzar en la siguiente partida</p>
+            {guildData.recruitmentAssessment.watchouts.length > 0 ? (
+              <ul className="space-y-1.5 text-[#c6c8b6]">
+                {guildData.recruitmentAssessment.watchouts.map((w) => (
+                  <li key={w}>• {w}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-[#a7dca4]">Sin alertas abiertas: partida limpia lista para evaluación de la Guild.</p>
+            )}
           </div>
         </div>
       </section>
@@ -241,12 +358,18 @@ export function DossierView({ state, onGoToTerminal }: DossierViewProps) {
                         </div>
                         <p className="font-terminal text-[11px] text-[#a7dca4] break-all">{entry.action}</p>
                         <p className="leading-relaxed text-[#f3eddc]">{entry.stanza}</p>
+                        {(entry.engineLabel || typeof entry.tokensUsed === 'number') && (
+                          <p className="font-terminal text-[10px] text-[#9fa392] tabular-nums">
+                            {entry.engineLabel ?? 'Motor IA'}
+                            {typeof entry.tokensUsed === 'number' ? ` · ~${entry.tokensUsed} / 8000 tok` : ''}
+                          </p>
+                        )}
                       </li>
                     ))}
                   </ol>
                 ) : (
                   <p className="rounded-lg border border-dashed border-[#454d40] bg-[#141914] p-4 text-xs text-[#9fa392]">
-                    Aún no se ha inscrito ninguna jugada en este volumen. Cada paso con el Zorro lo irá redactando.
+                    Aún no se ha inscrito ninguna jugada en este volumen. Cada paso con Mariane lo irá redactando.
                   </p>
                 )}
               </article>

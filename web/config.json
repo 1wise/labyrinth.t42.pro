@@ -8,7 +8,7 @@
 
   "plataforma": {
     "_comentario": "Indica que plataforma esta sirviendo este nodo. Valores validos: 'excalibur_web' (version simplificada web activa ahora) o 'ovh_baremetal' (futura VPS en OVH Francia con PXE real y SSH 2222).",
-    "version": "2.8.0",
+    "version": "2.9.0",
     "modoActivo": "excalibur_web",
     "_comentario_etiqueta": "Nombre interno de esta maquina que aparecera en /api/health (ej: 'excalibur' o 'ovh-fr').",
     "etiquetaServidor": "excalibur",
@@ -60,7 +60,7 @@
     "repositorioPropio": true,
     "githubUrl": "https://github.com/1wise/fox.t42.pro",
     "ramaOrigen": "edicion/aventuras-0.7.0",
-    "versionEsperada": "0.7.0",
+    "versionEsperada": "0.7.1",
     "libroUrl": "https://fox.t42.pro/libro.html",
     "cazaUrl": "https://fox.t42.pro/caza.html",
     "cuervoUrl": "https://fox.t42.pro/cuervo.html",
@@ -160,14 +160,14 @@
   },
 
   "repositorio": {
-    "_comentario": "Repositorio exclusivo de labyrinth.t42.pro (espacio web/ en la rama integration/labyrinth-t42d), independiente del repositorio propio de fox.t42.pro y sin tocar deploy/ ni la raiz.",
+    "_comentario": "Repositorio exclusivo de labyrinth.t42.pro (espacio web/ sobre la rama por defecto edicion/mariane-2.8.0), independiente del repositorio propio de fox.t42.pro y sin tocar deploy/ ni la raiz.",
     "_comentario_githubUrl": "URL HTTPS del repositorio oficial de labyrinth.t42.pro en GitHub.",
     "githubUrl": "https://github.com/1wise/labyrinth.t42.pro",
-    "_comentario_ramaPrincipal": "Rama de integracion activa donde vive el espacio reservado web/.",
-    "ramaPrincipal": "integration/labyrinth-t42d",
+    "_comentario_ramaPrincipal": "Rama base por defecto en GitHub donde vive el espacio reservado web/.",
+    "ramaPrincipal": "edicion/mariane-2.8.0",
     "_comentario_subdirectorioWeb": "Carpeta reservada exclusivamente para la plataforma web dentro del repositorio.",
     "subdirectorioWeb": "web",
-    "urlEspacioWeb": "https://github.com/1wise/labyrinth.t42.pro/tree/integration/labyrinth-t42d/web"
+    "urlEspacioWeb": "https://github.com/1wise/labyrinth.t42.pro/tree/edicion/mariane-2.8.0/web"
   },
 
   "facciones_ia": {
@@ -188,11 +188,80 @@
   },
 
   "zorro_ia": {
-    "_comentario": "Configuracion de Mariane (zorra protagonista guiada por el usuario/equipo sobre el motor SSH miniyo.v2). Soporta Gemma local (gemma-3-12b-it en Excalibur / Ollama) o Gemini API desde servidor.",
-    "gemmaLocalUrl": "http://127.0.0.1:11434/v1",
-    "gemmaLocalModel": "gemma-3-12b-it",
+    "_comentario": "Protocolo v2 (Jefa de Protocolo · Fox Malapinta Guild): Mariane (Gemma :17001) desvela la historia segun el usuario, Puck (GPT-OSS :17005) es el Angel y Miniyo.v2 (Qwen :17002) es la manifestacion de libertad del usuario. Todos los LLMs locales en Excalibur operan bajo ventana <=8000 tokens.",
+    "protocoloVersion": "2.0",
+    "limiteTokensLocal": 8000,
+    "gemmaLocalUrl": "http://127.0.10.1:17001/v1",
+    "gemmaLocalModel": "gemma-3-12b-it-Q4_K_M.gguf",
+    "triadaRoles": {
+      "Mariane": "local_gemma",
+      "Puck": "local_gpt_oss",
+      "Miniyo.v2": "local_qwen"
+    },
+    "motoresExcalibur": {
+      "local_gemma": {
+        "id": "local_gemma",
+        "name": "Excalibur · Gemma 3 12B",
+        "vendor": "llama-server (17001)",
+        "protocol": "openai_compat",
+        "envKeyName": "",
+        "defaultModel": "gemma-3-12b-it-Q4_K_M.gguf",
+        "defaultBaseUrl": "http://127.0.10.1:17001/v1",
+        "role": "Mariane · desvela la historia en funcion del usuario"
+      },
+      "local_qwen": {
+        "id": "local_qwen",
+        "name": "Excalibur · Qwen3 4B",
+        "vendor": "llama-server (17002)",
+        "protocol": "openai_compat",
+        "envKeyName": "",
+        "defaultModel": "Qwen3-4B-Q4_K_M.gguf",
+        "defaultBaseUrl": "http://127.0.10.1:17002/v1",
+        "role": "Miniyo.v2 · manifestacion de libertad del usuario"
+      },
+      "local_deepseek": {
+        "id": "local_deepseek",
+        "name": "Excalibur · DeepSeek R1 7B",
+        "vendor": "llama-server (17003)",
+        "protocol": "openai_compat",
+        "envKeyName": "",
+        "defaultModel": "DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf",
+        "defaultBaseUrl": "http://127.0.10.1:17003/v1",
+        "role": "Auditoria logica y verificacion de cadena"
+      },
+      "local_ministral": {
+        "id": "local_ministral",
+        "name": "Excalibur · Ministral 3 8B",
+        "vendor": "llama-server (17004)",
+        "protocol": "openai_compat",
+        "envKeyName": "",
+        "defaultModel": "Ministral-3-8B-Instruct-2512-Q4_K_M.gguf",
+        "defaultBaseUrl": "http://127.0.10.1:17004/v1",
+        "role": "Sintesis narrativa y lectura del margen"
+      },
+      "local_gpt_oss": {
+        "id": "local_gpt_oss",
+        "name": "Excalibur · GPT-OSS 20B",
+        "vendor": "llama-server (17005)",
+        "protocol": "openai_compat",
+        "envKeyName": "",
+        "defaultModel": "gpt-oss-20b-MXFP4.gguf",
+        "defaultBaseUrl": "http://127.0.10.1:17005/v1",
+        "role": "Puck · el Angel"
+      },
+      "local_llama": {
+        "id": "local_llama",
+        "name": "Excalibur · Llama 3.1 8B",
+        "vendor": "llama-server (17006)",
+        "protocol": "openai_compat",
+        "envKeyName": "",
+        "defaultModel": "Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+        "defaultBaseUrl": "http://127.0.10.1:17006/v1",
+        "role": "Memoria de campo y contraste del laberinto"
+      }
+    },
     "geminiModel": "gemini-4-hydrogen",
-    "motorPorDefecto": "gemini_api"
+    "motorPorDefecto": "gemma_local"
   },
 
   "ia": {
