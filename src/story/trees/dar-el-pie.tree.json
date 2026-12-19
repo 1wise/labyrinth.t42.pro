@@ -1,0 +1,79 @@
+{
+  "tr_id": "dar-el-pie",
+  "titulo": "Dar el pie",
+  "jrn_act": 1,
+  "rev_arb": 1,
+  "nod_ini": "taller-inicio",
+  "presupuesto": 12,
+  "nodos": [
+    {
+      "id": "taller-inicio",
+      "titulo": "En el taller",
+      "jrn_act": 1,
+      "rev_arb": 1,
+      "txt_base": "En este taller nadie termina las frases ajenas. Salvo el tabulador, por antigüedad.",
+      "ram_tab": [
+        {
+          "id": "pie-completo",
+          "lbl_tab": "Al recibir el pie, completar la frase",
+          "cst_opr": 2,
+          "nod_dst": "respuesta-inmediata",
+          "rec_emite": ["F31"],
+          "ret_raiz": true
+        },
+        {
+          "id": "cedo-turno",
+          "lbl_tab": "Al recibir el pie, ceder el turno",
+          "cst_opr": 1,
+          "nod_dst": "cotejo-recibos",
+          "rec_emite": ["A31"],
+          "ret_raiz": true
+        }
+      ],
+      "rec_ind": ["F31", "A31", "R31"],
+      "vis_voz": {
+        "maria": "Aparte privado o a impresora según modo equipo/solitario."
+      }
+    },
+    {
+      "id": "respuesta-inmediata",
+      "titulo": "Respuesta inmediata",
+      "jrn_act": 1,
+      "rev_arb": 1,
+      "txt_base": "Completas la frase al instante, reorganizas el índice y dejas el recibo en el margen.",
+      "ram_tab": [
+        {
+          "id": "volver-taller",
+          "lbl_tab": "Volver al taller",
+          "cst_opr": 1,
+          "nod_dst": "taller-inicio",
+          "ret_raiz": true
+        }
+      ]
+    },
+    {
+      "id": "cotejo-recibos",
+      "titulo": "Cotejo de recibos",
+      "jrn_act": 1,
+      "rev_arb": 1,
+      "txt_base": "Cedes el turno. Puedes cotejar el recibo de Fedora (F31) con el índice de Alpine (A31) y el recibo del motor (R31).",
+      "ram_tab": [
+        {
+          "id": "deduccion",
+          "lbl_tab": "Vincular F31 + A31 + R31",
+          "cst_opr": 3,
+          "nod_dst": "salida-fundada",
+          "ret_raiz": false
+        }
+      ]
+    },
+    {
+      "id": "salida-fundada",
+      "titulo": "Salida fundada",
+      "jrn_act": 1,
+      "rev_arb": 1,
+      "txt_base": "La deducción fundada abre la rama de salida.",
+      "ram_tab": []
+    }
+  ]
+}
