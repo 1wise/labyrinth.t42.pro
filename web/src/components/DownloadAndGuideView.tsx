@@ -28,6 +28,7 @@ import {
 } from '../data/logopedicGuide';
 import type { ActiveView, GameState } from '../types/game';
 import { BetaHubSection } from './BetaHubSection';
+import { DualRagEducationalSection } from './DualRagEducationalSection';
 
 interface DownloadAndGuideViewProps {
   state: GameState;
@@ -1104,6 +1105,9 @@ export function DownloadAndGuideView({
             ))}
           </div>
         </div>
+
+        {/* Part D: Dual-RAG Guidelines, SPDX Legal Gate & Interactive Explorer */}
+        <DualRagEducationalSection />
       </section>
     </main>
   );

@@ -10,7 +10,7 @@ import {
   generateVmBootstrapScript,
 } from './src/data/ipxeTreasureHunt.ts';
 import { buildCleanProjectZip } from './src/server/projectZip.ts';
-import { LocalRagStore } from './src/server/ragEngine.ts';
+import { LocalRagStore, type DualCorpusId, type QwenRagMode } from './src/server/ragEngine.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -528,6 +528,9 @@ async function startServer() {
         otrosFiles: ragStatus.otros.filesCount,
         otrosChunks: ragStatus.otros.chunksCount,
         otrosMaxChars: ragStatus.otros.maxCharsPerPrompt,
+        humanResearchChunks: ragStatus.dualCorpora.human_research.chunksCount,
+        linuxFoundationChunks: ragStatus.dualCorpora.linux_foundation.chunksCount,
+        blockedLicensesCount: ragStatus.blockedLicenses.length,
       },
       uptimeSeconds: Math.round(process.uptime()),
     });
@@ -539,6 +542,46 @@ async function startServer() {
       ...ragStore.getStatus(),
     });
   });
+
+  app.get('/api/rag/manifest', (_req, res) => {
+    const manifest = ragStore.loadManifest();
+    res.json({
+      ok: true,
+      ...manifest,
+    });
+  });
+
+  const handleDualRagQuery = (req: express.Request, res: express.Response) => {
+    const raw = (req.method === 'POST' ? req.body : req.query) as Record<string, unknown>;
+    const rawMod = String(raw?.rag_mod || '').trim();
+    const rawCrp = String(raw?.rag_crp || '').trim();
+    const rag_mod: QwenRagMode =
+      rawMod === 'qwen_formacion' || rawCrp === 'linux_foundation' ? 'qwen_formacion' : 'qwen_triage';
+    const rag_crp: DualCorpusId | undefined =
+      rawCrp === 'human_research' || rawCrp === 'linux_foundation' ? rawCrp : undefined;
+    const rag_sub = typeof raw?.rag_sub === 'string' && raw.rag_sub.trim() ? raw.rag_sub.trim().slice(0, 64) : undefined;
+    const qry_txt = String(raw?.qry_txt || raw?.q || '').trim().slice(0, 480);
+    const top_k = raw?.top_k !== undefined ? Number(raw.top_k) : undefined;
+    const rawCom = raw?.com_flt;
+    const com_flt: 0 | 1 = rawCom === 0 || rawCom === '0' || rawCom === 'false' || rawCom === false ? 0 : 1;
+
+    const result = ragStore.queryDualRag({
+      rag_mod,
+      rag_crp,
+      rag_sub,
+      qry_txt,
+      top_k: Number.isFinite(top_k) ? top_k : undefined,
+      com_flt,
+    });
+
+    res.json({
+      ok: true,
+      ...result,
+    });
+  };
+
+  app.get('/api/rag/query', handleDualRagQuery);
+  app.post('/api/rag/query', handleDualRagQuery);
 
   app.get('/api/platform-config', (_req, res) => {
     res.json({
@@ -2501,6 +2544,10 @@ Reglas:
     maxTokens: number;
     timeoutMs?: number;
     temperature?: number;
+    topP?: number;
+    topK?: number;
+    presencePenalty?: number;
+    enableThinking?: boolean;
   }): Promise<
     | {
         ok: true;
@@ -2517,11 +2564,14 @@ Reglas:
     const estPrompt = estimateTokens(`${params.systemPrompt}\n${params.userPrompt}`);
 
     const effectiveTimeoutMs = params.timeoutMs ?? LOCAL_LLM_TIMEOUT_MS;
+    // Enforce Qwen3 stability rule: NEVER allow temperature 0.0 (floor at 0.1)
     const effectiveTemp =
       typeof params.temperature === 'number' && Number.isFinite(params.temperature)
         ? Math.max(0.1, Math.min(1.35, params.temperature))
-        : 0.65;
-    const doFetch = async (includeResponseFormat: boolean) => {
+        : params.spec.id === 'local_qwen'
+          ? 0.65
+          : 0.65;
+    const doFetch = async (includeOptionalControls: boolean) => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), effectiveTimeoutMs);
       try {
@@ -2534,8 +2584,20 @@ Reglas:
             { role: 'user', content: params.userPrompt },
           ],
         };
-        if (includeResponseFormat) {
+        if (includeOptionalControls) {
           payload.response_format = { type: 'json_object' };
+          if (typeof params.topP === 'number' && Number.isFinite(params.topP)) {
+            payload.top_p = Math.max(0.1, Math.min(1.0, params.topP));
+          }
+          if (typeof params.topK === 'number' && Number.isFinite(params.topK)) {
+            payload.top_k = Math.max(1, Math.min(100, Math.round(params.topK)));
+          }
+          if (typeof params.presencePenalty === 'number' && Number.isFinite(params.presencePenalty)) {
+            payload.presence_penalty = Math.max(-2.0, Math.min(2.0, params.presencePenalty));
+          }
+          if (typeof params.enableThinking === 'boolean' && params.spec.id === 'local_qwen') {
+            payload.chat_template_kwargs = { enable_thinking: params.enableThinking };
+          }
         }
         const upstream = await fetch(endpoint, {
           method: 'POST',
@@ -2603,6 +2665,8 @@ Reglas:
       guidance?: string;
       engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
       localModel?: string;
+      ragMod?: 'qwen_triage' | 'qwen_formacion' | 'story';
+      comFlt?: 0 | 1;
       context?: 'laberinto' | 'alpine';
       cwd?: string;
       dayNumber?: number;
@@ -2630,6 +2694,9 @@ Reglas:
 
     const engine = body.engine || 'guion_local';
     const modelSpec = resolveExcaliburModelSpec(body.localModel, 'local_qwen');
+    const ragMod: 'qwen_triage' | 'qwen_formacion' | 'story' =
+      body.ragMod === 'qwen_triage' || body.ragMod === 'qwen_formacion' ? body.ragMod : 'story';
+    const comFlt: 0 | 1 = body.comFlt === 0 ? 0 : 1;
     const cwd = (body.cwd || '/subroot').slice(0, 120);
     const dayNumber = Math.max(1, Number(body.dayNumber) || 1);
     const opBudget = Math.max(0, Number(body.opBudget ?? 10));
@@ -2638,6 +2705,40 @@ Reglas:
     const rewriteCount = Math.max(0, Number(body.rewriteCount) || 0);
     const alpineHardening = Array.isArray(body.alpineHardening) ? body.alpineHardening.slice(0, 6) : [];
     const context: 'laberinto' | 'alpine' = body.context === 'alpine' ? 'alpine' : 'laberinto';
+
+    // Dual-RAG evaluation when user selects Qwen Triaje (human_research) or Qwen Formación (linux_foundation)
+    const dualRag =
+      ragMod === 'qwen_triage' || ragMod === 'qwen_formacion'
+        ? ragStore.queryDualRag({
+            rag_mod: ragMod,
+            qry_txt: guidance,
+            com_flt: comFlt,
+          })
+        : null;
+
+    if (dualRag && dualRag.shouldAbstain) {
+      const promptTokens = estimateTokens(guidance);
+      const reply = dualRag.abstentionReason || 'Sin evidencia verificable en el corpus seleccionado.';
+      res.json({
+        reply,
+        observation: dualRag.suggestedSwitchMode
+          ? `Aislamiento RAG · Cambia a ${dualRag.suggestedSwitchMode}`
+          : `Abstención verificable · ${dualRag.rag_crp}`,
+        suggestedCommand: '',
+        protocolVersion: '2.0',
+        engineUsed: engine,
+        modelId: modelSpec.id,
+        modelLabel: `${ragMod} · Abstención SPDX`,
+        ragCitations: dualRag,
+        tokenBudget: {
+          promptTokens,
+          outputTokens: estimateTokens(reply),
+          totalTokens: promptTokens + estimateTokens(reply),
+          limit: PROTOCOL_V2_LOCAL_TOKEN_LIMIT,
+        },
+      });
+      return;
+    }
 
     if (engine === 'guion_local') {
       const local = buildOfflineFoxReply({
@@ -2651,14 +2752,25 @@ Reglas:
         alpineHardening,
         context,
       });
+      const offlineReply =
+        dualRag && dualRag.chunks.length > 0
+          ? dualRag.hasVerbatimOnly
+            ? `Cita literal obligatoria (${dualRag.chunks[0].license_spdx}): ${dualRag.chunks[0].text.slice(0, 260)}`
+            : `[${dualRag.rag_mod} · ${dualRag.chunks[0].license_spdx}] ${dualRag.chunks[0].heading_path}: ${dualRag.chunks[0].text.slice(0, 240)}`
+          : local.reply;
       const promptTokens = estimateTokens(guidance);
-      const outputTokens = estimateTokens(local.reply + local.observation);
+      const outputTokens = estimateTokens(offlineReply + local.observation);
       res.json({
         ...local,
+        reply: offlineReply,
+        observation: dualRag
+          ? `${dualRag.rag_mod} (${dualRag.chunks.length} citas · com_flt=${comFlt})`
+          : local.observation,
         protocolVersion: '2.0',
         engineUsed: 'guion_local',
         modelId: 'guion-local-v2',
-        modelLabel: 'Guion local v2 (sin conexión)',
+        modelLabel: dualRag ? `Guion local · ${dualRag.rag_mod}` : 'Guion local v2 (sin conexión)',
+        ragCitations: dualRag || undefined,
         tokenBudget: {
           promptTokens,
           outputTokens,
@@ -2669,16 +2781,34 @@ Reglas:
       return;
     }
 
-    // Protocolo v2: consulta compacta (<= 8000 tokens) con RAG completo para Qwen (Motor de Historias) y compacto para el resto
-    const foxRag = ragStore.retrieve({
-      tier: modelSpec.id === 'local_qwen' ? 'qwen' : 'otros',
-      queryText: `${guidance} ${cwd} ${context} ${body.foxBook?.stationName || ''}`,
-      cwd,
-      maxChunks: modelSpec.id === 'local_qwen' ? 5 : 2,
-      maxChars: modelSpec.id === 'local_qwen' ? 2400 : 750,
-    });
+    // Protocolo v2: consulta compacta (<= 8000 tokens) con RAG completo para Qwen (Motor de Historias) o RAG dual aislado (qwen_triage / qwen_formacion)
+    const foxRag = !dualRag
+      ? ragStore.retrieve({
+          tier: modelSpec.id === 'local_qwen' ? 'qwen' : 'otros',
+          queryText: `${guidance} ${cwd} ${context} ${body.foxBook?.stationName || ''}`,
+          cwd,
+          maxChunks: modelSpec.id === 'local_qwen' ? 5 : 2,
+          maxChars: modelSpec.id === 'local_qwen' ? 2400 : 750,
+        })
+      : null;
 
-    const systemPrompt = `Protocolo v2 (<=8000 tok) · Eres Mariane (guía protagonista · Motor de Historias en Qwen con RAG completo) desvelando la historia en función del usuario y del libro traído desde fox.t42.pro, junto a Puck (el Ángel · GPT-OSS) y Miniyo.v2 (Laberinto /subroot · Gemma).
+    const systemPrompt =
+      dualRag && ragMod === 'qwen_triage'
+        ? `Protocolo Dual-RAG (<=8000 tok) · Modo qwen_triage (corpus aislado human_research · Belmont, Menlo, Heuer ACH, ODNI ICD 203, NIST SP 1270/800-61r3, PagerDuty IR).
+Reglas obligatorias:
+1. Separa explícitamente hechos observables, hipótesis en competencia (ACH) e incertidumbres.
+2. Cita siempre heading_path, source_url y license_spdx del fragmento recuperado.
+3. Si falta evidencia verificable o pertenece a Linux/Kernel, abstente y recomienda cambiar a qwen_formacion.
+Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedCommand":""}`
+        : dualRag && ragMod === 'qwen_formacion'
+          ? `Protocolo Dual-RAG (<=8000 tok) · Modo qwen_formacion (corpus aislado linux_foundation · LFCS 5 dominios vigentes [LFCE retirada], OpenSSF, CNCF, iPXE).
+Reglas obligatorias:
+1. Estructura en: Concepto clave -> Práctica guiada (comandos exactos) -> Verificación rápida.
+2. Cita siempre heading_path, source_url y license_spdx.
+3. Si un fragmento tiene citation_mode=verbatim_excerpt_only (CC-BY-ND-4.0), reprodúcelo como cita literal sin reescribir.
+4. Nunca recomiendes cursos cerrados de training.linuxfoundation.org.
+Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedCommand":""}`
+          : `Protocolo v2 (<=8000 tok) · Eres Mariane (guía protagonista · Motor de Historias en Qwen con RAG completo) desvelando la historia en función del usuario y del libro traído desde fox.t42.pro, junto a Puck (el Ángel · GPT-OSS) y Miniyo.v2 (Laberinto /subroot · Gemma).
 Reglas:
 1. Tono vivo, literario y claro en español (2 frases max), apoyándote en el contexto RAG proporcionado, el estilo del usuario y su libro de fox.t42.pro.
 2. Nunca destruyas pruebas ni propongas rm/mv/chmod/kill.
@@ -2697,7 +2827,7 @@ Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedComman
     const axesDigest = formatCompactAxesDigest(body.profileAxes);
 
     const userContextPrompt = [
-      ...(foxRag.block ? [foxRag.block] : []),
+      ...(dualRag ? [dualRag.promptBlock] : foxRag?.block ? [foxRag.block] : []),
       `LIBRO_FOX: ${foxDigest}`,
       ...(axesDigest ? [axesDigest] : []),
       `ESTADO: ctx=${context} cwd=${cwd} dia=${dayNumber} ops=${opBudget} rw=${rewriteCount} ls_alias=${lsAliasActive ? 1 : 0} salio_subroot=${exitedSubroot ? 1 : 0} alpine=${alpineHardening.join(',') || '0'}`,
@@ -2706,13 +2836,21 @@ Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedComman
     ].join('\n');
 
     const promptTokens = estimateTokens(systemPrompt + '\n' + userContextPrompt);
+    const qwenSampling = dualRag
+      ? dualRag.sampling
+      : ragStore.getQwenProfile(context === 'alpine' ? 'qwen_formacion' : 'qwen_triage');
 
     if (engine === 'gemma_local') {
       const result = await callExcaliburLlamaServer({
         spec: modelSpec,
         systemPrompt,
         userPrompt: userContextPrompt,
-        maxTokens: 260,
+        maxTokens: dualRag ? 420 : 260,
+        temperature: modelSpec.id === 'local_qwen' ? qwenSampling.temperature : 0.65,
+        topP: modelSpec.id === 'local_qwen' ? qwenSampling.top_p : undefined,
+        topK: modelSpec.id === 'local_qwen' ? qwenSampling.top_k_sampling : undefined,
+        presencePenalty: modelSpec.id === 'local_qwen' ? qwenSampling.presence_penalty : undefined,
+        enableThinking: modelSpec.id === 'local_qwen' ? qwenSampling.enable_thinking : undefined,
       });
 
       if (!result.ok) {
@@ -2727,12 +2865,12 @@ Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedComman
       const reply =
         typeof parsedObj?.reply === 'string' && parsedObj.reply.trim()
           ? parsedObj.reply.trim()
-          : result.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 320) ||
+          : result.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().slice(0, 420) ||
             'Sigo tu rastro con calma en miniyo.v2.';
       const observation =
         typeof parsedObj?.observation === 'string' && parsedObj.observation.trim()
           ? parsedObj.observation.trim().slice(0, 110)
-          : `${modelSpec.name} · ${cwd}`;
+          : `${modelSpec.name} · ${dualRag ? dualRag.rag_mod : cwd}`;
 
       res.json({
         reply,
@@ -2742,7 +2880,8 @@ Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedComman
         engineUsed: 'gemma_local',
         modelId: modelSpec.id,
         modelFile: modelSpec.defaultModel,
-        modelLabel: `${modelSpec.name} · ${modelSpec.vendor}`,
+        modelLabel: dualRag ? `${modelSpec.name} · ${dualRag.rag_mod}` : `${modelSpec.name} · ${modelSpec.vendor}`,
+        ragCitations: dualRag || undefined,
         tokenBudget: {
           promptTokens: result.promptTokens,
           outputTokens: result.outputTokens,
@@ -3966,13 +4105,20 @@ ${deliriumDirectiveMiniyo}
 Devuelve SOLO JSON válido:
 {"miniyoMutation":"2 frases <=220","visualPrompt":"english prompt <=200","rootTitle":"<=75","rootEpigraph":"<=130","rootParagraph1":"<=220","rootParagraph2":"<=220","dormiaTitle":"<=70","dormiaNarrative":"<=200","dormiaFile":"contenido parte_0000_cron.txt <=280","despertabaTitle":"<=70","despertabaNarrative":"<=200","despertabaFile":"contenido bitacora_ausencia_red.txt <=280","parteTitle":"<=70","parteNarrative":"<=200","pieCompletoTitle":"<=70","pieCompletoNarrative":"<=180","pieCedoTitle":"<=70","pieCedoNarrative":"<=180","extraFileContent":"contenido nuevo archivo escena_recreada.txt en ${cwd} <=380"}`;
 
+        const qwenStoryProfile = ragStore.getQwenProfile(
+          profileId === 'data' ? 'qwen_triage' : 'qwen_formacion',
+        );
         const [rMariane, rPuck, rMiniyo] = await Promise.all([
           callExcaliburLlamaServer({
             spec: EXCALIBUR_LOCAL_MODELS.local_qwen,
             systemPrompt: sysMariane,
             userPrompt: qwenUserPrompt,
             maxTokens: 1100,
-            temperature: llmTemperature,
+            temperature: Math.max(qwenStoryProfile.temperature, llmTemperature),
+            topP: qwenStoryProfile.top_p,
+            topK: qwenStoryProfile.top_k_sampling,
+            presencePenalty: qwenStoryProfile.presence_penalty,
+            enableThinking: false,
           }),
           callExcaliburLlamaServer({
             spec: EXCALIBUR_LOCAL_MODELS.local_gpt_oss,

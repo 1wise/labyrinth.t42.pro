@@ -48,6 +48,7 @@ import {
 import type {
   ActiveView,
   BookRewriteVoice,
+  DualRagCitationPayload,
   EntryTrack,
   EventAuditEntry,
   FoxGuideEngine,
@@ -58,6 +59,7 @@ import type {
   Phase1HesitationState,
   PillarId,
   ProviderId,
+  QwenGuideRagMode,
   RecreatedWorldContent,
   ReinventedSceneRecord,
   TokenBudgetTelemetry,
@@ -1388,7 +1390,12 @@ export function App() {
     }
   };
 
-  const handleSendFoxGuidance = async (guidance: string, context: 'laberinto' | 'alpine') => {
+  const handleSendFoxGuidance = async (
+    guidance: string,
+    context: 'laberinto' | 'alpine',
+    ragMod: QwenGuideRagMode = 'story',
+    comFlt: 0 | 1 = 1,
+  ) => {
     setIsFoxLoading(true);
     setFoxError(null);
     const engineRequested = state.foxCompanion.engine;
@@ -1401,6 +1408,8 @@ export function App() {
           guidance,
           engine: engineRequested,
           localModel,
+          ragMod,
+          comFlt,
           context,
           cwd: state.cwd,
           dayNumber: state.expedition.dayNumber,
@@ -1434,6 +1443,7 @@ export function App() {
         observation?: string;
         suggestedCommand?: string | null;
         tokenBudget?: TokenBudgetTelemetry;
+        ragCitations?: DualRagCitationPayload;
       };
 
       if (!res.ok || data.ok === false) {
@@ -1452,6 +1462,7 @@ export function App() {
         modelId: data.modelId,
         modelLabel: data.modelLabel ?? engineRequested,
         tokenBudget: data.tokenBudget,
+        ragCitations: data.ragCitations,
         guidance,
         reply: data.reply || 'Escucho tu indicación desde el umbral.',
         observation: data.observation || '',

@@ -243,6 +243,43 @@ export type LocalLlmModelId =
 /** Voces del libro vivo: Mariane (Qwen · Motor de Historias), Puck (GPT-OSS · Ángel), Miniyo.v2 (Gemma · Laberinto) o Conjunto */
 export type BookRewriteVoice = 'Mariane' | 'Puck' | 'Miniyo.v2' | 'Conjunto';
 
+/** Modos RAG disponibles en el panel de Qwen (Motor de Historias, Triaje Humano o Formación Linux) */
+export type QwenGuideRagMode = 'story' | 'qwen_triage' | 'qwen_formacion';
+
+export interface DualRagCitationHit {
+  id: string;
+  heading_path: string;
+  source_id: string;
+  source_file: string;
+  source_url: string;
+  subdomain: string;
+  license_spdx: string;
+  commercial_ok: boolean;
+  allow_derivatives: boolean;
+  citation_mode: string;
+  verbatim_required: boolean;
+  score: number;
+  text: string;
+}
+
+export interface DualRagCitationPayload {
+  rag_mod: 'qwen_triage' | 'qwen_formacion';
+  rag_crp: 'human_research' | 'linux_foundation';
+  com_flt: 0 | 1;
+  chunks: DualRagCitationHit[];
+  shouldAbstain: boolean;
+  abstentionReason: string | null;
+  suggestedSwitchMode: 'qwen_triage' | 'qwen_formacion' | null;
+  hasVerbatimOnly: boolean;
+  sampling?: {
+    temperature: number;
+    top_p: number;
+    top_k_sampling: number;
+    presence_penalty: number;
+    enable_thinking: boolean;
+  };
+}
+
 /** 4 perfiles de entrenamiento específico y sus 4 historias base */
 export type TrainingProfileId = 'data' | 'systems' | 'monitor' | 'penetration';
 
@@ -369,6 +406,7 @@ export interface FoxGuideTurn {
   modelId?: string;
   modelLabel: string;
   tokenBudget?: TokenBudgetTelemetry;
+  ragCitations?: DualRagCitationPayload;
   executed: boolean;
 }
 

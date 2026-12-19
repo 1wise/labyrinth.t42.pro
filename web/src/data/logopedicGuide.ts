@@ -230,7 +230,17 @@ export function generateLogopedicGuideMarkdown(repoUrl: string, domain: string):
     '',
     '---',
     '',
-    'Documento generado por la plataforma t42 / LSDLaberinto (Proyecto AlaWise). Libre para uso educativo en familias, aulas y talleres.',
+    '## 5. Directrices Dual-RAG, Compuerta Legal SPDX y Muestreo Qwen3',
+    '',
+    '- **Aislamiento físico de corpus:** `qwen_triage` (`human_research`, `rag/buckets/rag_triage/`) y `qwen_formacion` (`linux_foundation`, `rag/buckets/rag_formacion/`) se mantienen separados; si una pregunta pertenece al dominio opuesto o carece de evidencia, el sistema se abstiene explícitamente y propone conmutar de modo.',
+    '- **Triaje e investigación humana (`qwen_triage`):** protocolo en 4 pasos (ODNI ICD 203 hechos observables, START/ABCDE, filtro ético Belmont & Menlo y escalado claro), matriz de severidad SEV-1/SEV-2/SEV-3 (PagerDuty / NIST SP 800-61r3), Análisis de Hipótesis en Competencia (ACH de Richards Heuer) y mitigación de sesgos cognitivos (anclaje, confirmación, carga cognitiva NASA-TLX / NIST SP 1270).',
+    '- **Formación técnica abierta (`qwen_formacion`):** 5 dominios vigentes de LFCS (Operations Deployment 25%, Networking 25%, Storage 20%, Essential Commands 20%, Users & Groups 10%; LFCE retirada el 1 de mayo de 2022), endurecimiento OpenSSF / OSPS Baseline (FIDO2, cooldown, SBOM, SHA-256/Sigstore) y despliegue Bare-Metal iPXE (`pxe.t42.pro/t42.ipxe`) con servicios locales loopback (`:17005` Qwen3-Embedding-0.6B `--pooling last` y `:17006` bge-reranker-v2-m3 `--pooling rank`).',
+    '- **Compuerta legal SPDX y citas:** licencias bloqueadas (`All-Rights-Reserved`, `LicenseRef-LF-Education-Proprietary`, `LicenseRef-FIRST-Restricted` — prohibido raspar `training.linuxfoundation.org`); filtro comercial por defecto (`com_flt=1`) que oculta fuentes no comerciales/académicas salvo solicitud expresa (`com_flt=0`); y regla estricta `verbatim_excerpt_only` en blockquote para informes `CC-BY-ND-4.0` (LF Research 2025–2026) sin obra derivada.',
+    '- **Calibración Qwen3:** nunca `temperature: 0.0`. Triaje usa `T=0.7`, `top_p=0.80`, `enable_thinking: false`; Formación usa `T=0.6`, `top_p=0.95`, `enable_thinking: true`.',
+    '',
+    '---',
+    '',
+    'Documento generado por la plataforma t42 / LSDLaberinto (Proyecto AlaWise · https://www.alawise.es/1-s). Libre para uso educativo en familias, aulas y talleres.',
     '',
   );
 

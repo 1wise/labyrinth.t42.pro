@@ -1,6 +1,22 @@
 import { useState, type FormEvent } from 'react';
-import { AlertTriangle, BookOpen, Compass, Cpu, Play, Send, Sparkles } from 'lucide-react';
-import type { BookRewriteVoice, FoxGuideEngine, GameState, LocalLlmModelId } from '../types/game';
+import {
+  AlertTriangle,
+  BookOpen,
+  Compass,
+  Cpu,
+  ExternalLink,
+  Play,
+  Send,
+  ShieldAlert,
+  Sparkles,
+} from 'lucide-react';
+import type {
+  BookRewriteVoice,
+  FoxGuideEngine,
+  GameState,
+  LocalLlmModelId,
+  QwenGuideRagMode,
+} from '../types/game';
 
 interface FoxGuidePanelProps {
   state: GameState;
@@ -13,7 +29,12 @@ interface FoxGuidePanelProps {
   errorMsg: string | null;
   onSelectEngine: (engine: FoxGuideEngine) => void;
   onSelectLocalModel?: (model: LocalLlmModelId) => void;
-  onSendGuidance: (guidance: string, context: 'laberinto' | 'alpine') => void;
+  onSendGuidance: (
+    guidance: string,
+    context: 'laberinto' | 'alpine',
+    ragMod?: QwenGuideRagMode,
+    comFlt?: 0 | 1,
+  ) => void;
   onRewriteBookWithAi?: (
     voice: BookRewriteVoice,
     context: 'laberinto' | 'alpine',
@@ -61,6 +82,8 @@ export function FoxGuidePanel({
   onConfirmCommand,
 }: FoxGuidePanelProps) {
   const [guidanceInput, setGuidanceInput] = useState('');
+  const [ragMod, setRagMod] = useState<QwenGuideRagMode>('story');
+  const [comFlt, setComFlt] = useState<0 | 1>(1);
   const visibleEngineOptions = serverHasGemini
     ? ENGINE_OPTIONS
     : ENGINE_OPTIONS.filter((opt) => opt.id !== 'gemini_api');
@@ -70,27 +93,39 @@ export function FoxGuidePanel({
   const activeLocalModel: LocalLlmModelId = foxCompanion.localModel || 'local_qwen';
 
   const quickPrompts =
-    context === 'alpine'
+    ragMod === 'qwen_triage'
       ? [
-          'Comprueba el enlace bebe ↔ cari sin romper nada',
-          '¿Qué medida reversible nos falta en Alpine?',
-          'Volvamos a entrar en /subroot para revisar pruebas',
+          'Aplica ACH de Heuer al caso B17/P22',
+          'Clasifica severidad SEV-1/2/3 según Belmont y Menlo',
+          '¿Qué sesgos cognitivos operan bajo fatiga (NASA-TLX)?',
         ]
-      : [
-          lsAliasActive
-            ? 'Revisa qué oculta ls sin alterar el disco'
-            : 'Léeme qué ha cambiado en folio_vivo.txt',
-          'Guíame hacia El_parte_de_ausencia',
-          expedition.opBudget <= 3
-            ? 'Volvamos al campamento antes de agotar el margen'
-            : '¿Cómo cruzamos salir_de_subroot hacia Alpine?',
-        ];
+      : ragMod === 'qwen_formacion'
+        ? [
+            'Explica los 5 dominios vigentes de LFCS',
+            'Práctica OpenSSF: SBOM, FIDO2 y firmas SHA-256',
+            'Cita literal CC-BY-ND-4.0 de informes LF Research',
+          ]
+        : context === 'alpine'
+          ? [
+              'Comprueba el enlace bebe ↔ cari sin romper nada',
+              '¿Qué medida reversible nos falta en Alpine?',
+              'Volvamos a entrar en /subroot para revisar pruebas',
+            ]
+          : [
+              lsAliasActive
+                ? 'Revisa qué oculta ls sin alterar el disco'
+                : 'Léeme qué ha cambiado en folio_vivo.txt',
+              'Guíame hacia El_parte_de_ausencia',
+              expedition.opBudget <= 3
+                ? 'Volvamos al campamento antes de agotar el margen'
+                : '¿Cómo cruzamos salir_de_subroot hacia Alpine?',
+            ];
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     const text = guidanceInput.trim();
     if (!text || isLoading) return;
-    onSendGuidance(text, context);
+    onSendGuidance(text, context, ragMod, comFlt);
     setGuidanceInput('');
   };
 
@@ -158,6 +193,49 @@ export function FoxGuidePanel({
         </div>
       )}
 
+      {/* Qwen Dual-RAG Mode Selector (Historia / Qwen Triaje / Qwen Formación) + com_flt */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#363f32] bg-[#141914] px-3 py-2">
+        <div className="inline-flex flex-wrap items-center gap-1" role="group" aria-label="Corpus RAG de Qwen">
+          {(
+            [
+              { id: 'story', label: 'Historia (rag/qwen/)' },
+              { id: 'qwen_triage', label: 'Qwen Triaje (Human Research)' },
+              { id: 'qwen_formacion', label: 'Qwen Formación (Linux Foundation)' },
+            ] as const
+          ).map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => setRagMod(m.id)}
+              className={`rounded-md px-2 py-1 font-terminal text-[10px] transition-colors ${
+                ragMod === m.id
+                  ? m.id === 'qwen_formacion'
+                    ? 'bg-[#a7dca4] text-[#141914] font-semibold'
+                    : 'bg-[#e1be7a] text-[#141914] font-semibold'
+                  : 'text-[#c6c8b6] hover:text-[#f3eddc]'
+              }`}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+
+        {ragMod !== 'story' && (
+          <button
+            type="button"
+            onClick={() => setComFlt((prev) => (prev === 1 ? 0 : 1))}
+            title="Filtro comercial SPDX (com_flt=1 oculta fuentes NC/Académicas)"
+            className={`rounded border px-2 py-0.5 font-terminal text-[10px] ${
+              comFlt === 1
+                ? 'border-[#a7dca4]/50 text-[#a7dca4]'
+                : 'border-[#e1be7a]/50 text-[#e1be7a]'
+            }`}
+          >
+            com_flt={comFlt}
+          </button>
+        )}
+      </div>
+
       {/* Fox's latest spoken response & observation */}
       <div className="rounded-lg border border-[#363f32] bg-[#141914] p-3.5 space-y-2">
         {lastTurn ? (
@@ -175,16 +253,79 @@ export function FoxGuidePanel({
             <p className="font-terminal text-[11px] text-[#c6c8b6]">
               Observación: {lastTurn.observation}
             </p>
+
+            {/* Dual-RAG SPDX Citations, Verbatim Blockquotes (CC-BY-ND-4.0) & Forced Abstention */}
+            {lastTurn.ragCitations && (
+              <div className="mt-2 space-y-2 border-t border-[#293126] pt-2.5">
+                {lastTurn.ragCitations.shouldAbstain ? (
+                  <div className="rounded-md border border-[#e1be7a]/45 bg-[#241f14] p-2.5 text-[11px] text-[#e1be7a] space-y-1.5">
+                    <div className="flex items-start gap-1.5">
+                      <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{lastTurn.ragCitations.abstentionReason}</span>
+                    </div>
+                    {lastTurn.ragCitations.suggestedSwitchMode && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = lastTurn.ragCitations!.suggestedSwitchMode!;
+                          setRagMod(target);
+                          onSendGuidance(lastTurn.guidance, context, target, comFlt);
+                        }}
+                        className="rounded bg-[#a7dca4] px-2 py-0.5 font-terminal text-[10px] font-semibold text-[#141914]"
+                      >
+                        Conmutar a {lastTurn.ragCitations.suggestedSwitchMode}
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <p className="font-terminal text-[10px] uppercase tracking-wider text-[#9fa392]">
+                      Citas verificables ({lastTurn.ragCitations.rag_crp} · com_flt={lastTurn.ragCitations.com_flt})
+                    </p>
+                    {lastTurn.ragCitations.chunks.map((hit) => (
+                      <div
+                        key={hit.id}
+                        className="rounded border border-[#2d352a] bg-[#192018] p-2 text-[11px] space-y-1"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-1 font-terminal text-[10px]">
+                          <span className="text-[#f3eddc] font-semibold">{hit.heading_path}</span>
+                          <span className="text-[#a7dca4]">
+                            {hit.license_spdx}
+                            {hit.verbatim_required ? ' · cita literal' : ''}
+                          </span>
+                        </div>
+                        {hit.verbatim_required && (
+                          <blockquote className="border-l-2 border-[#e1be7a] pl-2 italic text-[#f3eddc]">
+                            {hit.text}
+                          </blockquote>
+                        )}
+                        {hit.source_url && (
+                          <a
+                            href={hit.source_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-terminal text-[10px] text-[#8ecae6] hover:underline"
+                          >
+                            {hit.source_url.replace(/^https?:\/\//, '').slice(0, 54)}
+                            <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </>
         ) : (
           <>
             <div className="flex items-center gap-2 font-terminal text-[11px] text-[#a7dca4]">
               <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Mariane (Gemma :17001) · Puck (GPT-OSS :17005 · Ángel) · Miniyo.v2 (Qwen :17002 · Libertad)</span>
+              <span>Mariane (Qwen :17002 · Historias + RAG) · Puck (GPT-OSS :17005 · Pruebas) · Miniyo.v2 (Gemma :17001 · Laberinto)</span>
             </div>
             <p className="text-xs leading-relaxed text-[#f3eddc]">
-              «Soy Mariane; a partir del libro que trajiste desde <code className="text-[#e1be7a]">fox.t42.pro</code> desvelo la historia
-              según tus pasos, mientras Puck guarda el margen y Miniyo.v2 expresa tu libertad. Indícame qué revisar o reescribe la hoja en conjunto.»
+              «Soy Mariane; con Qwen como Motor de Historias y los corpus Dual-RAG aislados (Triaje Humano y Formación Linux)
+              desvelo la trama sobre tu libro de <code className="text-[#e1be7a]">fox.t42.pro</code>. Indícame qué revisar o elige modo Triaje/Formación.»
             </p>
           </>
         )}
@@ -237,7 +378,7 @@ export function FoxGuidePanel({
             key={prompt}
             type="button"
             disabled={isLoading}
-            onClick={() => onSendGuidance(prompt, context)}
+            onClick={() => onSendGuidance(prompt, context, ragMod, comFlt)}
             className="inline-flex items-center gap-1 rounded-md border border-[#3a4336] bg-[#141914] px-2.5 py-1 text-[11px] text-[#c6c8b6] transition-colors hover:border-[#e1be7a] hover:text-[#f3eddc] disabled:opacity-50"
           >
             <Compass className="h-3 w-3 text-[#e1be7a] shrink-0" aria-hidden="true" />
@@ -301,7 +442,7 @@ export function FoxGuidePanel({
                   type="button"
                   disabled={isRewritingBook || isLoading}
                   onClick={() => onRewriteBookWithAi('Conjunto', context, guidanceInput)}
-                  title="Combina en paralelo Mariane (Gemma :17001), Puck (GPT-OSS :17005) y Miniyo.v2 (Qwen :17002)"
+                  title="Combina en paralelo Mariane (Qwen :17002 · Historias + RAG), Puck (GPT-OSS :17005 · Pruebas) y Miniyo.v2 (Gemma :17001 · Laberinto)"
                   className="rounded-md border border-[#e1be7a]/70 bg-[#262e23] px-2.5 py-1 font-terminal text-[11px] font-semibold text-[#e1be7a] transition-colors hover:bg-[#e1be7a] hover:text-[#141914] disabled:opacity-45"
                 >
                   {isRewritingBook ? 'Reescribiendo...' : 'Conjunto (3 voces)'}
@@ -313,9 +454,9 @@ export function FoxGuidePanel({
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  { voice: 'Mariane', label: '+ Mariane (Gemma :17001)', title: 'Desvela la historia en función del usuario' },
-                  { voice: 'Puck', label: '+ Puck · Ángel (GPT-OSS :17005)', title: 'El Ángel · entrenamiento específico' },
-                  { voice: 'Miniyo.v2', label: '+ Miniyo.v2 · Libertad (Qwen :17002)', title: 'Manifestación de libertad del usuario' },
+                  { voice: 'Mariane', label: '+ Mariane (Qwen :17002 · Historias)', title: 'Motor de Historias con RAG completo' },
+                  { voice: 'Puck', label: '+ Puck · Ángel (GPT-OSS :17005)', title: 'El Ángel · pruebas y entrenamiento específico' },
+                  { voice: 'Miniyo.v2', label: '+ Miniyo.v2 · Laberinto (Gemma :17001)', title: 'Laberinto /subroot y libertad del usuario' },
                 ] as const
               ).map((item) => (
                 <button

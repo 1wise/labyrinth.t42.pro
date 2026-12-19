@@ -1,5 +1,11 @@
 import { ArrowRight, ShieldCheck, Terminal } from 'lucide-react';
-import type { BookRewriteVoice, FoxGuideEngine, GameState, LocalLlmModelId } from '../types/game';
+import type {
+  BookRewriteVoice,
+  FoxGuideEngine,
+  GameState,
+  LocalLlmModelId,
+  QwenGuideRagMode,
+} from '../types/game';
 import { FedoraChannelView } from './FedoraChannelView';
 import { FoxGuidePanel } from './FoxGuidePanel';
 import { PuckCompanionBar } from './PuckCompanionBar';
@@ -15,7 +21,12 @@ interface WorkstationViewProps {
   onRunAlpineCommand: (command: string) => void;
   onSelectFoxEngine: (engine: FoxGuideEngine) => void;
   onSelectLocalModel?: (model: LocalLlmModelId) => void;
-  onSendFoxGuidance: (guidance: string, context: 'laberinto' | 'alpine') => void;
+  onSendFoxGuidance: (
+    guidance: string,
+    context: 'laberinto' | 'alpine',
+    ragMod?: QwenGuideRagMode,
+    comFlt?: 0 | 1,
+  ) => void;
   onRewriteBookWithAi?: (
     voice: BookRewriteVoice,
     context: 'laberinto' | 'alpine',

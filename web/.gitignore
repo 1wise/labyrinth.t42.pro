@@ -16,6 +16,7 @@ deploy/ovh-baremetal/ssh-keys/
 # Metadatos internos de edicion y borradores adjuntos privados
 .aistudio/
 public/assets/aistudio/
+rag/data/
 
 # Sistema operativo, logs y editores
 .DS_Store

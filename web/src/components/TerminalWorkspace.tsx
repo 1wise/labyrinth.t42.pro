@@ -33,6 +33,7 @@ import type {
   FoxGuideEngine,
   GameState,
   LocalLlmModelId,
+  QwenGuideRagMode,
   ReadingLayout,
   TrainingProfileId,
 } from '../types/game';
@@ -53,7 +54,12 @@ interface TerminalWorkspaceProps {
   onSelectFoxEngine: (engine: FoxGuideEngine) => void;
   onSelectLocalModel?: (model: LocalLlmModelId) => void;
   onSelectTrainingProfile?: (profileId: TrainingProfileId) => void;
-  onSendFoxGuidance: (guidance: string, context: 'laberinto' | 'alpine') => void;
+  onSendFoxGuidance: (
+    guidance: string,
+    context: 'laberinto' | 'alpine',
+    ragMod?: QwenGuideRagMode,
+    comFlt?: 0 | 1,
+  ) => void;
   onRewriteBookWithAi?: (
     voice: BookRewriteVoice,
     context: 'laberinto' | 'alpine',

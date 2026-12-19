@@ -1,0 +1,494 @@
+{
+  "version": "2026.12",
+  "embedding_defaults": {
+    "hf_source": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+    "server_alias": "qwen3-embed-0.6b",
+    "fallback_hf_source": "BAAI/bge-m3:Q8_0",
+    "dimensions": 1024,
+    "distance_metric": "cosine",
+    "embed_endpoint": "http://127.0.10.1:17005/v1/embeddings",
+    "rerank_endpoint": "http://127.0.10.1:17006/v1/rerank",
+    "rerank_alias": "bge-reranker-v2-m3",
+    "rerank_apply_sigmoid": true
+  },
+  "blocked_licenses": [
+    "All-Rights-Reserved",
+    "LicenseRef-LF-Education-Proprietary",
+    "LicenseRef-FIRST-Restricted"
+  ],
+  "qwen_profiles": {
+    "qwen_triage": {
+      "corpus_id": "human_research",
+      "default_subdomains": [
+        "crisis_triage",
+        "cognitive_bias",
+        "ethics",
+        "studio_triage"
+      ],
+      "top_k": 4,
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k_sampling": 20,
+      "presence_penalty": 0.1,
+      "enable_thinking": false
+    },
+    "qwen_formacion": {
+      "corpus_id": "linux_foundation",
+      "default_subdomains": [
+        "kernel_sysadmin",
+        "openssf_sec",
+        "cncf_cloud",
+        "cncf_obs_net",
+        "studio_formacion"
+      ],
+      "top_k": 5,
+      "temperature": 0.6,
+      "top_p": 0.95,
+      "top_k_sampling": 20,
+      "presence_penalty": 0.0,
+      "enable_thinking": true
+    }
+  },
+  "corpora": {
+    "human_research": {
+      "db_path": "rag/data/indices/human_research.db",
+      "fts_tokenizer": "unicode61 remove_diacritics 2",
+      "rrf_weights": {
+        "vector": 1.1,
+        "bm25": 0.9,
+        "k": 60
+      },
+      "chunking": {
+        "target_tokens": 600,
+        "max_tokens": 800,
+        "overlap_tokens": 80
+      },
+      "query_instruction_en": "Instruct: Given a human research, ethics, cognitive bias, or crisis triage question, retrieve authoritative passages that directly answer it\nQuery: ",
+      "sources": [
+        {
+          "id": "hr_studio_triage_local",
+          "subdomain": "studio_triage",
+          "type": "local_dir",
+          "path": "rag/buckets/rag_triage",
+          "include_globs": [
+            "**/*.md",
+            "**/*.yaml"
+          ],
+          "license_spdx": "CC-BY-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_belmont_1979",
+          "subdomain": "ethics",
+          "type": "http_html",
+          "url": "https://www.hhs.gov/ohrp/regulations-and-policy/belmont-report/read-the-belmont-report/index.html",
+          "license_spdx": "LicenseRef-US-Federal-Public",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_menlo_2012",
+          "subdomain": "ethics",
+          "type": "http_pdf",
+          "url": "https://www.dhs.gov/sites/default/files/publications/CSD-MenloPrinciplesCORE-20120803_1.pdf",
+          "license_spdx": "LicenseRef-US-Federal-Public",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_heuer_cia_1999",
+          "subdomain": "cognitive_bias",
+          "type": "http_pdf",
+          "url": "https://archive.org/download/PsychologyOfIntelligenceAnalysis/PsychologyOfIntelligenceAnalysis.pdf",
+          "license_spdx": "LicenseRef-US-Public-Domain",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_cia_tradecraft_2009",
+          "subdomain": "cognitive_bias",
+          "type": "http_pdf",
+          "url": "https://www.cia.gov/resources/csi/static/Tradecraft-Primer-apr09.pdf",
+          "license_spdx": "LicenseRef-US-Federal-Public",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_odni_icd203",
+          "subdomain": "cognitive_bias",
+          "type": "http_pdf",
+          "url": "https://archive.dni.gov/files/documents/ICD/ICD-203.pdf",
+          "license_spdx": "LicenseRef-US-Federal-Public",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_nist_sp1270",
+          "subdomain": "cognitive_bias",
+          "type": "http_pdf",
+          "url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.1270.pdf",
+          "license_spdx": "LicenseRef-US-Federal-Public",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_nist_ir8340",
+          "subdomain": "human_factors",
+          "type": "http_pdf",
+          "url": "https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=931623",
+          "license_spdx": "LicenseRef-US-Federal-Public",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_nist_ir7865",
+          "subdomain": "human_factors",
+          "type": "http_pdf",
+          "url": "https://nvlpubs.nist.gov/nistpubs/ir/2012/NIST.IR.7865.pdf",
+          "license_spdx": "LicenseRef-US-Federal-Public",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_nist_vts400_5",
+          "subdomain": "human_factors",
+          "type": "http_pdf",
+          "url": "https://nvlpubs.nist.gov/nistpubs/vts/NIST.VTS.400-5.pdf",
+          "license_spdx": "LicenseRef-US-Federal-Public",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_nasa_hidh_std3001",
+          "subdomain": "human_factors",
+          "type": "http_html_bundle",
+          "urls": [
+            "https://www.nasa.gov/human-integration-design-handbook/",
+            "https://www.nasa.gov/reference/appendix-f-vol-2/"
+          ],
+          "license_spdx": "LicenseRef-US-Federal-Public",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_18f_guides",
+          "subdomain": "ux_methods",
+          "type": "git",
+          "repo": "https://github.com/18F/guides.git",
+          "branch": "main",
+          "include_globs": [
+            "content/ux-guide/**/*.md",
+            "content/methods/**/*.md"
+          ],
+          "license_spdx": "CC0-1.0",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "chunk_strategy": "card_atomic_or_heading"
+        },
+        {
+          "id": "hr_dfe_ur_manual",
+          "subdomain": "ux_methods",
+          "type": "git",
+          "repo": "https://github.com/DFE-Digital/user-research-new-manual.git",
+          "branch": "main",
+          "include_globs": [
+            "**/*.html",
+            "**/*.md"
+          ],
+          "exclude_globs": [
+            "**/node_modules/**",
+            "**/assets/**",
+            "**/logos/**"
+          ],
+          "license_spdx": "OGL-UK-3.0",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard",
+          "attribution_required": "Contains UK public sector information licensed under OGL v3.0"
+        },
+        {
+          "id": "hr_openstax_psych2e",
+          "subdomain": "ux_methods",
+          "type": "http_html",
+          "url": "https://socialsci.libretexts.org/Bookshelves/Psychology/Introductory_Psychology/Introductory_Psychology_2e_(OpenStax)",
+          "license_spdx": "CC-BY-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_hhs_remm_start",
+          "subdomain": "crisis_triage",
+          "type": "http_html",
+          "url": "https://remm.hhs.gov/",
+          "license_spdx": "LicenseRef-US-Public-Domain",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_pagerduty_ir",
+          "subdomain": "crisis_triage",
+          "type": "git",
+          "repo": "https://github.com/PagerDuty/incident-response-docs.git",
+          "branch": "master",
+          "include_globs": [
+            "docs/**/*.md"
+          ],
+          "license_spdx": "Apache-2.0",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "preserve_files": [
+            "LICENSE"
+          ]
+        },
+        {
+          "id": "hr_nist_sp800_61r3",
+          "subdomain": "crisis_triage",
+          "type": "http_pdf",
+          "url": "https://nvlpubs.nist.gov/nistpubs/specialpublications/nist.sp.800-61r3.pdf",
+          "license_spdx": "LicenseRef-US-Federal-Public",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_who_iitt_noncommercial",
+          "subdomain": "crisis_triage",
+          "type": "http_pdf",
+          "url": "https://cdn.who.int/media/docs/default-source/integrated-health-services-(ihs)/csy/mass-casualty---iitt-a0.pdf?sfvrsn=4e8859_1",
+          "license_spdx": "CC-BY-NC-SA-3.0-IGO",
+          "commercial_ok": false,
+          "allow_derivatives": true,
+          "citation_mode": "non_commercial_only"
+        },
+        {
+          "id": "hr_nist_tn2276_phish_scale_academic",
+          "subdomain": "human_factors",
+          "type": "http_pdf",
+          "url": "https://nvlpubs.nist.gov/nistpubs/TechnicalNotes/NIST.TN.2276.pdf",
+          "license_spdx": "LicenseRef-NIST-Academic-Only",
+          "commercial_ok": false,
+          "allow_derivatives": false,
+          "citation_mode": "academic_only"
+        }
+      ]
+    },
+    "linux_foundation": {
+      "db_path": "rag/data/indices/linux_foundation.db",
+      "fts_tokenizer": "unicode61 remove_diacritics 2 tokenchars '-_'",
+      "rrf_weights": {
+        "vector": 0.9,
+        "bm25": 1.1,
+        "k": 60
+      },
+      "chunking": {
+        "target_tokens": 450,
+        "max_tokens": 600,
+        "overlap_tokens": 60
+      },
+      "query_instruction_en": "Instruct: Given a Linux sysadmin, kernel, OpenSSF security, or Cloud Native training question, retrieve authoritative documentation passages\nQuery: ",
+      "sources": [
+        {
+          "id": "lf_studio_formacion_local",
+          "subdomain": "studio_formacion",
+          "type": "local_dir",
+          "path": "rag/buckets/rag_formacion",
+          "include_globs": [
+            "**/*.md",
+            "**/*.yaml"
+          ],
+          "license_spdx": "CC-BY-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "lf_kernel_docs",
+          "subdomain": "kernel_sysadmin",
+          "type": "git_sparse",
+          "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git",
+          "sparse_paths": [
+            "Documentation/admin-guide",
+            "Documentation/networking",
+            "Documentation/security",
+            "Documentation/trace",
+            "Documentation/process",
+            "Documentation/translations/sp_SP"
+          ],
+          "include_globs": [
+            "Documentation/**/*.rst"
+          ],
+          "license_spdx": "GPL-2.0-only",
+          "parse_spdx_header": true,
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "lfcs_domain_tagging": true
+        },
+        {
+          "id": "lf_openssf_best_practices",
+          "subdomain": "openssf_sec",
+          "type": "git",
+          "repo": "https://github.com/ossf/wg-best-practices-os-developers.git",
+          "branch": "main",
+          "include_globs": [
+            "docs/**/*.md"
+          ],
+          "license_spdx": "CC-BY-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": true
+        },
+        {
+          "id": "lf_openssf_osps_baseline",
+          "subdomain": "openssf_sec",
+          "type": "git",
+          "repo": "https://github.com/ossf/security-baseline.git",
+          "branch": "main",
+          "include_globs": [
+            "baseline/**/*.yaml"
+          ],
+          "license_spdx": "Apache-2.0",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "chunk_strategy": "yaml_control_atomic"
+        },
+        {
+          "id": "lf_openssf_lfd121",
+          "subdomain": "openssf_sec",
+          "type": "git",
+          "repo": "https://github.com/ossf/secure-sw-dev-fundamentals.git",
+          "branch": "main",
+          "include_globs": [
+            "docs/lfd121.md"
+          ],
+          "license_spdx": "CC-BY-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": true
+        },
+        {
+          "id": "lf_cncf_curriculum",
+          "subdomain": "cncf_cloud",
+          "type": "git",
+          "repo": "https://github.com/cncf/curriculum.git",
+          "branch": "main",
+          "include_globs": [
+            "*_Curriculum.pdf",
+            "*/README.md"
+          ],
+          "exclude_globs": [
+            "old-versions/**"
+          ],
+          "license_spdx": "CC-BY-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": true
+        },
+        {
+          "id": "lf_cncf_glossary_bilingual",
+          "subdomain": "cncf_cloud",
+          "type": "git",
+          "repo": "https://github.com/cncf/glossary.git",
+          "branch": "main",
+          "include_globs": [
+            "content/es/**/*.md",
+            "content/en/**/*.md"
+          ],
+          "license_spdx": "CC-BY-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "chunk_strategy": "glossary_term_atomic"
+        },
+        {
+          "id": "lf_cncf_tag_security",
+          "subdomain": "cncf_cloud",
+          "type": "git",
+          "repo": "https://github.com/cncf/tag-security.git",
+          "branch": "main",
+          "include_globs": [
+            "community/**/*.md"
+          ],
+          "license_spdx": "CC-BY-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": true
+        },
+        {
+          "id": "lf_opentelemetry_docs",
+          "subdomain": "cncf_obs_net",
+          "type": "git",
+          "repo": "https://github.com/open-telemetry/opentelemetry.io.git",
+          "branch": "main",
+          "include_globs": [
+            "content/**/*.md"
+          ],
+          "license_spdx": "CC-BY-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": true
+        },
+        {
+          "id": "lf_ebpf_docs",
+          "subdomain": "cncf_obs_net",
+          "type": "git",
+          "repo": "https://github.com/ebpf-io/ebpf.io-website.git",
+          "branch": "main",
+          "include_globs": [
+            "**/*.md"
+          ],
+          "exclude_globs": [
+            "README.md",
+            "CONTRIBUTING.md",
+            "node_modules/**"
+          ],
+          "license_spdx": "CC-BY-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": true
+        },
+        {
+          "id": "lf_prometheus_docs",
+          "subdomain": "cncf_obs_net",
+          "type": "git",
+          "repo": "https://github.com/prometheus/docs.git",
+          "branch": "main",
+          "include_globs": [
+            "**/*.md"
+          ],
+          "exclude_globs": [
+            "README.md",
+            "CONTRIBUTING.md"
+          ],
+          "license_spdx": "Apache-2.0",
+          "commercial_ok": true,
+          "allow_derivatives": true
+        },
+        {
+          "id": "lf_research_2025_2026",
+          "subdomain": "lf_research",
+          "type": "http_pdf_bundle",
+          "urls": [
+            "https://www.linuxfoundation.org/hubfs/Research%20Reports/2025GlobalSpotlight_Oct-27-2025%20V4.pdf",
+            "https://www.linuxfoundation.org/hubfs/Research%20Reports/lfr_sovereign_ai25_082525a.pdf",
+            "https://www.linuxfoundation.org/hubfs/Research%20Reports/2025%20Open%20Source%20ROI%20Survey%202.23.26.pdf",
+            "https://www.linuxfoundation.org/hubfs/Research%20Reports/Open%20Source%20and%20the%20Future%20of%20AI_Report_2026.pdf",
+            "https://www.linuxfoundation.org/hubfs/Research%20Reports/lfr_2026_cra_awareness_report_060826.pdf",
+            "https://www.linuxfoundation.org/hubfs/Research%20Reports/LFResearch_OpenSearch_Report_091126.pdf",
+            "https://www.linuxfoundation.org/hubfs/Research%20Reports/ZephyrTurns10_Report_Revised_051826.pdf"
+          ],
+          "license_spdx": "CC-BY-ND-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": false,
+          "citation_mode": "verbatim_excerpt_only"
+        }
+      ]
+    }
+  }
+}
