@@ -243,11 +243,12 @@ export type LocalLlmModelId =
 /** Voces del libro vivo: Mariane (Qwen · Motor de Historias), Puck (GPT-OSS · Ángel), Miniyo.v2 (Gemma · Laberinto) o Conjunto */
 export type BookRewriteVoice = 'Mariane' | 'Puck' | 'Miniyo.v2' | 'Conjunto';
 
-/** Modos RAG disponibles en el panel de Qwen (Motor de Historias, Triaje Humano o Formación Linux) */
-export type QwenGuideRagMode = 'story' | 'qwen_triage' | 'qwen_formacion';
+/** Modos RAG disponibles en el panel de Qwen (Motor de Historias, Triaje Humano, Formación Linux o Core Alawise) */
+export type QwenGuideRagMode = 'story' | 'qwen_triage' | 'qwen_formacion' | 'core_alawise';
 
 export interface DualRagCitationHit {
   id: string;
+  corpus_id?: 'human_research' | 'linux_foundation' | 'core';
   heading_path: string;
   source_id: string;
   source_file: string;
@@ -258,19 +259,23 @@ export interface DualRagCitationHit {
   allow_derivatives: boolean;
   citation_mode: string;
   verbatim_required: boolean;
+  attribution?: string;
   score: number;
   text: string;
 }
 
 export interface DualRagCitationPayload {
-  rag_mod: 'qwen_triage' | 'qwen_formacion';
-  rag_crp: 'human_research' | 'linux_foundation';
+  rag_mod: 'qwen_triage' | 'qwen_formacion' | 'core_alawise';
+  rag_crp: 'human_research' | 'linux_foundation' | 'core';
   com_flt: 0 | 1;
+  inc_cor?: 0 | 1;
   chunks: DualRagCitationHit[];
+  core_chunks?: DualRagCitationHit[];
   shouldAbstain: boolean;
   abstentionReason: string | null;
-  suggestedSwitchMode: 'qwen_triage' | 'qwen_formacion' | null;
+  suggestedSwitchMode: 'qwen_triage' | 'qwen_formacion' | 'core_alawise' | null;
   hasVerbatimOnly: boolean;
+  attribution?: string;
   sampling?: {
     temperature: number;
     top_p: number;

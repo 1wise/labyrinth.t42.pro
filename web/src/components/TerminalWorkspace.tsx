@@ -59,6 +59,7 @@ interface TerminalWorkspaceProps {
     context: 'laberinto' | 'alpine',
     ragMod?: QwenGuideRagMode,
     comFlt?: 0 | 1,
+    incCor?: 0 | 1,
   ) => void;
   onRewriteBookWithAi?: (
     voice: BookRewriteVoice,

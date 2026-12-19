@@ -34,6 +34,7 @@ interface FoxGuidePanelProps {
     context: 'laberinto' | 'alpine',
     ragMod?: QwenGuideRagMode,
     comFlt?: 0 | 1,
+    incCor?: 0 | 1,
   ) => void;
   onRewriteBookWithAi?: (
     voice: BookRewriteVoice,
@@ -84,6 +85,7 @@ export function FoxGuidePanel({
   const [guidanceInput, setGuidanceInput] = useState('');
   const [ragMod, setRagMod] = useState<QwenGuideRagMode>('story');
   const [comFlt, setComFlt] = useState<0 | 1>(1);
+  const [incCor, setIncCor] = useState<0 | 1>(0);
   const visibleEngineOptions = serverHasGemini
     ? ENGINE_OPTIONS
     : ENGINE_OPTIONS.filter((opt) => opt.id !== 'gemini_api');
@@ -105,27 +107,33 @@ export function FoxGuidePanel({
             'Práctica OpenSSF: SBOM, FIDO2 y firmas SHA-256',
             'Cita literal CC-BY-ND-4.0 de informes LF Research',
           ]
-        : context === 'alpine'
+        : ragMod === 'core_alawise'
           ? [
-              'Comprueba el enlace bebe ↔ cari sin romper nada',
-              '¿Qué medida reversible nos falta en Alpine?',
-              'Volvamos a entrar en /subroot para revisar pruebas',
+              '¿Qué es la Ley del Menor Asombro en The Tao of Programming?',
+              'Contrasta los cinco ejes de AlaWise: Dogma, Ética, Moralidad, Libertad y Cautela',
+              '¿Qué aportan Hammurabi, Sun Tzu y Maquiavelo al canon estratégico?',
             ]
-          : [
-              lsAliasActive
-                ? 'Revisa qué oculta ls sin alterar el disco'
-                : 'Léeme qué ha cambiado en folio_vivo.txt',
-              'Guíame hacia El_parte_de_ausencia',
-              expedition.opBudget <= 3
-                ? 'Volvamos al campamento antes de agotar el margen'
-                : '¿Cómo cruzamos salir_de_subroot hacia Alpine?',
-            ];
+          : context === 'alpine'
+            ? [
+                'Comprueba el enlace bebe ↔ cari sin romper nada',
+                '¿Qué medida reversible nos falta en Alpine?',
+                'Volvamos a entrar en /subroot para revisar pruebas',
+              ]
+            : [
+                lsAliasActive
+                  ? 'Revisa qué oculta ls sin alterar el disco'
+                  : 'Léeme qué ha cambiado en folio_vivo.txt',
+                'Guíame hacia El_parte_de_ausencia',
+                expedition.opBudget <= 3
+                  ? 'Volvamos al campamento antes de agotar el margen'
+                  : '¿Cómo cruzamos salir_de_subroot hacia Alpine?',
+              ];
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     const text = guidanceInput.trim();
     if (!text || isLoading) return;
-    onSendGuidance(text, context, ragMod, comFlt);
+    onSendGuidance(text, context, ragMod, comFlt, incCor);
     setGuidanceInput('');
   };
 
@@ -193,7 +201,7 @@ export function FoxGuidePanel({
         </div>
       )}
 
-      {/* Qwen Dual-RAG Mode Selector (Historia / Qwen Triaje / Qwen Formación) + com_flt */}
+      {/* Qwen 3-Corpus RAG Selector (Historia / Triaje / Formación / Core Alawise) + com_flt + inc_cor */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#363f32] bg-[#141914] px-3 py-2">
         <div className="inline-flex flex-wrap items-center gap-1" role="group" aria-label="Corpus RAG de Qwen">
           {(
@@ -201,6 +209,7 @@ export function FoxGuidePanel({
               { id: 'story', label: 'Historia (rag/qwen/)' },
               { id: 'qwen_triage', label: 'Qwen Triaje (Human Research)' },
               { id: 'qwen_formacion', label: 'Qwen Formación (Linux Foundation)' },
+              { id: 'core_alawise', label: 'Core (Biblioteca Alawise)' },
             ] as const
           ).map((m) => (
             <button
@@ -211,7 +220,9 @@ export function FoxGuidePanel({
                 ragMod === m.id
                   ? m.id === 'qwen_formacion'
                     ? 'bg-[#a7dca4] text-[#141914] font-semibold'
-                    : 'bg-[#e1be7a] text-[#141914] font-semibold'
+                    : m.id === 'core_alawise'
+                      ? 'bg-[#8ecae6] text-[#141914] font-semibold'
+                      : 'bg-[#e1be7a] text-[#141914] font-semibold'
                   : 'text-[#c6c8b6] hover:text-[#f3eddc]'
               }`}
             >
@@ -220,20 +231,36 @@ export function FoxGuidePanel({
           ))}
         </div>
 
-        {ragMod !== 'story' && (
-          <button
-            type="button"
-            onClick={() => setComFlt((prev) => (prev === 1 ? 0 : 1))}
-            title="Filtro comercial SPDX (com_flt=1 oculta fuentes NC/Académicas)"
-            className={`rounded border px-2 py-0.5 font-terminal text-[10px] ${
-              comFlt === 1
-                ? 'border-[#a7dca4]/50 text-[#a7dca4]'
-                : 'border-[#e1be7a]/50 text-[#e1be7a]'
-            }`}
-          >
-            com_flt={comFlt}
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(ragMod === 'qwen_triage' || ragMod === 'qwen_formacion') && (
+            <button
+              type="button"
+              onClick={() => setIncCor((prev) => (prev === 1 ? 0 : 1))}
+              title="Adjunta hasta 2 fragmentos aparte de core.db (Biblioteca Alawise) para contraste dialéctico sin mezclar índices"
+              className={`rounded border px-2 py-0.5 font-terminal text-[10px] transition-colors ${
+                incCor === 1
+                  ? 'border-[#8ecae6]/70 bg-[#17232c] text-[#8ecae6] font-semibold'
+                  : 'border-[#3a4336] text-[#9fa392] hover:text-[#f3eddc]'
+              }`}
+            >
+              Contraste AlaWise (inc_cor={incCor})
+            </button>
+          )}
+          {ragMod !== 'story' && (
+            <button
+              type="button"
+              onClick={() => setComFlt((prev) => (prev === 1 ? 0 : 1))}
+              title="Filtro comercial SPDX (com_flt=1 oculta fuentes NC/Académicas)"
+              className={`rounded border px-2 py-0.5 font-terminal text-[10px] ${
+                comFlt === 1
+                  ? 'border-[#a7dca4]/50 text-[#a7dca4]'
+                  : 'border-[#e1be7a]/50 text-[#e1be7a]'
+              }`}
+            >
+              com_flt={comFlt}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Fox's latest spoken response & observation */}
@@ -269,7 +296,7 @@ export function FoxGuidePanel({
                         onClick={() => {
                           const target = lastTurn.ragCitations!.suggestedSwitchMode!;
                           setRagMod(target);
-                          onSendGuidance(lastTurn.guidance, context, target, comFlt);
+                          onSendGuidance(lastTurn.guidance, context, target, comFlt, incCor);
                         }}
                         className="rounded bg-[#a7dca4] px-2 py-0.5 font-terminal text-[10px] font-semibold text-[#141914]"
                       >
@@ -279,9 +306,23 @@ export function FoxGuidePanel({
                   </div>
                 ) : (
                   <div className="space-y-1.5">
-                    <p className="font-terminal text-[10px] uppercase tracking-wider text-[#9fa392]">
-                      Citas verificables ({lastTurn.ragCitations.rag_crp} · com_flt={lastTurn.ragCitations.com_flt})
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-1 font-terminal text-[10px]">
+                      <span className="uppercase tracking-wider text-[#9fa392]">
+                        Citas verificables ({lastTurn.ragCitations.rag_crp} · com_flt={lastTurn.ragCitations.com_flt}
+                        {lastTurn.ragCitations.inc_cor ? ' · inc_cor=1' : ''})
+                      </span>
+                      {(lastTurn.ragCitations.rag_crp === 'core' || lastTurn.ragCitations.attribution) && (
+                        <a
+                          href="https://www.alawise.es/1-s"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[#8ecae6] hover:underline"
+                        >
+                          alawise.es/1-s · CC-BY-NC-SA-4.0
+                          <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
+                        </a>
+                      )}
+                    </div>
                     {lastTurn.ragCitations.chunks.map((hit) => (
                       <div
                         key={hit.id}
@@ -289,7 +330,7 @@ export function FoxGuidePanel({
                       >
                         <div className="flex flex-wrap items-center justify-between gap-1 font-terminal text-[10px]">
                           <span className="text-[#f3eddc] font-semibold">{hit.heading_path}</span>
-                          <span className="text-[#a7dca4]">
+                          <span className={hit.license_spdx === 'CC-BY-NC-SA-4.0' ? 'text-[#8ecae6]' : 'text-[#a7dca4]'}>
                             {hit.license_spdx}
                             {hit.verbatim_required ? ' · cita literal' : ''}
                           </span>
@@ -312,6 +353,34 @@ export function FoxGuidePanel({
                         )}
                       </div>
                     ))}
+                    {lastTurn.ragCitations.core_chunks && lastTurn.ragCitations.core_chunks.length > 0 && (
+                      <div className="space-y-1 border-t border-[#27343e] pt-1.5">
+                        <p className="font-terminal text-[10px] uppercase tracking-wider text-[#8ecae6]">
+                          Contraste AlaWise (core.db · inc_cor=1 · CC-BY-NC-SA-4.0)
+                        </p>
+                        {lastTurn.ragCitations.core_chunks.map((hit) => (
+                          <div
+                            key={hit.id}
+                            className="rounded border border-[#2c404e] bg-[#152028] p-2 text-[11px] space-y-1"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-1 font-terminal text-[10px]">
+                              <span className="text-[#f3eddc] font-semibold">{hit.heading_path}</span>
+                              <span className="text-[#8ecae6]">{hit.license_spdx}</span>
+                            </div>
+                            <p className="text-[11px] text-[#d3e2ea]">{hit.text.slice(0, 180)}…</p>
+                            <a
+                              href={hit.source_url || 'https://www.alawise.es/1-s'}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-terminal text-[10px] text-[#8ecae6] hover:underline"
+                            >
+                              https://www.alawise.es/1-s
+                              <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
+                            </a>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -321,11 +390,11 @@ export function FoxGuidePanel({
           <>
             <div className="flex items-center gap-2 font-terminal text-[11px] text-[#a7dca4]">
               <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Mariane (Qwen :17002 · Historias + RAG) · Puck (GPT-OSS :17005 · Pruebas) · Miniyo.v2 (Gemma :17001 · Laberinto)</span>
+              <span>Mariane (Qwen :17002 · Historias + 3-RAG) · Puck (GPT-OSS :17005 · Pruebas) · Miniyo.v2 (Gemma :17001 · Laberinto)</span>
             </div>
             <p className="text-xs leading-relaxed text-[#f3eddc]">
-              «Soy Mariane; con Qwen como Motor de Historias y los corpus Dual-RAG aislados (Triaje Humano y Formación Linux)
-              desvelo la trama sobre tu libro de <code className="text-[#e1be7a]">fox.t42.pro</code>. Indícame qué revisar o elige modo Triaje/Formación.»
+              «Soy Mariane; con Qwen como Motor de Historias y los tres corpus aislados (Triaje Humano, Formación Linux y Core Alawise)
+              desvelo la trama sobre tu libro de <code className="text-[#e1be7a]">fox.t42.pro</code>. Indícame qué revisar o elige corpus arriba.»
             </p>
           </>
         )}
@@ -378,7 +447,7 @@ export function FoxGuidePanel({
             key={prompt}
             type="button"
             disabled={isLoading}
-            onClick={() => onSendGuidance(prompt, context, ragMod, comFlt)}
+            onClick={() => onSendGuidance(prompt, context, ragMod, comFlt, incCor)}
             className="inline-flex items-center gap-1 rounded-md border border-[#3a4336] bg-[#141914] px-2.5 py-1 text-[11px] text-[#c6c8b6] transition-colors hover:border-[#e1be7a] hover:text-[#f3eddc] disabled:opacity-50"
           >
             <Compass className="h-3 w-3 text-[#e1be7a] shrink-0" aria-hidden="true" />

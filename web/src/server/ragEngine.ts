@@ -5,19 +5,20 @@
  * Enforces physical corpus isolation between:
  *  - human_research (qwen_triage -> rag/buckets/rag_triage)
  *  - linux_foundation (qwen_formacion -> rag/buckets/rag_formacion)
+ *  - core (core_alawise -> rag/buckets/rag_core · Biblioteca alawise.es CC-BY-NC-SA-4.0)
  *  - qwen (Story Engine lore -> rag/qwen)
  *  - otros (Compact lore for Gemma/GPT-OSS -> rag/otros)
  *
  * Enforces SPDX blocked-license gate, commercial filter (com_flt=1 default),
- * verbatim-only CC-BY-ND-4.0 handling, cross-domain abstention, and Qwen3
- * sampling profiles (never temperature 0.0).
+ * verbatim-only CC-BY-ND-4.0 handling, 3-way cross-domain abstention, optional
+ * inc_cor transverse framing (separate core_chunks), and Qwen3 sampling profiles.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
-export type RagTier = 'qwen' | 'otros' | 'human_research' | 'linux_foundation';
-export type QwenRagMode = 'qwen_triage' | 'qwen_formacion';
-export type DualCorpusId = 'human_research' | 'linux_foundation';
+export type RagTier = 'qwen' | 'otros' | 'human_research' | 'linux_foundation' | 'core';
+export type QwenRagMode = 'qwen_triage' | 'qwen_formacion' | 'core_alawise';
+export type DualCorpusId = 'human_research' | 'linux_foundation' | 'core';
 
 export interface QwenSamplingProfile {
   mode: QwenRagMode;
@@ -46,6 +47,16 @@ export interface ManifestSourceSpec {
   attribution_required?: string;
 }
 
+export interface CoreCatalogBookSpec {
+  id: string;
+  title: string;
+  subdomain: string;
+  lang: string;
+  url: string;
+  verified_url: boolean;
+  theme: string;
+}
+
 export interface SourcesManifest {
   version: string;
   embedding_defaults?: {
@@ -70,6 +81,7 @@ export interface SourcesManifest {
       chunking?: { target_tokens: number; max_tokens: number; overlap_tokens: number };
       query_instruction_en?: string;
       sources: ManifestSourceSpec[];
+      catalog_books?: CoreCatalogBookSpec[];
     }
   >;
 }
@@ -80,6 +92,7 @@ export interface RagConfigOptions {
   otrosDir?: string;
   triageDir?: string;
   formacionDir?: string;
+  coreDir?: string;
   manifestPath?: string;
   qwenMaxChunks?: number;
   qwenMaxChars?: number;
@@ -99,6 +112,7 @@ export interface RagChunk {
   commercialOk: boolean;
   allowDerivatives: boolean;
   citationMode: string;
+  attribution?: string;
   tokens: Set<string>;
   headingTokens: Set<string>;
   charCount: number;
@@ -125,6 +139,7 @@ export interface RagRetrievalResult {
 
 export interface DualRagHit {
   id: string;
+  corpus_id: DualCorpusId;
   heading_path: string;
   source_id: string;
   source_file: string;
@@ -135,6 +150,7 @@ export interface DualRagHit {
   allow_derivatives: boolean;
   citation_mode: string;
   verbatim_required: boolean;
+  attribution?: string;
   score: number;
   text: string;
 }
@@ -144,14 +160,17 @@ export interface DualRagQueryResult {
   rag_crp: DualCorpusId;
   rag_sub: string | null;
   com_flt: 0 | 1;
+  inc_cor: 0 | 1;
   top_k: number;
   sampling: QwenSamplingProfile;
   chunks: DualRagHit[];
+  core_chunks: DualRagHit[];
   totalChunksAvailable: number;
   shouldAbstain: boolean;
   abstentionReason: string | null;
   suggestedSwitchMode: QwenRagMode | null;
   hasVerbatimOnly: boolean;
+  attribution?: string;
   promptBlock: string;
   spdxGate: {
     blockedLicenses: string[];
@@ -185,6 +204,8 @@ const DEFAULT_BLOCKED_LICENSES = [
   'LicenseRef-FIRST-Restricted',
 ];
 
+const ALAWISE_CORE_ATTRIBUTION = 'CopyLeft 2011 · https://www.alawise.es/1-s (CC BY-NC-SA 4.0)';
+
 const DEFAULT_QWEN_PROFILES: Record<QwenRagMode, QwenSamplingProfile> = {
   qwen_triage: {
     mode: 'qwen_triage',
@@ -208,20 +229,46 @@ const DEFAULT_QWEN_PROFILES: Record<QwenRagMode, QwenSamplingProfile> = {
     presence_penalty: 0.0,
     enable_thinking: true,
   },
+  core_alawise: {
+    mode: 'core_alawise',
+    corpus_id: 'core',
+    default_subdomains: [
+      'core_manifesto',
+      'core_strategy_governance',
+      'core_tao_systems',
+      'core_destiny_dialectics',
+      'core_literature_epic',
+      'core_ethics_contemplation',
+    ],
+    top_k: 5,
+    temperature: 0.65,
+    top_p: 0.9,
+    top_k_sampling: 20,
+    presence_penalty: 0.1,
+    enable_thinking: true,
+  },
 };
 
-// Cross-domain detection markers for strict abstention between human_research and linux_foundation
+// Cross-domain detection markers for 3-way isolation (human_research <-> linux_foundation <-> core)
 const LINUX_ONLY_MARKERS = new Set([
-  'lfcs', 'lfce', 'systemd', 'systemctl', 'nftables', 'iptables', 'ebpf', 'openssf',
-  'cncf', 'kubernetes', 'prometheus', 'opentelemetry', 'kernel', 'sysctl', 'lsblk',
-  'lvm', 'fstab', 'ext4', 'xfs', 'btrfs', 'wireguard', 'tcpdump', 'ipxe', 'sbom',
+  'lfcs', 'lfce', 'systemd', 'systemctl', 'nftables', 'iptables', 'ebpf', 'openssf', 'osps',
+  'cncf', 'kubernetes', 'prometheus', 'opentelemetry', 'kernel', 'sysctl', 'lsblk', 'privatetmp',
+  'lvm', 'fstab', 'ext4', 'xfs', 'btrfs', 'wireguard', 'tcpdump', 'ipxe', 'sbom', 'fedora',
   'sigstore', 'selinux', 'apparmor', 'cgroups', 'ulimit', 'gguf', 'reranker', 'linux',
 ]);
 
 const TRIAGE_ONLY_MARKERS = new Set([
   'belmont', 'menlo', 'heuer', 'ach', 'odni', 'icd', 'nasa', 'tlx', 'start', 'abcde',
-  'pagerduty', 'triaje', 'triage', 'sesgo', 'sesgos', 'anclaje', 'confirmacion',
-  'severidad', 'sev', 'etica', 'consentimiento', 'incidente', 'postmortem', 'hipotesis',
+  'pagerduty', 'triaje', 'triage', 'sesgo', 'sesgos', 'anclaje', 'confirmacion', 'iitt',
+  'severidad', 'sev', 'consentimiento', 'incidente', 'postmortem', 'hipotesis', 'casualty',
+]);
+
+const CORE_ONLY_MARKERS = new Set([
+  'alawise', 'cautela', 'hammurabi', 'maquiavelo', 'machiavelli', 'suntzu', 'tzu', 'tao',
+  'programming', 'astonishment', 'asombro', 'quijote', 'cervantes', 'dante', 'comedia',
+  'commedia', 'kalevala', 'kalevalan', 'shakespeare', 'midsummer', 'baudelaire', 'fleurs',
+  'nostredame', 'kipling', 'krishnamurti', 'gibran', 'profeta', 'kempis', 'imitatione',
+  'vedas', 'ezequiel', 'psychedelic', 'bardo', 'ching', 'hexagramas', 'dogma', 'openminds',
 ]);
 
 const STOPWORDS = new Set([
@@ -388,6 +435,7 @@ interface ChunkMetaDefaults {
   commercialOk: boolean;
   allowDerivatives: boolean;
   citationMode: string;
+  attribution?: string;
 }
 
 function parseJsonToChunks(raw: string, relPath: string, startOrder: number, meta: ChunkMetaDefaults): RagChunk[] {
@@ -482,10 +530,13 @@ function parseMarkdownOrYamlToChunks(
     fm.allow_derivatives !== undefined
       ? fm.allow_derivatives.toLowerCase() !== 'false'
       : licenseSpdx !== 'CC-BY-ND-4.0' && defaults.allowDerivatives;
+  const owner1wise = fm.owner_1wise?.toLowerCase() === 'true';
   const commercialOk =
     fm.commercial_ok !== undefined
       ? fm.commercial_ok.toLowerCase() !== 'false'
-      : !licenseSpdx.includes('-NC-') && !licenseSpdx.includes('Academic-Only') && defaults.commercialOk;
+      : owner1wise
+        ? true
+        : !licenseSpdx.includes('-NC-') && !licenseSpdx.includes('Academic-Only') && defaults.commercialOk;
   const citationMode =
     (fm.citation_mode || '').trim() ||
     (!allowDerivatives || licenseSpdx === 'CC-BY-ND-4.0' ? 'verbatim_excerpt_only' : defaults.citationMode);
@@ -497,6 +548,7 @@ function parseMarkdownOrYamlToChunks(
     commercialOk,
     allowDerivatives,
     citationMode,
+    attribution: (fm.attribution || defaults.attribution || '').trim() || undefined,
   };
 
   if (isYaml) {
@@ -516,6 +568,7 @@ function parseMarkdownOrYamlToChunks(
         commercialOk: resolvedMeta.commercialOk,
         allowDerivatives: resolvedMeta.allowDerivatives,
         citationMode: resolvedMeta.citationMode,
+        attribution: resolvedMeta.attribution,
         tokens: tokenize(`${heading} ${cleanYaml}`),
         headingTokens: tokenize(heading),
         charCount: cleanYaml.length,
@@ -574,6 +627,7 @@ function parseMarkdownOrYamlToChunks(
         commercialOk: resolvedMeta.commercialOk,
         allowDerivatives: resolvedMeta.allowDerivatives,
         citationMode: resolvedMeta.citationMode,
+        attribution: resolvedMeta.attribution,
         tokens: tokenize(`${fullHeading} ${resolvedMeta.subdomain} ${piece}`),
         headingTokens: tokenize(`${fullHeading} ${resolvedMeta.subdomain}`),
         charCount: piece.length,
@@ -605,6 +659,11 @@ export class LocalRagStore {
         options.formacionDir || 'rag/buckets/rag_formacion',
         'rag/buckets/rag_formacion',
       ),
+      core: safeResolveSubdir(
+        options.rootDir,
+        options.coreDir || 'rag/buckets/rag_core',
+        'rag/buckets/rag_core',
+      ),
     };
     this.manifestFile = safeResolveSubdir(
       options.rootDir,
@@ -622,6 +681,7 @@ export class LocalRagStore {
       },
       human_research: { maxChunks: 4, maxChars: 2800 },
       linux_foundation: { maxChunks: 5, maxChars: 3200 },
+      core: { maxChunks: 5, maxChars: 3200 },
     };
   }
 
@@ -640,15 +700,17 @@ export class LocalRagStore {
       // Fallback to built-in defaults if manifest cannot be read
     }
     return {
-      version: '2026.12',
+      version: '2026.12.1',
       blocked_licenses: DEFAULT_BLOCKED_LICENSES,
       qwen_profiles: {
         qwen_triage: DEFAULT_QWEN_PROFILES.qwen_triage,
         qwen_formacion: DEFAULT_QWEN_PROFILES.qwen_formacion,
+        core_alawise: DEFAULT_QWEN_PROFILES.core_alawise,
       },
       corpora: {
         human_research: { sources: [] },
         linux_foundation: { sources: [] },
+        core: { sources: [], catalog_books: [] },
       },
     };
   }
@@ -699,6 +761,18 @@ export class LocalRagStore {
         commercialOk: true,
         allowDerivatives: true,
         citationMode: 'standard',
+      };
+    }
+    if (tier === 'core') {
+      return {
+        sourceId: 'core_studio_alawise_local',
+        sourceUrl: 'https://www.alawise.es/1-s/',
+        subdomain: 'core_manifesto',
+        licenseSpdx: 'CC-BY-NC-SA-4.0',
+        commercialOk: true,
+        allowDerivatives: true,
+        citationMode: 'standard',
+        attribution: ALAWISE_CORE_ATTRIBUTION,
       };
     }
     return {
@@ -779,12 +853,56 @@ export class LocalRagStore {
     return corpus;
   }
 
+  private retrieveCoreTransverseHits(
+    queryTokens: Set<string>,
+    blockedLicenses: string[],
+    comFlt: 0 | 1,
+    maxHits = 2,
+  ): DualRagHit[] {
+    const coreCorpus = this.loadTierCorpus('core');
+    const candidates = coreCorpus.chunks.filter((chunk) => {
+      if (this.isLicenseBlocked(chunk.licenseSpdx, blockedLicenses)) return false;
+      if (comFlt === 1 && !chunk.commercialOk) return false;
+      return true;
+    });
+    const scored = candidates
+      .map((chunk) => {
+        let score = 0.15; // Fallback so AlaWise caution axioms can frame even technical queries when inc_cor=1
+        for (const tok of queryTokens) {
+          if (chunk.tokens.has(tok)) score += 1.6;
+          if (chunk.headingTokens.has(tok)) score += 2.5;
+        }
+        return { chunk, score };
+      })
+      .sort((a, b) => b.score - a.score || a.chunk.order - b.chunk.order)
+      .slice(0, maxHits);
+
+    return scored.map(({ chunk, score }) => ({
+      id: chunk.id,
+      corpus_id: 'core',
+      heading_path: chunk.heading,
+      source_id: chunk.sourceId,
+      source_file: chunk.sourceFile,
+      source_url: chunk.sourceUrl,
+      subdomain: chunk.subdomain,
+      license_spdx: chunk.licenseSpdx,
+      commercial_ok: chunk.commercialOk,
+      allow_derivatives: chunk.allowDerivatives,
+      citation_mode: chunk.citationMode,
+      verbatim_required: false,
+      attribution: chunk.attribution || ALAWISE_CORE_ATTRIBUTION,
+      score: Number(score.toFixed(2)),
+      text: chunk.text,
+    }));
+  }
+
   /**
-   * Dual-RAG deterministic retrieval following 1wise guidelines:
-   * - Physical domain isolation (human_research vs linux_foundation)
+   * 3-Corpus RAG deterministic retrieval following 1wise guidelines:
+   * - Physical domain isolation (human_research <-> linux_foundation <-> core)
    * - SPDX blocked-license gate + commercial filter (com_flt=1 default)
+   * - Optional transverse core context injection (inc_cor=1) returning up to 2 separate core_chunks
    * - Verbatim-only flagging for CC-BY-ND-4.0
-   * - Explicit cross-domain abstention when query belongs to the opposite corpus
+   * - Explicit cross-domain abstention when query belongs to another isolated corpus
    */
   public queryDualRag(params: {
     rag_mod?: QwenRagMode;
@@ -793,14 +911,18 @@ export class LocalRagStore {
     qry_txt: string;
     top_k?: number;
     com_flt?: 0 | 1;
+    inc_cor?: 0 | 1;
   }): DualRagQueryResult {
     const mode: QwenRagMode =
-      params.rag_mod === 'qwen_formacion' || params.rag_crp === 'linux_foundation'
-        ? 'qwen_formacion'
-        : 'qwen_triage';
+      params.rag_mod === 'core_alawise' || params.rag_crp === 'core'
+        ? 'core_alawise'
+        : params.rag_mod === 'qwen_formacion' || params.rag_crp === 'linux_foundation'
+          ? 'qwen_formacion'
+          : 'qwen_triage';
     const profile = this.getQwenProfile(mode);
     const corpusId: DualCorpusId = profile.corpus_id;
     const comFlt: 0 | 1 = params.com_flt === 0 ? 0 : 1;
+    const incCor: 0 | 1 = corpusId !== 'core' && params.inc_cor === 1 ? 1 : 0;
     const topK = Math.max(1, Math.min(10, Number(params.top_k) || profile.top_k));
     const subFilter = (params.rag_sub || '').trim().toLowerCase() || null;
     const queryText = (params.qry_txt || '').trim();
@@ -810,17 +932,27 @@ export class LocalRagStore {
     const corpus = this.loadTierCorpus(corpusId);
     const queryTokens = tokenize(queryText);
 
-    // Detect cross-domain mismatch for forced abstention
+    // 3-way cross-domain detection for forced abstention
     let linuxHits = 0;
     let triageHits = 0;
+    let coreHits = 0;
     for (const tok of queryTokens) {
       if (LINUX_ONLY_MARKERS.has(tok)) linuxHits++;
       if (TRIAGE_ONLY_MARKERS.has(tok)) triageHits++;
+      if (CORE_ONLY_MARKERS.has(tok)) coreHits++;
     }
 
-    const isCrossDomainMismatch =
-      (mode === 'qwen_triage' && linuxHits >= 2 && triageHits === 0) ||
-      (mode === 'qwen_formacion' && triageHits >= 2 && linuxHits === 0);
+    let suggestedCrossSwitch: QwenRagMode | null = null;
+    if (mode === 'qwen_triage') {
+      if (linuxHits >= 2 && linuxHits > triageHits) suggestedCrossSwitch = 'qwen_formacion';
+      else if (coreHits >= 2 && triageHits === 0) suggestedCrossSwitch = 'core_alawise';
+    } else if (mode === 'qwen_formacion') {
+      if (triageHits >= 2 && linuxHits === 0) suggestedCrossSwitch = 'qwen_triage';
+      else if (coreHits >= 2 && linuxHits === 0) suggestedCrossSwitch = 'core_alawise';
+    } else if (mode === 'core_alawise') {
+      if (linuxHits >= 2 && coreHits === 0) suggestedCrossSwitch = 'qwen_formacion';
+      else if (triageHits >= 2 && coreHits === 0) suggestedCrossSwitch = 'qwen_triage';
+    }
 
     // Filter corpus strictly within its own domain + commercial filter + optional subdomain
     let nonCommercialHiddenCount = 0;
@@ -838,27 +970,39 @@ export class LocalRagStore {
       return true;
     });
 
-    if (isCrossDomainMismatch || !queryText) {
-      const switchTo: QwenRagMode = mode === 'qwen_triage' ? 'qwen_formacion' : 'qwen_triage';
+    const isWhoNcOnlyQuery =
+      corpusId === 'human_research' &&
+      comFlt === 1 &&
+      queryTokens.has('who') &&
+      (queryTokens.has('iitt') || queryTokens.has('casualty'));
+
+    if (suggestedCrossSwitch || isWhoNcOnlyQuery || !queryText) {
       const reason = !queryText
         ? 'Consulta vacía: escribe una pregunta verificable para consultar el corpus aislado.'
-        : mode === 'qwen_triage'
-          ? 'La consulta trata sobre administración Linux / Kernel / OpenSSF (dominio `linux_foundation`). Por aislamiento físico de dominios, `qwen_triage` debe abstenerse y conmutar a `qwen_formacion`.'
-          : 'La consulta trata sobre ética humana, sesgos cognitivos o triaje de crisis (dominio `human_research`). Por aislamiento físico de dominios, `qwen_formacion` debe abstenerse y conmutar a `qwen_triage`.';
+        : isWhoNcOnlyQuery
+          ? 'La guía WHO IITT (CC-BY-NC-SA-3.0-IGO) está oculta por el filtro comercial com_flt=1. Desactiva com_flt=0 solo para uso educativo no comercial.'
+          : suggestedCrossSwitch === 'qwen_formacion'
+            ? `La consulta trata sobre administración Linux / Kernel / OpenSSF (dominio \`linux_foundation\`). Por aislamiento físico de dominios, \`${mode}\` debe abstenerse y conmutar a \`qwen_formacion\`.`
+            : suggestedCrossSwitch === 'qwen_triage'
+              ? `La consulta trata sobre ética humana, sesgos cognitivos o triaje de crisis (dominio \`human_research\`). Por aislamiento físico de dominios, \`${mode}\` debe abstenerse y conmutar a \`qwen_triage\`.`
+              : `La consulta pertenece a la biblioteca clásica y filosófica de Alawise (dominio \`core\`). Por aislamiento físico, \`${mode}\` debe abstenerse y conmutar a \`core_alawise\` (o activar \`inc_cor=1\`).`;
 
       return {
         rag_mod: mode,
         rag_crp: corpusId,
         rag_sub: subFilter,
         com_flt: comFlt,
+        inc_cor: incCor,
         top_k: topK,
         sampling: profile,
         chunks: [],
+        core_chunks: [],
         totalChunksAvailable: candidates.length,
         shouldAbstain: true,
         abstentionReason: reason,
-        suggestedSwitchMode: isCrossDomainMismatch ? switchTo : null,
+        suggestedSwitchMode: suggestedCrossSwitch,
         hasVerbatimOnly: false,
+        attribution: corpusId === 'core' ? ALAWISE_CORE_ATTRIBUTION : undefined,
         promptBlock: `[ABSTENCIÓN OBLIGATORIA · AISLAMIENTO DE DOMINIOS]\n${reason}`,
         spdxGate: {
           blockedLicenses,
@@ -883,6 +1027,7 @@ export class LocalRagStore {
 
     const hits: DualRagHit[] = scored.map(({ chunk, score }) => ({
       id: chunk.id,
+      corpus_id: corpusId,
       heading_path: chunk.heading,
       source_id: chunk.sourceId,
       source_file: chunk.sourceFile,
@@ -893,9 +1038,15 @@ export class LocalRagStore {
       allow_derivatives: chunk.allowDerivatives,
       citation_mode: chunk.citationMode,
       verbatim_required: chunk.citationMode === 'verbatim_excerpt_only' || chunk.licenseSpdx === 'CC-BY-ND-4.0',
+      attribution: chunk.attribution || (corpusId === 'core' ? ALAWISE_CORE_ATTRIBUTION : undefined),
       score: Number(score.toFixed(2)),
       text: chunk.text,
     }));
+
+    const coreChunks: DualRagHit[] =
+      incCor === 1 && hits.length > 0
+        ? this.retrieveCoreTransverseHits(queryTokens, blockedLicenses, comFlt, 2)
+        : [];
 
     const shouldAbstain = hits.length === 0;
     const hasVerbatimOnly = hits.some((h) => h.verbatim_required);
@@ -906,18 +1057,29 @@ export class LocalRagStore {
     const rulesFooter =
       mode === 'qwen_triage'
         ? 'REGLAS qwen_triage: separa Hechos observables, Hipótesis en competencia (ACH) e Incertidumbres (ODNI ICD 203). Cita heading_path, source_url y license_spdx.'
-        : 'REGLAS qwen_formacion: estructura en Concepto clave -> Práctica guiada (comandos exactos) -> Verificación rápida. Cita heading_path, source_url y license_spdx. Si citation_mode=verbatim_excerpt_only (CC-BY-ND-4.0), reproduce cita literal en blockquote sin reescribir.';
+        : mode === 'core_alawise'
+          ? 'REGLAS core_alawise: contrasta al menos dos obras del catálogo alawise.es sobre los 5 ejes (Dogma, Ética, Moralidad, Libertad, AlaWise/Cautela), sin inventar citas textuales literales fuera del contexto. Incluye siempre atribución https://www.alawise.es/1-s y CC-BY-NC-SA-4.0.'
+          : 'REGLAS qwen_formacion: estructura en Concepto clave -> Práctica guiada (comandos exactos) -> Verificación rápida. Cita heading_path, source_url y license_spdx. Si citation_mode=verbatim_excerpt_only (CC-BY-ND-4.0), reproduce cita literal en blockquote sin reescribir.';
+
+    const transverseBlock =
+      coreChunks.length > 0
+        ? [
+            `[CONTRASTE TRANSVERSAL ALAWISE CORE · inc_cor=1 · CC-BY-NC-SA-4.0 · ${ALAWISE_CORE_ATTRIBUTION}]`,
+            ...coreChunks.map((c) => `### ${c.heading_path}\nFuente: ${c.source_url}\n${c.text}`),
+          ].join('\n\n')
+        : '';
 
     const promptBlock = shouldAbstain
       ? `[ABSTENCIÓN OBLIGATORIA · ${mode}]\n${abstentionReason}`
       : [
-          `[RAG DUAL AISLADO · ${mode} · corpus=${corpusId} · com_flt=${comFlt} (${hits.length} fragmentos)]`,
+          `[RAG AISLADO · ${mode} · corpus=${corpusId} · com_flt=${comFlt} · inc_cor=${incCor} (${hits.length} fragmentos)]`,
           ...hits.map(
             (h) =>
               `### ${h.heading_path}\nFuente: ${h.source_url} | Licencia SPDX: ${h.license_spdx} | Modo cita: ${h.citation_mode}${
                 h.verbatim_required ? ' [SOLO CITA LITERAL · NO DERIVADOS]' : ''
               }\n${h.text}`,
           ),
+          ...(transverseBlock ? [transverseBlock] : []),
           rulesFooter,
         ].join('\n\n');
 
@@ -926,14 +1088,17 @@ export class LocalRagStore {
       rag_crp: corpusId,
       rag_sub: subFilter,
       com_flt: comFlt,
+      inc_cor: incCor,
       top_k: topK,
       sampling: profile,
       chunks: hits,
+      core_chunks: coreChunks,
       totalChunksAvailable: candidates.length,
       shouldAbstain,
       abstentionReason,
       suggestedSwitchMode: null,
       hasVerbatimOnly,
+      attribution: corpusId === 'core' || coreChunks.length > 0 ? ALAWISE_CORE_ATTRIBUTION : undefined,
       promptBlock,
       spdxGate: {
         blockedLicenses,
@@ -1083,6 +1248,7 @@ export class LocalRagStore {
     const otros = this.getTierStatus('otros');
     const human_research = this.getTierStatus('human_research');
     const linux_foundation = this.getTierStatus('linux_foundation');
+    const core = this.getTierStatus('core');
 
     return {
       hotReload: true,
@@ -1093,16 +1259,19 @@ export class LocalRagStore {
       qwenProfiles: {
         qwen_triage: this.getQwenProfile('qwen_triage'),
         qwen_formacion: this.getQwenProfile('qwen_formacion'),
+        core_alawise: this.getQwenProfile('core_alawise'),
       },
       auditedCatalogCounts: {
         human_research: manifest.corpora?.human_research?.sources?.length || 0,
         linux_foundation: manifest.corpora?.linux_foundation?.sources?.length || 0,
+        core: manifest.corpora?.core?.catalog_books?.length || manifest.corpora?.core?.sources?.length || 0,
       },
       qwen,
       otros,
       dualCorpora: {
         human_research,
         linux_foundation,
+        core,
       },
     };
   }

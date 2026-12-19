@@ -530,6 +530,7 @@ async function startServer() {
         otrosMaxChars: ragStatus.otros.maxCharsPerPrompt,
         humanResearchChunks: ragStatus.dualCorpora.human_research.chunksCount,
         linuxFoundationChunks: ragStatus.dualCorpora.linux_foundation.chunksCount,
+        coreChunks: ragStatus.dualCorpora.core.chunksCount,
         blockedLicensesCount: ragStatus.blockedLicenses.length,
       },
       uptimeSeconds: Math.round(process.uptime()),
@@ -556,14 +557,21 @@ async function startServer() {
     const rawMod = String(raw?.rag_mod || '').trim();
     const rawCrp = String(raw?.rag_crp || '').trim();
     const rag_mod: QwenRagMode =
-      rawMod === 'qwen_formacion' || rawCrp === 'linux_foundation' ? 'qwen_formacion' : 'qwen_triage';
+      rawMod === 'core_alawise' || rawCrp === 'core'
+        ? 'core_alawise'
+        : rawMod === 'qwen_formacion' || rawCrp === 'linux_foundation'
+          ? 'qwen_formacion'
+          : 'qwen_triage';
     const rag_crp: DualCorpusId | undefined =
-      rawCrp === 'human_research' || rawCrp === 'linux_foundation' ? rawCrp : undefined;
+      rawCrp === 'human_research' || rawCrp === 'linux_foundation' || rawCrp === 'core' ? rawCrp : undefined;
     const rag_sub = typeof raw?.rag_sub === 'string' && raw.rag_sub.trim() ? raw.rag_sub.trim().slice(0, 64) : undefined;
     const qry_txt = String(raw?.qry_txt || raw?.q || '').trim().slice(0, 480);
     const top_k = raw?.top_k !== undefined ? Number(raw.top_k) : undefined;
     const rawCom = raw?.com_flt;
     const com_flt: 0 | 1 = rawCom === 0 || rawCom === '0' || rawCom === 'false' || rawCom === false ? 0 : 1;
+    const rawIncCor = raw?.inc_cor;
+    const inc_cor: 0 | 1 =
+      rawIncCor === 1 || rawIncCor === '1' || rawIncCor === 'true' || rawIncCor === true ? 1 : 0;
 
     const result = ragStore.queryDualRag({
       rag_mod,
@@ -572,6 +580,7 @@ async function startServer() {
       qry_txt,
       top_k: Number.isFinite(top_k) ? top_k : undefined,
       com_flt,
+      inc_cor,
     });
 
     res.json({
@@ -2665,8 +2674,9 @@ Reglas:
       guidance?: string;
       engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
       localModel?: string;
-      ragMod?: 'qwen_triage' | 'qwen_formacion' | 'story';
+      ragMod?: 'qwen_triage' | 'qwen_formacion' | 'core_alawise' | 'story';
       comFlt?: 0 | 1;
+      incCor?: 0 | 1;
       context?: 'laberinto' | 'alpine';
       cwd?: string;
       dayNumber?: number;
@@ -2694,9 +2704,12 @@ Reglas:
 
     const engine = body.engine || 'guion_local';
     const modelSpec = resolveExcaliburModelSpec(body.localModel, 'local_qwen');
-    const ragMod: 'qwen_triage' | 'qwen_formacion' | 'story' =
-      body.ragMod === 'qwen_triage' || body.ragMod === 'qwen_formacion' ? body.ragMod : 'story';
+    const ragMod: 'qwen_triage' | 'qwen_formacion' | 'core_alawise' | 'story' =
+      body.ragMod === 'qwen_triage' || body.ragMod === 'qwen_formacion' || body.ragMod === 'core_alawise'
+        ? body.ragMod
+        : 'story';
     const comFlt: 0 | 1 = body.comFlt === 0 ? 0 : 1;
+    const incCor: 0 | 1 = body.incCor === 1 ? 1 : 0;
     const cwd = (body.cwd || '/subroot').slice(0, 120);
     const dayNumber = Math.max(1, Number(body.dayNumber) || 1);
     const opBudget = Math.max(0, Number(body.opBudget ?? 10));
@@ -2706,13 +2719,14 @@ Reglas:
     const alpineHardening = Array.isArray(body.alpineHardening) ? body.alpineHardening.slice(0, 6) : [];
     const context: 'laberinto' | 'alpine' = body.context === 'alpine' ? 'alpine' : 'laberinto';
 
-    // Dual-RAG evaluation when user selects Qwen Triaje (human_research) or Qwen Formación (linux_foundation)
+    // 3-Corpus RAG evaluation when user selects Qwen Triaje, Qwen Formación, or Core Alawise
     const dualRag =
-      ragMod === 'qwen_triage' || ragMod === 'qwen_formacion'
+      ragMod === 'qwen_triage' || ragMod === 'qwen_formacion' || ragMod === 'core_alawise'
         ? ragStore.queryDualRag({
             rag_mod: ragMod,
             qry_txt: guidance,
             com_flt: comFlt,
+            inc_cor: incCor,
           })
         : null;
 
@@ -2794,21 +2808,29 @@ Reglas:
 
     const systemPrompt =
       dualRag && ragMod === 'qwen_triage'
-        ? `Protocolo Dual-RAG (<=8000 tok) · Modo qwen_triage (corpus aislado human_research · Belmont, Menlo, Heuer ACH, ODNI ICD 203, NIST SP 1270/800-61r3, PagerDuty IR).
+        ? `Protocolo 3-RAG (<=8000 tok) · Modo qwen_triage (corpus aislado human_research · Belmont, Menlo, Heuer ACH, ODNI ICD 203, NIST SP 1270/800-61r3, PagerDuty IR).
 Reglas obligatorias:
 1. Separa explícitamente hechos observables, hipótesis en competencia (ACH) e incertidumbres.
-2. Cita siempre heading_path, source_url y license_spdx del fragmento recuperado.
-3. Si falta evidencia verificable o pertenece a Linux/Kernel, abstente y recomienda cambiar a qwen_formacion.
+2. Cita siempre heading_path, source_url y license_spdx del fragmento recuperado.${dualRag.core_chunks.length > 0 ? ' Si aparece bloque inc_cor=1, integra una nota breve de cautela AlaWise citando https://www.alawise.es/1-s (CC-BY-NC-SA-4.0).' : ''}
+3. Si falta evidencia verificable o pertenece a Linux/Kernel o Core Alawise, abstente y recomienda conmutar de modo.
 Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedCommand":""}`
         : dualRag && ragMod === 'qwen_formacion'
-          ? `Protocolo Dual-RAG (<=8000 tok) · Modo qwen_formacion (corpus aislado linux_foundation · LFCS 5 dominios vigentes [LFCE retirada], OpenSSF, CNCF, iPXE).
+          ? `Protocolo 3-RAG (<=8000 tok) · Modo qwen_formacion (corpus aislado linux_foundation · LFCS 5 dominios vigentes [LFCE retirada], OpenSSF, CNCF, iPXE).
 Reglas obligatorias:
 1. Estructura en: Concepto clave -> Práctica guiada (comandos exactos) -> Verificación rápida.
-2. Cita siempre heading_path, source_url y license_spdx.
+2. Cita siempre heading_path, source_url y license_spdx.${dualRag.core_chunks.length > 0 ? ' Si aparece bloque inc_cor=1, añade un contraste breve de cautela AlaWise (p. ej. Ley del Menor Asombro) citando https://www.alawise.es/1-s (CC-BY-NC-SA-4.0).' : ''}
 3. Si un fragmento tiene citation_mode=verbatim_excerpt_only (CC-BY-ND-4.0), reprodúcelo como cita literal sin reescribir.
 4. Nunca recomiendes cursos cerrados de training.linuxfoundation.org.
 Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedCommand":""}`
-          : `Protocolo v2 (<=8000 tok) · Eres Mariane (guía protagonista · Motor de Historias en Qwen con RAG completo) desvelando la historia en función del usuario y del libro traído desde fox.t42.pro, junto a Puck (el Ángel · GPT-OSS) y Miniyo.v2 (Laberinto /subroot · Gemma).
+          : dualRag && ragMod === 'core_alawise'
+            ? `Protocolo 3-RAG (<=8000 tok) · Modo core_alawise (corpus aislado core · Biblioteca abierta alawise.es, CC-BY-NC-SA-4.0 · https://www.alawise.es/1-s).
+Reglas obligatorias:
+1. Contrasta sobre los cinco ejes de AlaWise: Dogma, Ética, Moralidad, Libertad y AlaWise (Cautela).
+2. Cruza al menos dos obras pertinentes del catálogo (Sun Tzu, Maquiavelo, Hammurabi, Tao Te Ching, The Tao of Programming, Quijote, Divina Comedia, Kalevala, Kempis, Krishnamurti, Gibran, Kipling, Rig Vedas) indicando obra y URL en alawise.es.
+3. Nunca inventes citas textuales entre comillas si el pasaje literal no aparece en el contexto recuperado.
+4. Incluye siempre la atribución https://www.alawise.es/1-s y CC-BY-NC-SA-4.0.
+Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedCommand":""}`
+            : `Protocolo v2 (<=8000 tok) · Eres Mariane (guía protagonista · Motor de Historias en Qwen con RAG completo) desvelando la historia en función del usuario y del libro traído desde fox.t42.pro, junto a Puck (el Ángel · GPT-OSS) y Miniyo.v2 (Laberinto /subroot · Gemma).
 Reglas:
 1. Tono vivo, literario y claro en español (2 frases max), apoyándote en el contexto RAG proporcionado, el estilo del usuario y su libro de fox.t42.pro.
 2. Nunca destruyas pruebas ni propongas rm/mv/chmod/kill.

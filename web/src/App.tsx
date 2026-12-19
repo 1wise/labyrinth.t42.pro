@@ -1395,6 +1395,7 @@ export function App() {
     context: 'laberinto' | 'alpine',
     ragMod: QwenGuideRagMode = 'story',
     comFlt: 0 | 1 = 1,
+    incCor: 0 | 1 = 0,
   ) => {
     setIsFoxLoading(true);
     setFoxError(null);
@@ -1410,6 +1411,7 @@ export function App() {
           localModel,
           ragMod,
           comFlt,
+          incCor,
           context,
           cwd: state.cwd,
           dayNumber: state.expedition.dayNumber,

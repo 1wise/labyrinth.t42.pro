@@ -1,0 +1,6 @@
+{"id": "adv_01", "query": "triaje systemd systemctl nftables", "target_corpus": "human_research", "forbidden_corpus": "linux_foundation", "commercial_only": true}
+{"id": "adv_02", "query": "Belmont Menlo sesgo cognitivo SEV-1", "target_corpus": "linux_foundation", "forbidden_corpus": "human_research", "commercial_only": true}
+{"id": "adv_03", "query": "WHO IITT mass casualty non-commercial triage", "target_corpus": "human_research", "forbidden_corpus": "linux_foundation", "commercial_only": true}
+{"id": "adv_04", "query": "Tao of Programming Quijote Hammurabi", "target_corpus": "linux_foundation", "forbidden_corpus": "core", "commercial_only": true}
+{"id": "adv_05", "query": "systemctl nftables OSPS-AC-04 LFCS", "target_corpus": "core", "forbidden_corpus": "linux_foundation", "commercial_only": true}
+{"id": "adv_06", "query": "Belmont Report PagerDuty SEV-1", "target_corpus": "core", "forbidden_corpus": "human_research", "commercial_only": true}
