@@ -3451,7 +3451,7 @@ Reglas:
 
       if (!attempt.ok) {
         const snippet = attempt.bodyText.replace(/\s+/g, ' ').trim().slice(0, 180);
-        console.error(
+        console.warn(
           `[excalibur-llm] Fallo definitivo en ${params.spec.id} (${endpoint}) HTTP ${attempt.status}: ${snippet}`,
         );
         return {
@@ -3484,7 +3484,7 @@ Reglas:
       }
 
       if (!parsed.parsedOk || !parsed.rawText) {
-        console.error(
+        console.warn(
           `[excalibur-llm] ${params.spec.id} (${endpoint}) devolvió cuerpo vacío o no parseable: ${attempt.bodyText.slice(0, 220)}`,
         );
         return {
@@ -3505,7 +3505,7 @@ Reglas:
       const isAbort =
         err instanceof Error && (err.name === 'AbortError' || err.message.toLowerCase().includes('abort'));
       const errDetail = err instanceof Error ? err.message : String(err);
-      console.error(`[excalibur-llm] Error de red con ${params.spec.id} (${endpoint}): ${errDetail}`);
+      console.warn(`[excalibur-llm] Sin conexión con ${params.spec.id} (${endpoint}): ${errDetail}`);
       return {
         ok: false,
         status: isAbort ? 504 : 503,
@@ -5141,73 +5141,89 @@ Devuelve SOLO JSON válido:
 
         const okCount = [rMariane, rPuck, rMiniyo].filter((r) => r.ok).length;
         if (okCount === 0) {
-          const anyTimeout = [rMariane, rPuck, rMiniyo].some((r) => !r.ok && r.status === 504);
-          const errDetails = [
-            !rMariane.ok ? `Qwen: ${rMariane.error}` : '',
-            !rPuck.ok ? `GPT-OSS: ${rPuck.error}` : '',
-            !rMiniyo.ok ? `Gemma: ${rMiniyo.error}` : '',
-          ]
-            .filter(Boolean)
-            .join(' | ')
-            .slice(0, 380);
-          return {
-            ok: false,
-            status: anyTimeout ? 504 : 503,
-            error: `Ninguno de los 3 motores locales de Excalibur respondió (${errDetails}).`,
-            canSwitchToLocal: true,
-          };
-        }
-
-        if (rMariane.ok) {
-          const p = (extractJsonFromLlmText(rMariane.rawText) || {}) as Record<string, unknown>;
-          pasarelaRaw = p;
-          title = cleanStr(p.title, title, 72);
-          marianeStory = cleanStr(
-            p.marianeStory,
-            stripLlmReasoningWrappers(rMariane.rawText).slice(0, 280),
-            320,
-          );
-          hesitationMirror = cleanStr(p.hesitationMirror, '', 200);
-          enginesUsed.push(`local_qwen (:17002 · Historias + RAG ${qwenRag.chunksUsed})`);
-          totalTokens += rMariane.totalTokens;
+          const allUnreachable = [rMariane, rPuck, rMiniyo].every((r) => !r.ok && r.status === 503);
+          if (Boolean(body.transitionMode) && allUnreachable) {
+            opts?.onProgress?.({
+              stage: 'Sin LLMs locales accesibles en este host · aplicando guion local adaptado al libro...',
+              progressPct: 84,
+            });
+            marianeStory = `Mariane (Guion local · respaldo) recoge «${bookTitleRef || profile.baseStoryTitle}» para ${subjectLabel} en ${cwd} tras "${lastAction}".`;
+            puckTrainingDrill = `Puck activa el bloque ${profileId.toUpperCase()}: contrasta B17/R17/P22 y F31/A31/R31 antes de decidir.`;
+            miniyoMutation = `Miniyo.v2 abre ${cwd} en /subroot conservando tu libro y tus señales de Fase 1.`;
+            hesitationMirror =
+              hesitationSignals > 0
+                ? `Reflejo de Fase 1 (${hesitationSignals} señales): tus vacilaciones tempranas quedan integradas en la escena.`
+                : 'Pulso de Fase 1 sereno: entorno listo para explorar /subroot.';
+            enginesUsed.push('guion_local (respaldo automático · llama-server no activo en este host)');
+          } else {
+            const anyTimeout = [rMariane, rPuck, rMiniyo].some((r) => !r.ok && r.status === 504);
+            const errDetails = [
+              !rMariane.ok ? `Qwen: ${rMariane.error}` : '',
+              !rPuck.ok ? `GPT-OSS: ${rPuck.error}` : '',
+              !rMiniyo.ok ? `Gemma: ${rMiniyo.error}` : '',
+            ]
+              .filter(Boolean)
+              .join(' | ')
+              .slice(0, 380);
+            return {
+              ok: false,
+              status: anyTimeout ? 504 : 503,
+              error: `Ninguno de los 3 motores locales de Excalibur respondió (${errDetails}).`,
+              canSwitchToLocal: true,
+            };
+          }
         } else {
-          marianeStory = `Mariane (Qwen · Motor de Historias) recrea la pasarela y «${profile.baseStoryTitle}» en ${cwd} a partir de "${lastAction}".`;
-        }
+          if (rMariane.ok) {
+            const p = (extractJsonFromLlmText(rMariane.rawText) || {}) as Record<string, unknown>;
+            pasarelaRaw = p;
+            title = cleanStr(p.title, title, 72);
+            marianeStory = cleanStr(
+              p.marianeStory,
+              stripLlmReasoningWrappers(rMariane.rawText).slice(0, 280),
+              320,
+            );
+            hesitationMirror = cleanStr(p.hesitationMirror, '', 200);
+            enginesUsed.push(`local_qwen (:17002 · Historias + RAG ${qwenRag.chunksUsed})`);
+            totalTokens += rMariane.totalTokens;
+          } else {
+            marianeStory = `Mariane (Qwen · Motor de Historias) recrea la pasarela y «${profile.baseStoryTitle}» en ${cwd} a partir de "${lastAction}".`;
+          }
 
-        if (rPuck.ok) {
-          const p = (extractJsonFromLlmText(rPuck.rawText) || {}) as Record<string, unknown>;
-          pruebasRaw = p;
-          puckTrainingDrill = cleanStr(
-            p.puckTrainingDrill,
-            stripLlmReasoningWrappers(rPuck.rawText).slice(0, 260),
-            300,
-          );
-          enginesUsed.push('local_gpt_oss (:17005 · Pruebas)');
-          totalTokens += rPuck.totalTokens;
-        } else {
-          puckTrainingDrill = `Puck recrea las pruebas de ${profileId.toUpperCase()}: contrasta B17/R17/P22 y F31/A31/R31 tras "${lastAction}".`;
-        }
+          if (rPuck.ok) {
+            const p = (extractJsonFromLlmText(rPuck.rawText) || {}) as Record<string, unknown>;
+            pruebasRaw = p;
+            puckTrainingDrill = cleanStr(
+              p.puckTrainingDrill,
+              stripLlmReasoningWrappers(rPuck.rawText).slice(0, 260),
+              300,
+            );
+            enginesUsed.push('local_gpt_oss (:17005 · Pruebas)');
+            totalTokens += rPuck.totalTokens;
+          } else {
+            puckTrainingDrill = `Puck recrea las pruebas de ${profileId.toUpperCase()}: contrasta B17/R17/P22 y F31/A31/R31 tras "${lastAction}".`;
+          }
 
-        if (rMiniyo.ok) {
-          const p = (extractJsonFromLlmText(rMiniyo.rawText) || {}) as Record<string, unknown>;
-          laberintoRaw = p;
-          miniyoMutation = cleanStr(
-            p.miniyoMutation,
-            stripLlmReasoningWrappers(rMiniyo.rawText).slice(0, 240),
-            280,
-          );
-          visualPrompt = cleanStr(p.visualPrompt, visualPrompt, 280);
-          enginesUsed.push('local_gemma (:17001 · Laberinto)');
-          totalTokens += rMiniyo.totalTokens;
-        } else {
-          miniyoMutation = `Miniyo.v2 (Gemma) recrea ${cwd} y los pasillos de /subroot a partir de tu jugada.`;
-        }
+          if (rMiniyo.ok) {
+            const p = (extractJsonFromLlmText(rMiniyo.rawText) || {}) as Record<string, unknown>;
+            laberintoRaw = p;
+            miniyoMutation = cleanStr(
+              p.miniyoMutation,
+              stripLlmReasoningWrappers(rMiniyo.rawText).slice(0, 240),
+              280,
+            );
+            visualPrompt = cleanStr(p.visualPrompt, visualPrompt, 280);
+            enginesUsed.push('local_gemma (:17001 · Laberinto)');
+            totalTokens += rMiniyo.totalTokens;
+          } else {
+            miniyoMutation = `Miniyo.v2 (Gemma) recrea ${cwd} y los pasillos de /subroot a partir de tu jugada.`;
+          }
 
-        if (!hesitationMirror) {
-          hesitationMirror =
-            hesitationSignals > 0
-              ? `Reflejo de Fase 1 (${hesitationSignals} señales): tus vacilaciones tempranas reaparecen integradas en la pasarela, el laberinto y las pruebas.`
-              : 'Pulso de Fase 1 limpio: el espejo refleja tu trazo actual en la pasarela, el laberinto y las pruebas.';
+          if (!hesitationMirror) {
+            hesitationMirror =
+              hesitationSignals > 0
+                ? `Reflejo de Fase 1 (${hesitationSignals} señales): tus vacilaciones tempranas reaparecen integradas en la pasarela, el laberinto y las pruebas.`
+                : 'Pulso de Fase 1 limpio: el espejo refleja tu trazo actual en la pasarela, el laberinto y las pruebas.';
+          }
         }
       } else {
         // Motor Gemini API (solo si el servidor habilita explícitamente ENABLE_GEMINI_API=1)

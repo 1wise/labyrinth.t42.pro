@@ -35,6 +35,52 @@ export function isDemoFoxKey(raw: string): boolean {
 
 export const FOX_HANDOFF_PROTOCOL_VERSION = 't42-fox-handoff-v2';
 
+export function createDemoFoxBookBundle(travelerAlias?: string): import('../types/game').FoxBookBundle {
+  const safeAlias = (travelerAlias || 'Viajero Demo').trim().slice(0, 36) || 'Viajero Demo';
+  const chapters: import('../types/game').FoxBookChapter[] = [
+    {
+      index: 1,
+      title: 'Capítulo I · La persiana del 4.3',
+      choice: 'Observar la hora del reloj antes de abrir',
+      text: `${safeAlias} llega al rellano del 4.3 al amanecer. En el libro de guardia figura una anotación a las 07:39, pero el reloj de la estación marca otro compás y la persiana solo cede cuando se contrastan dos fuentes independientes.`,
+    },
+    {
+      index: 2,
+      title: 'Capítulo II · El billete de La Marmota',
+      choice: 'Pedir el sello II y comprobar la receta AUX-R2',
+      text: 'En el andén del jardín, La Marmota entrega un billete doble con la marca «II · Dos billetes». La ficha T-02 confirma que únicamente la receta AUX-R2 resiste la inspección sin distorsionar la fecha original.',
+    },
+    {
+      index: 3,
+      title: 'Capítulo III · La taza del ausente',
+      choice: 'Anotar «Cuento dos tazas. Solo veo una silla.» y cruzar la pasarela',
+      text: 'Antes de cruzar hacia labyrinth.t42.pro, el viajero guarda la clave portable del Tomo I y deja constancia en el margen: «Cuento dos tazas. Solo veo una silla.» Al otro lado aguarda Mariane junto a la puerta SSH de miniyo.v2.',
+    },
+  ];
+  const fullText = chapters
+    .map((ch) => `## ${ch.title} [${ch.choice}]\n${ch.text}`)
+    .join('\n\n');
+
+  return {
+    schemaVersion: FOX_HANDOFF_PROTOCOL_VERSION,
+    sourceServer: 'demo-local',
+    receivedAt: new Date().toISOString(),
+    bookTitle: 'La caza del zorro · Edición Demo del 4.3',
+    bookEdition: 'fox-demo-0.7.0',
+    bookFullText: fullText,
+    bookChapters: chapters,
+    bookChoices: ['1', '4', '2', '3', '1', '4', '2', '3', '1', '4', '2'],
+    teamName: 'Escuadra Demo · Jardín 4.3',
+    teamMembers: [safeAlias],
+    extraData: {
+      modoDemo: true,
+      estacion: 'Estación Demo · 4.3',
+      sello: 'mano',
+      receta: 'AUX-R2',
+    },
+  };
+}
+
 export const TRUSTED_FOX_ORIGINS = new Set<string>([
   'https://fox.t42.pro',
   'https://pxe.t42.pro',
@@ -331,10 +377,16 @@ export function extractFoxBookBundle(payload: Record<string, unknown>): import('
   );
 
   const rawMembers =
-    working.teamMembers ?? working.miembros ?? working.members ?? teamObj?.members ?? teamObj?.miembros;
+    working.teamMembers ??
+    working.miembros ??
+    working.integrantes ??
+    working.members ??
+    teamObj?.members ??
+    teamObj?.miembros ??
+    teamObj?.integrantes;
   const teamMembers = Array.isArray(rawMembers)
     ? rawMembers
-        .map((m) => sanitizeShortText(typeof m === 'string' ? m : (m as { name?: string })?.name, 40))
+        .map((m) => sanitizeShortText(typeof m === 'string' ? m : (m as { name?: string; nombre?: string })?.name ?? (m as { nombre?: string })?.nombre, 40))
         .filter(Boolean)
         .slice(0, 24)
     : typeof rawMembers === 'string'
@@ -358,7 +410,7 @@ export function extractFoxBookBundle(payload: Record<string, unknown>): import('
             index: Number(rec.index) || idx + 1,
             title: sanitizeShortText(rec.title ?? rec.titulo ?? `Capítulo ${idx + 1}`, 96) || `Capítulo ${idx + 1}`,
             choice: sanitizeShortText(rec.choice ?? rec.eleccion ?? '', 96) || undefined,
-            text: sanitizeLongBookText(rec.text ?? rec.texto ?? rec.body ?? rec.contenido ?? '', 8000),
+            text: sanitizeLongBookText(rec.text ?? rec.texto ?? rec.content ?? rec.body ?? rec.contenido ?? '', 8000),
           };
         })
         .filter((ch) => ch.text.length > 0 || ch.title.length > 0)
@@ -372,7 +424,9 @@ export function extractFoxBookBundle(payload: Record<string, unknown>): import('
   let bookFullText = sanitizeLongBookText(
     working.bookFullText ??
       working.libro_texto ??
+      working.textoCompleto ??
       working.fullText ??
+      bookObj?.textoCompleto ??
       bookObj?.fullText ??
       bookObj?.text ??
       bookObj?.texto ??

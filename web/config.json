@@ -67,7 +67,7 @@
     "jugarUrl": "https://fox.t42.pro/jugar.html",
     "gemmaIpxeUrl": "https://fox.t42.pro/gemma.ipxe",
     "ipxeUrl": "https://fox.t42.pro/zorro.ipxe",
-    "protocoloHandoff": "t42-fox-handoff-v1",
+    "protocoloHandoff": "t42-fox-handoff-v2",
     "origenesConfianza": ["https://fox.t42.pro", "https://pxe.t42.pro", "https://t42.pro"]
   },
 
@@ -227,7 +227,7 @@
         "envKeyName": "",
         "defaultModel": "gpt-oss-20b-MXFP4.gguf",
         "defaultBaseUrl": "http://127.0.10.1:17005/v1",
-        "role": "Puck · el Angel y Las Pruebas (RAG compacto)"
+        "role": "Puck · el Angel y Las Pruebas (selecciones Core RAG Alawise)"
       },
       "local_gemma": {
         "id": "local_gemma",
@@ -237,7 +237,7 @@
         "envKeyName": "",
         "defaultModel": "gemma-3-12b-it-Q4_K_M.gguf",
         "defaultBaseUrl": "http://127.0.10.1:17001/v1",
-        "role": "Miniyo.v2 · Laberinto /subroot y libertad del usuario (RAG compacto)"
+        "role": "Miniyo.v2 · Laberinto /subroot y delirio controlado (selecciones Core RAG Alawise)"
       },
       "local_deepseek": {
         "id": "local_deepseek",
