@@ -7,6 +7,7 @@ import type { GameState, PillarId, ProviderId } from '../types/game';
 interface ConfrontationViewProps {
   state: GameState;
   isSending: boolean;
+  serverHasGemini?: boolean;
   errorMsg: string | null;
   onSelectProvider: (providerId: ProviderId) => void;
   onSendArgument: (message: string, evidenceIds: string[]) => void;
@@ -18,6 +19,7 @@ const PILLAR_ORDER: PillarId[] = ['aislamiento', 'asimetria_fechas', 'verificaci
 export function ConfrontationView({
   state,
   isSending,
+  serverHasGemini = false,
   errorMsg,
   onSelectProvider,
   onSendArgument,
@@ -30,8 +32,12 @@ export function ConfrontationView({
     .map((id) => OBSERVATIONS[id])
     .filter((o): o is NonNullable<typeof o> => Boolean(o));
 
-  const effectiveProvider: 'guion_local' | 'gemini' =
-    state.activeProviderId === 'gemini' ? 'gemini' : 'guion_local';
+  const effectiveProvider: 'guion_local' | 'excalibur_local' | 'gemini' =
+    state.activeProviderId === 'gemini' && serverHasGemini
+      ? 'gemini'
+      : state.activeProviderId === 'excalibur_local'
+        ? 'excalibur_local'
+        : 'guion_local';
 
   const toggleEvidence = (id: string) => {
     setSelectedEvidenceIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -69,13 +75,24 @@ export function ConfrontationView({
             </button>
             <button
               type="button"
-              onClick={() => onSelectProvider('gemini')}
+              onClick={() => onSelectProvider('excalibur_local')}
               className={`rounded-md px-3 py-1 font-medium ${
-                effectiveProvider === 'gemini' ? 'bg-[#E5A93C] text-[#0E1113]' : 'text-[#939DA7]'
+                effectiveProvider === 'excalibur_local' ? 'bg-[#E5A93C] text-[#0E1113]' : 'text-[#939DA7]'
               }`}
             >
-              Gemini (explícito)
+              Excalibur 8K (local)
             </button>
+            {serverHasGemini && (
+              <button
+                type="button"
+                onClick={() => onSelectProvider('gemini')}
+                className={`rounded-md px-3 py-1 font-medium ${
+                  effectiveProvider === 'gemini' ? 'bg-[#E5A93C] text-[#0E1113]' : 'text-[#939DA7]'
+                }`}
+              >
+                Gemini (explícito)
+              </button>
+            )}
           </div>
 
           <button

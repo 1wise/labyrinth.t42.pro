@@ -100,7 +100,7 @@ async function postJsonSafe<T>(
         data: null,
         rawError:
           res.status === 504
-            ? `Timeout en la pasarela (HTTP 504) al llamar a ${url}. Comprueba proxy_read_timeout 300s en Nginx o prueba Gemini API / Guion local.`
+            ? `Timeout en la pasarela (HTTP 504) al llamar a ${url}. Comprueba proxy_read_timeout 300s en Nginx o cambia a Guion local.`
             : res.status === 502 || res.status === 503
               ? `El servidor no respondió (HTTP ${res.status}) en ${url}.`
               : res.status === 404
@@ -391,6 +391,37 @@ export function App() {
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const [sceneImageError, setSceneImageError] = useState<string | null>(null);
   const [foxError, setFoxError] = useState<string | null>(null);
+  const [serverHasGemini, setServerHasGemini] = useState(false);
+
+  // Detectar si el servidor tiene GEMINI_API_KEY habilitada; si no, operar 100% local en Excalibur sin mostrar Gemini
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/ai/providers')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { geminiAvailable?: boolean } | null) => {
+        if (cancelled || !data) return;
+        const hasGemini = Boolean(data.geminiAvailable);
+        setServerHasGemini(hasGemini);
+        if (!hasGemini) {
+          setState((prev) => {
+            const fixFox = prev.foxCompanion.engine === 'gemini_api';
+            const fixProvider = prev.activeProviderId === 'gemini';
+            if (!fixFox && !fixProvider) return prev;
+            return {
+              ...prev,
+              foxCompanion: fixFox ? { ...prev.foxCompanion, engine: 'gemma_local' } : prev.foxCompanion,
+              activeProviderId: fixProvider ? 'excalibur_local' : prev.activeProviderId,
+            };
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setServerHasGemini(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const applyFoxHandoff = (handoff: ParsedFoxHandoff) => {
     setState((prev) => {
@@ -1106,7 +1137,7 @@ export function App() {
         setFoxError(
           data?.error ||
             result.rawError ||
-            'No se pudo reinventar la escena con este motor. Prueba Gemini API o Guion local.',
+            'No se pudo reinventar la escena con este motor. Prueba otro modelo local de Excalibur o Guion local.',
         );
         playTone('error', state.soundEnabled);
         return;
@@ -1180,9 +1211,11 @@ export function App() {
           visualPrompt?: string;
         }>('/api/scene-image-v3', {
           trainingProfile: nextProfileId,
+          engine: engineRequested,
           visualPrompt: nextVisualPrompt,
           sceneSummary: nextMarianeStory,
           hesitationDigest: hesitationSummary.compactDigest,
+          hesitationSignals: hesitationSummary.totalSignals,
           cwd: state.cwd,
         });
 
@@ -1228,9 +1261,11 @@ export function App() {
         visualPrompt?: string;
       }>('/api/scene-image-v3', {
         trainingProfile: state.trainingProfile,
+        engine: state.foxCompanion.engine,
         visualPrompt: state.reinventedScene?.visualPrompt || '',
         sceneSummary: state.reinventedScene?.marianeStory || profileSpec.openingPassage,
         hesitationDigest: hesitationSummary.compactDigest,
+        hesitationSignals: hesitationSummary.totalSignals,
         cwd: state.cwd,
       });
 
@@ -1264,7 +1299,7 @@ export function App() {
               visualPrompt: data.visualPrompt || baseSpec.visualAtmospherePrompt,
               imageUrl: data.imageUrl,
               imageEngineLabel: data.imageEngineLabel,
-              enginesUsed: [data.imageEngineLabel || 'Gemini Image'],
+              enginesUsed: [data.imageEngineLabel || 'Motor visual local Excalibur'],
               totalTokens: 0,
             };
         return {
@@ -1662,7 +1697,12 @@ export function App() {
   const handleSendConfrontArgument = async (message: string, evidenceIds: string[]) => {
     setIsConfrontLoading(true);
     setConfrontError(null);
-    const providerForAudit: ProviderId = state.activeProviderId === 'gemini' ? 'gemini' : 'guion_local';
+    const providerForAudit: ProviderId =
+      state.activeProviderId === 'gemini' && serverHasGemini
+        ? 'gemini'
+        : state.activeProviderId === 'excalibur_local'
+          ? 'excalibur_local'
+          : 'guion_local';
 
     try {
       const attachedEvidence = evidenceIds
@@ -1974,6 +2014,7 @@ export function App() {
           <ConfrontationView
             state={state}
             isSending={isConfrontLoading}
+            serverHasGemini={serverHasGemini}
             errorMsg={confrontError}
             onSelectProvider={(providerId) => setState((prev) => ({ ...prev, activeProviderId: providerId }))}
             onSendArgument={handleSendConfrontArgument}
@@ -1983,6 +2024,7 @@ export function App() {
           <TeaTableView
             state={state}
             isLoading={isVoiceLoading}
+            serverHasGemini={serverHasGemini}
             errorMsg={voiceError}
             onSelectVoice={(voiceId: VoiceId) => {
               setVoiceError(null);
@@ -2034,6 +2076,7 @@ export function App() {
             isRewritingBook={isRewritingBook}
             isReinventingScene={isReinventingScene}
             isGeneratingImage={isGeneratingImage}
+            serverHasGemini={serverHasGemini}
             foxError={foxError}
             onRunAlpineCommand={handleRunCommand}
             onSelectFoxEngine={handleSelectFoxEngine}
@@ -2113,6 +2156,7 @@ export function App() {
             isRewritingBook={isRewritingBook}
             isReinventingScene={isReinventingScene}
             isGeneratingImage={isGeneratingImage}
+            serverHasGemini={serverHasGemini}
             sceneImageError={sceneImageError}
             foxError={foxError}
             onRunCommand={handleRunCommand}

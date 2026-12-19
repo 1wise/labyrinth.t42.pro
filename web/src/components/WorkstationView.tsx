@@ -10,6 +10,7 @@ interface WorkstationViewProps {
   isRewritingBook?: boolean;
   isReinventingScene?: boolean;
   isGeneratingImage?: boolean;
+  serverHasGemini?: boolean;
   foxError: string | null;
   onRunAlpineCommand: (command: string) => void;
   onSelectFoxEngine: (engine: FoxGuideEngine) => void;
@@ -43,6 +44,7 @@ export function WorkstationView({
   isRewritingBook,
   isReinventingScene,
   isGeneratingImage,
+  serverHasGemini = false,
   foxError,
   onRunAlpineCommand,
   onSelectFoxEngine,
@@ -130,6 +132,7 @@ export function WorkstationView({
         isRewritingBook={isRewritingBook}
         isReinventingScene={isReinventingScene}
         isGeneratingImage={isGeneratingImage}
+        serverHasGemini={serverHasGemini}
         errorMsg={foxError}
         onSelectEngine={onSelectFoxEngine}
         onSelectLocalModel={onSelectLocalModel}

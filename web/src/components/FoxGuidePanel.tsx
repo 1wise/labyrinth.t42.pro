@@ -9,6 +9,7 @@ interface FoxGuidePanelProps {
   isRewritingBook?: boolean;
   isReinventingScene?: boolean;
   isGeneratingImage?: boolean;
+  serverHasGemini?: boolean;
   errorMsg: string | null;
   onSelectEngine: (engine: FoxGuideEngine) => void;
   onSelectLocalModel?: (model: LocalLlmModelId) => void;
@@ -49,6 +50,7 @@ export function FoxGuidePanel({
   isRewritingBook = false,
   isReinventingScene = false,
   isGeneratingImage = false,
+  serverHasGemini = false,
   errorMsg,
   onSelectEngine,
   onSelectLocalModel,
@@ -59,6 +61,9 @@ export function FoxGuidePanel({
   onConfirmCommand,
 }: FoxGuidePanelProps) {
   const [guidanceInput, setGuidanceInput] = useState('');
+  const visibleEngineOptions = serverHasGemini
+    ? ENGINE_OPTIONS
+    : ENGINE_OPTIONS.filter((opt) => opt.id !== 'gemini_api');
   const { foxCompanion, expedition } = state;
   const lastTurn = foxCompanion.history[foxCompanion.history.length - 1] ?? null;
   const lsAliasActive = !state.neutralizedAliases.includes('ls');
@@ -111,7 +116,7 @@ export function FoxGuidePanel({
           role="group"
           aria-label="Motor de Mariane"
         >
-          {ENGINE_OPTIONS.map((opt) => {
+          {visibleEngineOptions.map((opt) => {
             const active = foxCompanion.engine === opt.id;
             return (
               <button

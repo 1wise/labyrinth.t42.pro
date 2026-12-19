@@ -355,12 +355,23 @@ const LOCAL_LLM_TIMEOUT_MS = Math.max(
   Math.min(600000, Number(process.env.LOCAL_LLM_TIMEOUT_MS || 300000) || 300000),
 );
 const LOCAL_LLM_TIMEOUT_SEC = Math.round(LOCAL_LLM_TIMEOUT_MS / 1000);
+const SCENE_IMAGE_MODEL = 'gemini-3.1-flash-lite-image';
+const LOCAL_IMAGE_URL = sanitizeLoopbackOrHttpsUrl(process.env.LOCAL_IMAGE_URL);
+
+function isGeminiServerEnabled(): boolean {
+  const disabled = (process.env.DISABLE_GEMINI_API || '').trim().toLowerCase();
+  if (disabled === '1' || disabled === 'true' || disabled === 'yes') {
+    return false;
+  }
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim().replace(/^["']|["']$/g, '');
+  return Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY' && !apiKey.startsWith('PEGAR_AQUI'));
+}
 
 function getGeminiClient(): GoogleGenAI {
-  const apiKey = (process.env.GEMINI_API_KEY || '').trim().replace(/^["']|["']$/g, '');
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+  if (!isGeminiServerEnabled()) {
     throw new Error('MISSING_API_KEY');
   }
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim().replace(/^["']|["']$/g, '');
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
@@ -377,28 +388,28 @@ function classifyGeminiError(err: unknown): { status: number; message: string } 
     return {
       status: 503,
       message:
-        'No se ha detectado GEMINI_API_KEY en el servidor. Configura la clave en Settings > Secrets (o en el .env de Excalibur) o cambia a Excalibur 8K / Guion local.',
+        'Gemini API no está habilitada en este servidor. Usa Excalibur 8K (modelos locales) o Guion local sin ninguna clave externa.',
     };
   }
   if (raw.includes('401') || raw.includes('UNAUTHENTICATED')) {
     return {
       status: 401,
       message:
-        'La clave GEMINI_API_KEY no fue autenticada (401). Verifica o selecciona una clave válida en Settings > Secrets (o revisa GEMINI_API_KEY sin comillas en el .env de Excalibur), o cambia a Excalibur 8K / Guion local.',
+        'La clave de Gemini API no fue autenticada (401). Cambia a Excalibur 8K o Guion local para operar 100% sin API externa.',
     };
   }
   if (raw.includes('403') || raw.includes('PERMISSION_DENIED') || raw.includes('API_KEY_INVALID')) {
     return {
       status: 403,
       message:
-        'La clave de Gemini API fue rechazada (403/400). Revisa tu clave en el panel Settings > Secrets o cambia a Guion local.',
+        'La clave de Gemini API fue rechazada (403/400). Cambia a Excalibur 8K o Guion local.',
     };
   }
   if (raw.includes('429') || raw.includes('RESOURCE_EXHAUSTED')) {
     return {
       status: 429,
       message:
-        'Límite de cuota temporal alcanzado en la API de Gemini (429). Espera unos segundos o selecciona una clave con facturación activa en Settings > Secrets.',
+        'Límite de cuota temporal alcanzado en la API de Gemini (429). Cambia a Excalibur 8K o Guion local.',
     };
   }
   return {
@@ -479,6 +490,9 @@ async function startServer() {
       daemons: ['aux-pasarela-d', 'cronista-espejo-d'],
       ipxeEndpoint: '/t42.ipxe',
       sshPort: T42_PLATFORM_MODE === 'ovh_baremetal' ? Number(T42_SSH_PORT) || 2222 : null,
+      geminiAvailable: isGeminiServerEnabled(),
+      localImageConfigured: Boolean(LOCAL_IMAGE_URL),
+      localLlmTimeoutSec: LOCAL_LLM_TIMEOUT_SEC,
       uptimeSeconds: Math.round(process.uptime()),
     });
   });
@@ -528,12 +542,9 @@ async function startServer() {
         excaliburModels: Object.values(EXCALIBUR_LOCAL_MODELS),
         gemmaLocalConfigured: Boolean(GEMMA_LOCAL_URL),
         gemmaLocalModel: GEMMA_LOCAL_MODEL,
-        geminiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'),
+        geminiConfigured: isGeminiServerEnabled(),
         geminiModel: FOX_GEMINI_MODEL,
-        defaultEngine:
-          Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY')
-            ? 'gemini_api'
-            : 'gemma_local',
+        defaultEngine: 'gemma_local',
       },
       ovhBaremetal: {
         activo: T42_PLATFORM_MODE === 'ovh_baremetal' || Boolean(fileConfig.ovh_baremetal?.activo),
@@ -1268,6 +1279,7 @@ async function startServer() {
   type ServerVoiceId = 'voz_archivo' | 'voz_diario' | 'maria' | 'mateo';
   type ServerProviderId =
     | 'guion_local'
+    | 'excalibur_local'
     | 'gemini'
     | 'ask_jeeves'
     | 'openai'
@@ -1333,7 +1345,7 @@ async function startServer() {
     id: ServerProviderId;
     name: string;
     vendor: string;
-    protocol: 'local' | 'gemini' | 'ask_jeeves' | 'openai_compat' | 'anthropic';
+    protocol: 'local' | 'excalibur_local' | 'gemini' | 'ask_jeeves' | 'openai_compat' | 'anthropic';
     envKeyName: string;
     defaultModel: string;
     defaultBaseUrl: string;
@@ -1348,6 +1360,15 @@ async function startServer() {
       envKeyName: '',
       defaultModel: 'guion-local-r26',
       defaultBaseUrl: '',
+    },
+    excalibur_local: {
+      id: 'excalibur_local',
+      name: 'Excalibur 8K (llama-server local)',
+      vendor: '127.0.10.1:17001 · :17005 · :17002',
+      protocol: 'excalibur_local',
+      envKeyName: '',
+      defaultModel: 'gemma-3-12b / gpt-oss-20b / qwen3-4b',
+      defaultBaseUrl: 'http://127.0.10.1:17001/v1',
     },
     gemini: {
       id: 'gemini',
@@ -1627,6 +1648,7 @@ async function startServer() {
   };
 
   app.get('/api/ai/providers', (_req, res) => {
+    const geminiAvailable = isGeminiServerEnabled();
     const providers = Object.values(SERVER_PROVIDERS).map((p) => ({
       id: p.id,
       name: p.name,
@@ -1634,11 +1656,13 @@ async function startServer() {
       protocol: p.protocol,
       model: p.defaultModel,
       directConnected:
-        p.protocol === 'local'
+        p.protocol === 'local' || p.protocol === 'excalibur_local'
           ? true
-          : p.protocol === 'ask_jeeves'
-            ? isAskJeevesGatewayReady()
-            : hasValidEnvKey(p.envKeyName),
+          : p.protocol === 'gemini'
+            ? geminiAvailable
+            : p.protocol === 'ask_jeeves'
+              ? isAskJeevesGatewayReady()
+              : hasValidEnvKey(p.envKeyName),
       envKeyName: p.envKeyName,
     }));
 
@@ -1646,6 +1670,9 @@ async function startServer() {
       ok: true,
       silentFallbackToGemini: false,
       defaultProvider: 'guion_local',
+      geminiAvailable,
+      localImageConfigured: Boolean(LOCAL_IMAGE_URL),
+      localLlmTimeoutSec: LOCAL_LLM_TIMEOUT_SEC,
       askJeeves: {
         domain: ASK_JEEVES_DOMAIN,
         url: ASK_JEEVES_PUBLIC_URL,
@@ -1881,12 +1908,63 @@ Reglas estrictas de contexto:
 
       const userPrompt = `Pruebas adjuntas:\n${evidenceBlock}\n\nPregunta del participante:\n"${prompt}"`;
 
+      if (providerId === 'excalibur_local') {
+        req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
+        res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
+        const spec =
+          voiceId === 'maria'
+            ? EXCALIBUR_LOCAL_MODELS.local_gpt_oss
+            : voiceId === 'voz_diario' || voiceId === 'mateo'
+              ? EXCALIBUR_LOCAL_MODELS.local_qwen
+              : EXCALIBUR_LOCAL_MODELS.local_gemma;
+
+        const llmRes = await callExcaliburLlamaServer({
+          spec,
+          systemPrompt: `${systemInstruction}\nDevuelve SOLO JSON: {"reply":"2 a 4 frases claras en español","gemSuggested":"dogma|etica|moral|libertad|alawise"}`,
+          userPrompt,
+          maxTokens: 260,
+        });
+
+        if (!llmRes.ok) {
+          res.status(llmRes.status).json({
+            ok: false,
+            error: llmRes.error,
+            providerRequested: 'excalibur_local',
+            canSwitchToLocal: true,
+          });
+          return;
+        }
+
+        const parsed = extractJsonFromLlmText(llmRes.rawText);
+        const replyText =
+          typeof parsed?.reply === 'string' && parsed.reply.trim()
+            ? parsed.reply.trim()
+            : llmRes.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim() ||
+              'Contrasta primero la fecha de escritura frente a la hora de llegada.';
+        const validGems = new Set(['dogma', 'etica', 'moral', 'libertad', 'alawise']);
+        const gemSuggested =
+          typeof parsed?.gemSuggested === 'string' && validGems.has(parsed.gemSuggested)
+            ? (parsed.gemSuggested as 'dogma' | 'etica' | 'moral' | 'libertad' | 'alawise')
+            : voice.gemFocus;
+
+        res.json({
+          ok: true,
+          voiceId,
+          providerRequested: 'excalibur_local',
+          providerEffective: 'excalibur_local',
+          reply: replyText.slice(0, 700),
+          boundaryNote: voice.boundaryNote,
+          gemSuggested,
+        });
+        return;
+      }
+
       if (providerId === 'gemini') {
-        if (!hasValidEnvKey('GEMINI_API_KEY')) {
+        if (!isGeminiServerEnabled()) {
           res.status(503).json({
             ok: false,
             error:
-              'GEMINI_API_KEY no está configurada en el servidor. Puedes cambiar a «Guion local (sin API)» para continuar sin penalización.',
+              'Gemini API no está habilitada en este servidor. Usa «Excalibur 8K (llama-server local)» o «Guion local (sin API)».',
             canSwitchToLocal: true,
           });
           return;
@@ -1969,7 +2047,11 @@ Reglas estrictas de contexto:
       }
 
       const providerId: ServerProviderId =
-        body?.providerId === 'gemini' ? 'gemini' : 'guion_local';
+        body?.providerId === 'gemini'
+          ? 'gemini'
+          : body?.providerId === 'excalibur_local'
+            ? 'excalibur_local'
+            : 'guion_local';
       const attachedEvidence = Array.isArray(body?.attachedEvidence) ? body.attachedEvidence.slice(0, 8) : [];
       const resolvedPillars = Array.isArray(body?.resolvedPillars) ? body.resolvedPillars : [];
       const pillarsContext: PillarContextItem[] =
@@ -2014,16 +2096,6 @@ Reglas estrictas de contexto:
         return;
       }
 
-      if (!hasValidEnvKey('GEMINI_API_KEY')) {
-        res.status(503).json({
-          error:
-            'GEMINI_API_KEY no está configurada en el servidor. Cambia el motor de la Audiencia a «Guion local (sin API)» para continuar.',
-          canSwitchToLocal: true,
-        });
-        return;
-      }
-
-      const ai = getGeminiClient();
       const pillarsBlock = pillarsContext
         .map(
           (p, i) =>
@@ -2046,10 +2118,70 @@ Reglas:
 - Si todos los pilares quedan resueltos, establece "surrendered": true y "pluginMood": "sereno".
 - Responde en español natural en 2 a 4 frases, sin mencionar secretos externos ni referencias ajenas al caso.`;
 
+      const userAuditInput = `Pilares ya resueltos: ${resolvedPillars.join(', ') || 'ninguno'}\nPendientes: ${remainingPillars.join(', ') || 'ninguno'}\nPruebas adjuntas:\n${evidenceSummary}\n\nArgumento:\n"${message}"`;
+
+      if (providerId === 'excalibur_local') {
+        req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
+        res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
+        const llmRes = await callExcaliburLlamaServer({
+          spec: EXCALIBUR_LOCAL_MODELS.local_gemma,
+          systemPrompt: `${systemInstruction}\nDevuelve SOLO JSON: {"reply":"...","newlyResolvedPillars":["id"],"pluginMood":"cauteloso|defensivo|vacilante|sereno","nextHint":"...","surrendered":false}`,
+          userPrompt: userAuditInput,
+          maxTokens: 320,
+        });
+
+        if (!llmRes.ok) {
+          res.status(llmRes.status).json({
+            error: llmRes.error,
+            canSwitchToLocal: true,
+          });
+          return;
+        }
+
+        const parsed = (extractJsonFromLlmText(llmRes.rawText) || {}) as {
+          reply?: string;
+          newlyResolvedPillars?: string[];
+          pluginMood?: string;
+          nextHint?: string;
+          surrendered?: boolean;
+        };
+        const validRemaining = new Set(remainingPillars);
+        const cleanNewlyResolved = Array.isArray(parsed.newlyResolvedPillars)
+          ? parsed.newlyResolvedPillars.filter((p) => typeof p === 'string' && validRemaining.has(p))
+          : [];
+        const totalResolved = new Set([...resolvedPillars, ...cleanNewlyResolved]);
+        const allResolved = allPillarIds.every((id) => totalResolved.has(id));
+        const fallbackText = llmRes.rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+
+        res.json({
+          reply:
+            (typeof parsed.reply === 'string' && parsed.reply.trim()) ||
+            fallbackText.slice(0, 420) ||
+            'Registro recibido. Continúa presentando hechos verificables.',
+          newlyResolvedPillars: cleanNewlyResolved,
+          pluginMood: allResolved ? 'sereno' : VALID_MOODS.has(parsed.pluginMood || '') ? parsed.pluginMood : 'cauteloso',
+          nextHint: allResolved ? '' : typeof parsed.nextHint === 'string' ? parsed.nextHint : '',
+          escapeDelta: 0,
+          surrendered: allResolved,
+          providerEffective: 'excalibur_local',
+        });
+        return;
+      }
+
+      if (!isGeminiServerEnabled()) {
+        res.status(503).json({
+          error:
+            'Gemini API no está habilitada en este servidor. Usa «Excalibur 8K (local)» o «Guion local (sin API)».',
+          canSwitchToLocal: true,
+        });
+        return;
+      }
+
+      const ai = getGeminiClient();
       const interaction = await ai.interactions.create({
         model: MODEL_NAME,
         system_instruction: systemInstruction,
-        input: `Pilares ya resueltos: ${resolvedPillars.join(', ') || 'ninguno'}\nPendientes: ${remainingPillars.join(', ') || 'ninguno'}\nPruebas adjuntas:\n${evidenceSummary}\n\nArgumento:\n"${message}"`,
+        input: userAuditInput,
         store: false,
         response_format: {
           type: 'text',
@@ -2388,7 +2520,7 @@ Reglas:
         status: isAbort ? 504 : 503,
         error: isAbort
           ? `${params.spec.name} (${params.spec.vendor}) agotó el límite de ${Math.round(effectiveTimeoutMs / 1000)}s (5 min).`
-          : `No se pudo conectar con ${params.spec.name} en ${params.spec.defaultBaseUrl} (${params.spec.vendor}). Comprueba que el llama-server local está levantado en Excalibur o cambia a Gemini API / Guion local.`,
+          : `No se pudo conectar con ${params.spec.name} en ${params.spec.defaultBaseUrl} (${params.spec.vendor}). Comprueba que el llama-server local está levantado en Excalibur o cambia a Guion local.`,
       };
     }
   }
@@ -2971,10 +3103,229 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
     return 'systems';
   }
 
-  const SCENE_IMAGE_MODEL = 'gemini-3.1-flash-lite-image';
-  const LOCAL_IMAGE_URL = sanitizeLoopbackOrHttpsUrl(process.env.LOCAL_IMAGE_URL);
+  function renderLocalLabyrinthSceneSvg(params: {
+    profileId: ServerTrainingProfile;
+    cwd: string;
+    visualPrompt: string;
+    hesitationSignals?: number;
+    seed?: number;
+  }): string {
+    const seedStr = `${params.profileId}|${params.cwd}|${params.visualPrompt}|${params.seed ?? Date.now()}`;
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < seedStr.length; i++) {
+      h ^= seedStr.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    const rand = () => {
+      h += 0x6d2b79f5;
+      let t = Math.imul(h ^ (h >>> 15), 1 | h);
+      t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
 
-  async function generateSceneImageV3(visualPrompt: string): Promise<
+    const palettes: Record<
+      ServerTrainingProfile,
+      { bgTop: string; bgBot: string; accent: string; secondary: string; mist: string; wall: string }
+    > = {
+      data: {
+        bgTop: '#121712',
+        bgBot: '#090d09',
+        accent: '#e1be7a',
+        secondary: '#a7dca4',
+        mist: '#2c3525',
+        wall: '#1b221a',
+      },
+      systems: {
+        bgTop: '#101819',
+        bgBot: '#090e10',
+        accent: '#8ecae6',
+        secondary: '#e1be7a',
+        mist: '#1d3238',
+        wall: '#162124',
+      },
+      monitor: {
+        bgTop: '#0f1813',
+        bgBot: '#070d0a',
+        accent: '#a7dca4',
+        secondary: '#e1be7a',
+        mist: '#1e3425',
+        wall: '#142219',
+      },
+      penetration: {
+        bgTop: '#181415',
+        bgBot: '#0b090a',
+        accent: '#ffa698',
+        secondary: '#e1be7a',
+        mist: '#362221',
+        wall: '#21191a',
+      },
+    };
+
+    const pal = palettes[params.profileId];
+    const signals = Math.max(0, Math.min(8, Number(params.hesitationSignals) || 0));
+    const focalX = Math.round(520 + (rand() - 0.5) * 260);
+    const focalY = Math.round(290 + (rand() - 0.5) * 90);
+    const horizonY = Math.round(455 + (rand() - 0.5) * 45);
+
+    // Architectural arches receding into the subterranean corridor
+    const arches: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const depth = i / 5;
+      const w = Math.round(1140 - depth * 820);
+      const archH = Math.round(540 - depth * 355);
+      const x = Math.round(focalX - w / 2 + (rand() - 0.5) * 18);
+      const y = Math.round(horizonY - archH * 0.72);
+      const opacity = (0.28 + depth * 0.42).toFixed(2);
+      arches.push(
+        `<path d="M ${x} ${horizonY + 120} L ${x} ${y + archH * 0.35} Q ${x + w / 2} ${y - 30} ${x + w} ${y + archH * 0.35} L ${x + w} ${horizonY + 120}" fill="none" stroke="${i % 2 === 0 ? pal.accent : pal.secondary}" stroke-opacity="${opacity}" stroke-width="${(2.6 - depth * 1.4).toFixed(1)}" />`,
+      );
+    }
+
+    // Profile-specific motifs (zero text)
+    const motifs: string[] = [];
+    if (params.profileId === 'data') {
+      // Floating archival parchment folios + golden timeline threads
+      for (let i = 0; i < 9; i++) {
+        const px = Math.round(110 + rand() * 1060);
+        const py = Math.round(90 + rand() * 320);
+        const pw = Math.round(48 + rand() * 64);
+        const ph = Math.round(64 + rand() * 72);
+        const rot = Math.round((rand() - 0.5) * 24);
+        motifs.push(
+          `<g transform="translate(${px} ${py}) rotate(${rot})" opacity="${(0.28 + rand() * 0.42).toFixed(2)}">` +
+            `<rect x="0" y="0" width="${pw}" height="${ph}" rx="3" fill="${pal.wall}" stroke="${pal.accent}" stroke-width="1.2" />` +
+            `<line x1="8" y1="${Math.round(ph * 0.28)}" x2="${pw - 8}" y2="${Math.round(ph * 0.28)}" stroke="${pal.accent}" stroke-opacity="0.55" stroke-width="1.2" />` +
+            `<line x1="8" y1="${Math.round(ph * 0.52)}" x2="${pw - 14}" y2="${Math.round(ph * 0.52)}" stroke="${pal.secondary}" stroke-opacity="0.45" stroke-width="1.2" />` +
+            `</g>`,
+        );
+      }
+      for (let i = 0; i < 5; i++) {
+        const y1 = Math.round(120 + rand() * 340);
+        const y2 = Math.round(120 + rand() * 340);
+        motifs.push(
+          `<path d="M 0 ${y1} C 380 ${focalY}, 840 ${horizonY - 90}, 1280 ${y2}" fill="none" stroke="${pal.accent}" stroke-opacity="0.22" stroke-width="1.4" stroke-dasharray="6 8" />`,
+        );
+      }
+    } else if (params.profileId === 'systems') {
+      // Frosted Alpine containment panels & amber fiber-optic roots
+      for (let i = 0; i < 7; i++) {
+        const rx = Math.round(80 + i * 165 + (rand() - 0.5) * 35);
+        const ry = Math.round(120 + rand() * 140);
+        const rw = Math.round(90 + rand() * 75);
+        const rh = Math.round(190 + rand() * 170);
+        motifs.push(
+          `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" rx="6" fill="${pal.mist}" fill-opacity="0.26" stroke="${pal.accent}" stroke-opacity="0.4" stroke-width="1.4" />`,
+        );
+      }
+      for (let i = 0; i < 8; i++) {
+        const sx = Math.round(focalX + (rand() - 0.5) * 280);
+        const ex = Math.round(60 + rand() * 1160);
+        motifs.push(
+          `<path d="M ${sx} ${horizonY} Q ${(sx + ex) / 2} ${horizonY + 80 + rand() * 120} ${ex} 720" fill="none" stroke="${pal.secondary}" stroke-opacity="0.34" stroke-width="1.8" />`,
+        );
+      }
+    } else if (params.profileId === 'monitor') {
+      // Concentric brass telemetry rings & phosphor latency waveforms
+      for (let r = 55; r <= 340; r += 48) {
+        const dash = r % 2 === 0 ? 'stroke-dasharray="10 7"' : '';
+        motifs.push(
+          `<circle cx="${focalX}" cy="${focalY}" r="${r}" fill="none" stroke="${r % 3 === 0 ? pal.secondary : pal.accent}" stroke-opacity="${(0.45 - r / 900).toFixed(2)}" stroke-width="1.4" ${dash} />`,
+        );
+      }
+      let wave = `M 0 ${horizonY}`;
+      for (let x = 0; x <= 1280; x += 24) {
+        const spike = Math.abs(x - focalX) < 180 ? (rand() - 0.5) * 76 : (rand() - 0.5) * 20;
+        wave += ` L ${x} ${Math.round(horizonY + spike)}`;
+      }
+      motifs.push(
+        `<path d="${wave}" fill="none" stroke="${pal.accent}" stroke-opacity="0.72" stroke-width="2" />`,
+      );
+    } else {
+      // Penetration: obsidian glass barrier planes & glowing golden fracture seams
+      for (let i = 0; i < 6; i++) {
+        const cx = Math.round(180 + rand() * 920);
+        const cy = Math.round(130 + rand() * 280);
+        const d = `M ${cx} ${cy} L ${cx + Math.round((rand() - 0.5) * 190)} ${cy + Math.round((rand() - 0.5) * 160)} L ${cx + Math.round((rand() - 0.5) * 260)} ${cy + Math.round((rand() - 0.5) * 220)}`;
+        motifs.push(
+          `<path d="${d}" fill="none" stroke="${i % 2 === 0 ? pal.accent : pal.secondary}" stroke-opacity="0.58" stroke-width="1.8" />`,
+        );
+      }
+      motifs.push(
+        `<polygon points="${focalX - 180},60 ${focalX + 190},90 ${focalX + 130},${horizonY + 120} ${focalX - 210},${horizonY + 90}" fill="${pal.mist}" fill-opacity="0.22" stroke="${pal.accent}" stroke-opacity="0.45" stroke-width="1.5" />`,
+      );
+    }
+
+    // Refracted Phase-1 hesitation mirror echoes
+    const echoCount = 2 + signals;
+    const echoes: string[] = [];
+    for (let i = 0; i < echoCount; i++) {
+      const ex = Math.round(focalX + (i - echoCount / 2) * (62 + rand() * 28));
+      const ey = Math.round(horizonY - 95 + rand() * 70);
+      const er = Math.round(22 + rand() * 54);
+      echoes.push(
+        `<ellipse cx="${ex}" cy="${ey}" rx="${er}" ry="${Math.round(er * 1.45)}" fill="none" stroke="${i % 2 === 0 ? pal.accent : pal.secondary}" stroke-opacity="${(0.14 + rand() * 0.2).toFixed(2)}" stroke-width="1.2" />`,
+      );
+    }
+
+    // Atmospheric embers / lantern dust
+    const embers: string[] = [];
+    for (let i = 0; i < 36; i++) {
+      const x = Math.round(rand() * 1280);
+      const y = Math.round(rand() * 680);
+      const r = (0.9 + rand() * 2.4).toFixed(1);
+      embers.push(
+        `<circle cx="${x}" cy="${y}" r="${r}" fill="${i % 3 === 0 ? pal.secondary : pal.accent}" opacity="${(0.25 + rand() * 0.65).toFixed(2)}" />`,
+      );
+    }
+
+    // Mariane (fox silhouette) perched on the threshold stone
+    const foxX = Math.round(250 + rand() * 720);
+    const foxY = Math.round(horizonY + 75);
+    const foxFlip = rand() > 0.5 ? 1 : -1;
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${pal.bgTop}" />
+      <stop offset="68%" stop-color="${pal.wall}" />
+      <stop offset="100%" stop-color="${pal.bgBot}" />
+    </linearGradient>
+    <radialGradient id="lantern" cx="${(focalX / 1280).toFixed(2)}" cy="${(focalY / 720).toFixed(2)}" r="0.52">
+      <stop offset="0%" stop-color="${pal.accent}" stop-opacity="0.34" />
+      <stop offset="45%" stop-color="${pal.mist}" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="${pal.bgBot}" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="pool" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${pal.mist}" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#060806" stop-opacity="0.96" />
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#sky)" />
+  <rect width="1280" height="720" fill="url(#lantern)" />
+  <polygon points="${focalX},${focalY} ${focalX - 420},720 ${focalX + 420},720" fill="${pal.accent}" opacity="0.06" />
+  ${arches.join('\n  ')}
+  ${motifs.join('\n  ')}
+  ${echoes.join('\n  ')}
+  <rect x="0" y="${horizonY}" width="1280" height="${720 - horizonY}" fill="url(#pool)" />
+  <line x1="0" y1="${horizonY}" x2="1280" y2="${horizonY}" stroke="${pal.accent}" stroke-opacity="0.38" stroke-width="1.5" />
+  <g transform="translate(${foxX} ${foxY}) scale(${foxFlip} 1)">
+    <ellipse cx="0" cy="48" rx="64" ry="12" fill="#050705" opacity="0.72" />
+    <path d="M -52 44 C -74 36, -86 10, -68 -8 C -52 -24, -34 2, -24 22 C -14 -4, -6 -24, 10 -32 L 16 -56 L 26 -38 L 38 -54 L 38 -28 C 52 -22, 60 -12, 68 -8 C 56 -2, 46 4, 34 8 C 30 22, 32 36, 36 46 L 18 46 L 14 26 L 2 46 L -16 46 L -12 24 C -26 32, -38 44, -52 44 Z" fill="#0d110d" stroke="${pal.accent}" stroke-width="1.8" stroke-linejoin="round" />
+    <circle cx="38" cy="-22" r="2.6" fill="${pal.accent}" />
+  </g>
+  ${embers.join('\n  ')}
+</svg>`;
+
+    return `data:image/svg+xml;base64,${Buffer.from(svg, 'utf-8').toString('base64')}`;
+  }
+
+  async function generateSceneImageV3(params: {
+    visualPrompt: string;
+    profileId: ServerTrainingProfile;
+    cwd: string;
+    engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
+    hesitationSignals?: number;
+  }): Promise<
     | { ok: true; imageUrl: string; imageEngineLabel: string }
     | { ok: false; status: number; error: string }
   > {
@@ -2982,9 +3333,10 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
       'Atmospheric dark editorial graphic-novel illustration for LSDLaberinto (labyrinth.t42.pro).',
       'Palette: deep olive-charcoal shadows (#141914), warm amber gold (#e1be7a), muted sage green (#a7dca4).',
       'Wide 16:9 cinematic framing, painterly ink and chiaroscuro lighting, no text, no letters, no watermark.',
-      `Scene: ${visualPrompt.slice(0, 420)}`,
+      `Scene: ${params.visualPrompt.slice(0, 420)}`,
     ].join(' ');
 
+    // Prioridad 1: servidor local de imágenes en Excalibur (Flux / Stable Diffusion / ComfyUI OpenAI-compat)
     if (LOCAL_IMAGE_URL) {
       try {
         const endpoint = LOCAL_IMAGE_URL.endsWith('/images/generations')
@@ -3015,10 +3367,27 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
           }
         }
       } catch {
-        // Fallback to Gemini Image API if configured
+        // Continúa hacia el renderizador visual local SVG o Gemini explícito
       }
     }
 
+    // Prioridad 2: operación 100% sin GEMINI_API_KEY (o cuando el usuario opera en Excalibur 8K / Guion local)
+    if (params.engine !== 'gemini_api' || !isGeminiServerEnabled()) {
+      const svgDataUrl = renderLocalLabyrinthSceneSvg({
+        profileId: params.profileId,
+        cwd: params.cwd,
+        visualPrompt: params.visualPrompt,
+        hesitationSignals: params.hesitationSignals,
+        seed: Date.now() ^ Math.floor(Math.random() * 1e9),
+      });
+      return {
+        ok: true,
+        imageUrl: svgDataUrl,
+        imageEngineLabel: 'Motor visual local Excalibur (SVG 16:9)',
+      };
+    }
+
+    // Prioridad 3: Gemini Image explícito (solo si el servidor dispone de GEMINI_API_KEY y se eligió gemini_api)
     try {
       const ai = getGeminiClient();
       const interaction = await ai.interactions.create({
@@ -3073,14 +3442,17 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
     try {
       const body = (req.body || {}) as {
         trainingProfile?: string;
+        engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
         visualPrompt?: string;
         sceneSummary?: string;
         hesitationDigest?: string;
+        hesitationSignals?: number;
         cwd?: string;
       };
 
       const profileId = resolveTrainingProfile(body.trainingProfile);
       const profile = SERVER_TRAINING_PROFILES[profileId];
+      const engine = body.engine || 'gemma_local';
       const customPrompt = (body.visualPrompt || '').trim().slice(0, 320);
       const sceneSummary = (body.sceneSummary || '').trim().slice(0, 220);
       const hesitationDigest = (body.hesitationDigest || '').trim().slice(0, 180);
@@ -3090,7 +3462,13 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
         customPrompt ||
         `${profile.visualSeed}. Corridor focus: ${cwd}. Narrative cue: ${sceneSummary || profile.baseStoryTitle}. Subtle mirror motif reflecting user hesitation: ${hesitationDigest || 'calm lucid reflection'}.`;
 
-      const imgResult = await generateSceneImageV3(composedPrompt);
+      const imgResult = await generateSceneImageV3({
+        visualPrompt: composedPrompt,
+        profileId,
+        cwd,
+        engine,
+        hesitationSignals: Number(body.hesitationSignals) || 0,
+      });
       if (!imgResult.ok) {
         res.status(imgResult.status).json({ error: imgResult.error });
         return;
@@ -3225,7 +3603,7 @@ Devuelve SOLO JSON: {"miniyoMutation":"2 frases en español sobre cómo muta el 
       if (okCount === 0) {
         const anyTimeout = [rMariane, rPuck, rMiniyo].some((r) => !r.ok && r.status === 504);
         res.status(anyTimeout ? 504 : 503).json({
-          error: `Ninguno de los 3 motores locales de Excalibur respondió (timeout ${LOCAL_LLM_TIMEOUT_SEC}s · 127.0.10.1:17001 Gemma · :17005 GPT-OSS · :17002 Qwen). Enciéndelos o selecciona Gemini API / Guion local.`,
+          error: `Ninguno de los 3 motores locales de Excalibur respondió (timeout ${LOCAL_LLM_TIMEOUT_SEC}s · 127.0.10.1:17001 Gemma · :17005 GPT-OSS · :17002 Qwen). Comprueba los servicios llama-server en Excalibur o cambia a Guion local.`,
           canSwitchToLocal: true,
         });
         return;
@@ -3366,7 +3744,13 @@ Reinventa toda la escena a partir de la historia base «${profile.baseStoryTitle
     let imageError: string | undefined;
 
     if (shouldGenerateImage) {
-      const imgRes = await generateSceneImageV3(visualPrompt);
+      const imgRes = await generateSceneImageV3({
+        visualPrompt,
+        profileId,
+        cwd,
+        engine,
+        hesitationSignals,
+      });
       if (imgRes.ok) {
         imageUrl = imgRes.imageUrl;
         imageEngineLabel = imgRes.imageEngineLabel;

@@ -30,6 +30,7 @@ export type VoiceId = 'voz_archivo' | 'voz_diario' | 'maria' | 'mateo';
 /** Motores / proveedores seleccionables de forma explícita (sin fallback silencioso) */
 export type ProviderId =
   | 'guion_local'
+  | 'excalibur_local'
   | 'gemini'
   | 'ask_jeeves'
   | 'openai'

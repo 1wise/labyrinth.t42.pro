@@ -109,11 +109,18 @@ export const PROVIDER_CATALOG: ProviderOptionProfile[] = [
     defaultSelected: true,
   },
   {
+    id: 'excalibur_local',
+    name: 'Excalibur 8K (llama-server local)',
+    vendor: '127.0.10.1:17001 · :17005 · :17002 · sin API externa',
+    kind: 'local',
+    shortNote: 'Usa directamente tus modelos locales de Excalibur (Gemma, GPT-OSS y Qwen · timeout 5 min) sin GEMINI_API_KEY.',
+  },
+  {
     id: 'gemini',
     name: 'Gemini (servidor)',
     vendor: 'Google GenAI · Interactions API',
     kind: 'direct_api',
-    shortNote: 'Solo se invoca si lo eliges explícitamente y el servidor tiene GEMINI_API_KEY configurada.',
+    shortNote: 'Opcional: solo se muestra e invoca si el servidor tiene GEMINI_API_KEY configurada.',
   },
   {
     id: 'ask_jeeves',

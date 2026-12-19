@@ -45,6 +45,7 @@ interface TerminalWorkspaceProps {
   isRewritingBook?: boolean;
   isReinventingScene?: boolean;
   isGeneratingImage?: boolean;
+  serverHasGemini?: boolean;
   sceneImageError?: string | null;
   foxError: string | null;
   onRunCommand: (command: string) => void;
@@ -80,6 +81,7 @@ export function TerminalWorkspace({
   isRewritingBook,
   isReinventingScene,
   isGeneratingImage,
+  serverHasGemini = false,
   sceneImageError,
   foxError,
   onRunCommand,
@@ -399,7 +401,7 @@ export function TerminalWorkspace({
                     </div>
                     {foxError && state.foxCompanion.engine !== 'guion_local' && (
                       <div className="flex flex-wrap items-center gap-3 pl-5">
-                        {state.foxCompanion.engine !== 'gemini_api' && (
+                        {serverHasGemini && state.foxCompanion.engine !== 'gemini_api' && (
                           <button
                             type="button"
                             onClick={() => onSelectFoxEngine('gemini_api')}
@@ -726,6 +728,7 @@ export function TerminalWorkspace({
               isRewritingBook={isRewritingBook}
               isReinventingScene={isReinventingScene}
               isGeneratingImage={isGeneratingImage}
+              serverHasGemini={serverHasGemini}
               errorMsg={foxError}
               onSelectEngine={onSelectFoxEngine}
               onSelectLocalModel={onSelectLocalModel}

@@ -7,6 +7,7 @@ import type { GameState, ProviderId, VoiceId } from '../types/game';
 interface TeaTableViewProps {
   state: GameState;
   isLoading: boolean;
+  serverHasGemini?: boolean;
   errorMsg: string | null;
   onSelectVoice: (voiceId: VoiceId) => void;
   onSelectProvider: (providerId: ProviderId) => void;
@@ -21,6 +22,7 @@ interface ProviderServerStatus {
 export function TeaTableView({
   state,
   isLoading,
+  serverHasGemini = false,
   errorMsg,
   onSelectVoice,
   onSelectProvider,
@@ -28,7 +30,10 @@ export function TeaTableView({
 }: TeaTableViewProps) {
   const [prompt, setPrompt] = useState('');
   const [selectedEvidenceIds, setSelectedEvidenceIds] = useState<string[]>([]);
-  const [serverProviders, setServerProviders] = useState<Record<string, boolean>>({ guion_local: true });
+  const [serverProviders, setServerProviders] = useState<Record<string, boolean>>({
+    guion_local: true,
+    excalibur_local: true,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -290,28 +295,37 @@ export function TeaTableView({
             </p>
 
             <div className="space-y-2">
-              {PROVIDER_CATALOG.map((p) => {
-                const selected = p.id === state.activeProviderId;
-                const ready = p.id === 'guion_local' ? true : Boolean(serverProviders[p.id]);
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => onSelectProvider(p.id)}
-                    className={`block w-full rounded-lg border p-3 text-left transition-colors ${
-                      selected ? 'border-[#e1be7a] bg-[#222a20]' : 'border-[#3a4236] bg-[#141914] hover:border-[#e1be7a]/60'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#f3eddc]">{p.name}</span>
-                      <span className={`font-terminal text-[10px] ${ready ? 'text-[#a7dca4]' : 'text-[#c6c8b6]'}`}>
-                        {p.id === 'guion_local' ? 'Offline listo' : ready ? 'Configurado' : 'Sin clave en servidor'}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-[11px] leading-relaxed text-[#c6c8b6]">{p.shortNote}</p>
-                  </button>
-                );
-              })}
+              {PROVIDER_CATALOG.filter((p) => p.id !== 'gemini' || serverHasGemini || Boolean(serverProviders.gemini)).map(
+                (p) => {
+                  const selected = p.id === state.activeProviderId;
+                  const ready =
+                    p.id === 'guion_local' || p.id === 'excalibur_local' ? true : Boolean(serverProviders[p.id]);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => onSelectProvider(p.id)}
+                      className={`block w-full rounded-lg border p-3 text-left transition-colors ${
+                        selected ? 'border-[#e1be7a] bg-[#222a20]' : 'border-[#3a4236] bg-[#141914] hover:border-[#e1be7a]/60'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#f3eddc]">{p.name}</span>
+                        <span className={`font-terminal text-[10px] ${ready ? 'text-[#a7dca4]' : 'text-[#c6c8b6]'}`}>
+                          {p.id === 'guion_local'
+                            ? 'Offline listo'
+                            : p.id === 'excalibur_local'
+                              ? 'Local Excalibur'
+                              : ready
+                                ? 'Configurado'
+                                : 'Sin clave en servidor'}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] leading-relaxed text-[#c6c8b6]">{p.shortNote}</p>
+                    </button>
+                  );
+                },
+              )}
             </div>
 
             <div className="flex items-start gap-2 rounded-lg border border-[#3a4236] bg-[#141914] p-3 text-[11px] text-[#c6c8b6]">
