@@ -1,0 +1,60 @@
+# ==============================================================================
+# Caddyfile(5) — Alternativa a Nginx en Excalibur LIVE (sin Docker)
+#
+# - labyrinth.t42.pro -> 127.0.10.1:3000 (t42-lsdlaberinto.service nativo)
+# - go.t42.pro        -> 127.0.10.2:3001 (Plataforma de Go)
+# - ask-jeeves.pro    -> 127.0.10.3:3002 (Modelo IA conversacional)
+# - fox.t42.pro       -> Repo independiente 1wise/fox.t42.pro
+# ==============================================================================
+
+{
+	email {$T42_ADMIN_EMAIL:jeeves@t42.pro}
+}
+
+{$T42_DOMAIN:labyrinth.t42.pro} {
+	encode zstd gzip
+
+	request_body {
+		max_size 4MB
+	}
+
+	reverse_proxy 127.0.10.1:3000 {
+		flush_interval -1
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Host {host}
+		transport http {
+			read_timeout 600s
+			write_timeout 600s
+		}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "geolocation=(), microphone=(), camera=()"
+	}
+}
+
+# Descomenta estos bloques si sirves los proyectos hermanos desde el mismo Caddy en Excalibur:
+#
+# go.t42.pro {
+# 	encode zstd gzip
+# 	reverse_proxy 127.0.10.2:3001 {
+# 		header_up X-Forwarded-Proto https
+# 		header_up X-Forwarded-Host {host}
+# 	}
+# }
+#
+# ask-jeeves.pro {
+# 	encode zstd gzip
+# 	reverse_proxy 127.0.10.3:3002 {
+# 		header_up X-Forwarded-Proto https
+# 		header_up X-Forwarded-Host {host}
+# 	}
+# }
+#
+# t42.pro {
+# 	root * /var/www/t42.pro
+# 	file_server
+# }

@@ -1,0 +1,8 @@
+[Unit]
+Description=Excalibur Local LLMs Target (6 llama-server daemons on 127.0.10.1:17001-17006)
+Documentation=https://github.com/1wise/labyrinth.t42.pro
+After=network-online.target
+Wants=excalibur-llm@gemma.service excalibur-llm@qwen.service excalibur-llm@deepseek.service excalibur-llm@ministral.service excalibur-llm@gpt-oss.service excalibur-llm@llama.service
+
+[Install]
+WantedBy=multi-user.target

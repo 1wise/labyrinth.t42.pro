@@ -1,0 +1,4 @@
+{"id": "cor_01", "query": "¿Qué es la Ley del Menor Asombro según The Tao of Programming en alawise.es?", "answerable": true, "expected_keywords": ["least astonishment", "menor asombro", "tao of programming"]}
+{"id": "cor_02", "query": "¿Cuáles son los cinco ejes dialécticos de AlaWise y qué significa cautela?", "answerable": true, "expected_keywords": ["dogma", "ética", "libertad", "cautela"]}
+{"id": "cor_03", "query": "What do Hammurabi, Sun Tzu, and Machiavelli contribute to the Alawise strategy canon?", "answerable": true, "expected_keywords": ["hammurabi", "sun tzu", "maquiavelo"]}
+{"id": "cor_04_neg", "query": "What is the exact systemd unit syntax for PrivateTmp in Fedora 45?", "answerable": false, "expected_keywords": []}

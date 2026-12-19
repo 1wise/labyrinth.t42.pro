@@ -1,0 +1,850 @@
+{
+  "version": "2026.12.1",
+  "embedding_defaults": {
+    "hf_source": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+    "server_alias": "qwen3-embed-0.6b",
+    "fallback_hf_source": "BAAI/bge-m3:Q8_0",
+    "dimensions": 1024,
+    "distance_metric": "cosine",
+    "embed_endpoint": "http://127.0.10.1:17005/v1/embeddings",
+    "rerank_endpoint": "http://127.0.10.1:17006/v1/rerank",
+    "rerank_alias": "bge-reranker-v2-m3",
+    "rerank_apply_sigmoid": true
+  },
+  "blocked_licenses": [
+    "All-Rights-Reserved",
+    "LicenseRef-LF-Education-Proprietary",
+    "LicenseRef-FIRST-Restricted"
+  ],
+  "qwen_profiles": {
+    "qwen_triage": {
+      "corpus_id": "human_research",
+      "default_subdomains": [
+        "crisis_triage",
+        "cognitive_bias",
+        "ethics",
+        "studio_triage"
+      ],
+      "top_k": 4,
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k_sampling": 20,
+      "presence_penalty": 0.1,
+      "enable_thinking": false
+    },
+    "qwen_formacion": {
+      "corpus_id": "linux_foundation",
+      "default_subdomains": [
+        "kernel_sysadmin",
+        "openssf_sec",
+        "cncf_cloud",
+        "cncf_obs_net",
+        "studio_formacion"
+      ],
+      "top_k": 5,
+      "temperature": 0.6,
+      "top_p": 0.95,
+      "top_k_sampling": 20,
+      "presence_penalty": 0,
+      "enable_thinking": true
+    },
+    "core_alawise": {
+      "corpus_id": "core",
+      "default_subdomains": [
+        "core_manifesto",
+        "core_strategy_governance",
+        "core_tao_systems",
+        "core_destiny_dialectics",
+        "core_literature_epic",
+        "core_ethics_contemplation"
+      ],
+      "top_k": 5,
+      "temperature": 0.65,
+      "top_p": 0.9,
+      "top_k_sampling": 20,
+      "presence_penalty": 0.1,
+      "enable_thinking": true
+    }
+  },
+  "corpora": {
+    "human_research": {
+      "db_path": "rag/data/indices/human_research.db",
+      "fts_tokenizer": "unicode61 remove_diacritics 2",
+      "rrf_weights": {
+        "vector": 1.1,
+        "bm25": 0.9,
+        "k": 60
+      },
+      "chunking": {
+        "target_tokens": 600,
+        "max_tokens": 800,
+        "overlap_tokens": 80
+      },
+      "query_instruction_en": "Instruct: Given a human research, ethics, cognitive bias, or crisis triage question, retrieve authoritative passages that directly answer it\nQuery: ",
+      "sources": [
+        {
+          "id": "hr_studio_triage_local",
+          "subdomain": "studio_triage",
+          "type": "local_dir",
+          "path": "rag/buckets/rag_triage",
+          "include_globs": [
+            "**/*.md",
+            "**/*.yaml"
+          ],
+          "license_spdx": "CC-BY-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_belmont_1979",
+          "subdomain": "ethics",
+          "type": "http_html",
+          "url": "https://www.hhs.gov/ohrp/regulations-and-policy/belmont-report/read-the-belmont-report/index.html",
+          "license_spdx": "LicenseRef-US-Federal-Public",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_menlo_2012",
+          "subdomain": "ethics",
+          "type": "http_pdf",
+          "url": "https://www.dhs.gov/sites/default/files/publications/CSD-MenloPrinciplesCORE-20120803_1.pdf",
+          "license_spdx": "LicenseRef-US-Federal-Public",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_heuer_cia_1999",
+          "subdomain": "cognitive_bias",
+          "type": "http_pdf",
+          "url": "https://archive.org/download/PsychologyOfIntelligenceAnalysis/PsychologyOfIntelligenceAnalysis.pdf",
+          "license_spdx": "LicenseRef-US-Public-Domain",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_cia_tradecraft_2009",
+          "subdomain": "cognitive_bias",
+          "type": "http_pdf",
+          "url": "https://www.cia.gov/resources/csi/static/Tradecraft-Primer-apr09.pdf",
+          "license_spdx": "LicenseRef-US-Federal-Public",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_odni_icd203",
+          "subdomain": "cognitive_bias",
+          "type": "http_pdf",
+          "url": "https://archive.dni.gov/files/documents/ICD/ICD-203.pdf",
+          "license_spdx": "LicenseRef-US-Federal-Public",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_nist_sp1270",
+          "subdomain": "cognitive_bias",
+          "type": "http_pdf",
+          "url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.1270.pdf",
+          "license_spdx": "LicenseRef-US-Federal-Public",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_nist_ir8340",
+          "subdomain": "human_factors",
+          "type": "http_pdf",
+          "url": "https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=931623",
+          "license_spdx": "LicenseRef-US-Federal-Public",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_nist_ir7865",
+          "subdomain": "human_factors",
+          "type": "http_pdf",
+          "url": "https://nvlpubs.nist.gov/nistpubs/ir/2012/NIST.IR.7865.pdf",
+          "license_spdx": "LicenseRef-US-Federal-Public",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_nist_vts400_5",
+          "subdomain": "human_factors",
+          "type": "http_pdf",
+          "url": "https://nvlpubs.nist.gov/nistpubs/vts/NIST.VTS.400-5.pdf",
+          "license_spdx": "LicenseRef-US-Federal-Public",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_nasa_hidh_std3001",
+          "subdomain": "human_factors",
+          "type": "http_html_bundle",
+          "urls": [
+            "https://www.nasa.gov/human-integration-design-handbook/",
+            "https://www.nasa.gov/reference/appendix-f-vol-2/"
+          ],
+          "license_spdx": "LicenseRef-US-Federal-Public",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_18f_guides",
+          "subdomain": "ux_methods",
+          "type": "git",
+          "repo": "https://github.com/18F/guides.git",
+          "branch": "main",
+          "include_globs": [
+            "content/ux-guide/**/*.md",
+            "content/methods/**/*.md"
+          ],
+          "license_spdx": "CC0-1.0",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "chunk_strategy": "card_atomic_or_heading"
+        },
+        {
+          "id": "hr_dfe_ur_manual",
+          "subdomain": "ux_methods",
+          "type": "git",
+          "repo": "https://github.com/DFE-Digital/user-research-new-manual.git",
+          "branch": "main",
+          "include_globs": [
+            "**/*.html",
+            "**/*.md"
+          ],
+          "exclude_globs": [
+            "**/node_modules/**",
+            "**/assets/**",
+            "**/logos/**"
+          ],
+          "license_spdx": "OGL-UK-3.0",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard",
+          "attribution_required": "Contains UK public sector information licensed under OGL v3.0"
+        },
+        {
+          "id": "hr_openstax_psych2e",
+          "subdomain": "ux_methods",
+          "type": "http_html",
+          "url": "https://socialsci.libretexts.org/Bookshelves/Psychology/Introductory_Psychology/Introductory_Psychology_2e_(OpenStax)",
+          "license_spdx": "CC-BY-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_hhs_remm_start",
+          "subdomain": "crisis_triage",
+          "type": "http_html",
+          "url": "https://remm.hhs.gov/",
+          "license_spdx": "LicenseRef-US-Public-Domain",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_pagerduty_ir",
+          "subdomain": "crisis_triage",
+          "type": "git",
+          "repo": "https://github.com/PagerDuty/incident-response-docs.git",
+          "branch": "master",
+          "include_globs": [
+            "docs/**/*.md"
+          ],
+          "license_spdx": "Apache-2.0",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "preserve_files": [
+            "LICENSE"
+          ]
+        },
+        {
+          "id": "hr_nist_sp800_61r3",
+          "subdomain": "crisis_triage",
+          "type": "http_pdf",
+          "url": "https://nvlpubs.nist.gov/nistpubs/specialpublications/nist.sp.800-61r3.pdf",
+          "license_spdx": "LicenseRef-US-Federal-Public",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "hr_who_iitt_noncommercial",
+          "subdomain": "crisis_triage",
+          "type": "http_pdf",
+          "url": "https://cdn.who.int/media/docs/default-source/integrated-health-services-(ihs)/csy/mass-casualty---iitt-a0.pdf?sfvrsn=4e8859_1",
+          "license_spdx": "CC-BY-NC-SA-3.0-IGO",
+          "commercial_ok": false,
+          "allow_derivatives": true,
+          "citation_mode": "non_commercial_only"
+        },
+        {
+          "id": "hr_nist_tn2276_phish_scale_academic",
+          "subdomain": "human_factors",
+          "type": "http_pdf",
+          "url": "https://nvlpubs.nist.gov/nistpubs/TechnicalNotes/NIST.TN.2276.pdf",
+          "license_spdx": "LicenseRef-NIST-Academic-Only",
+          "commercial_ok": false,
+          "allow_derivatives": false,
+          "citation_mode": "academic_only"
+        }
+      ]
+    },
+    "linux_foundation": {
+      "db_path": "rag/data/indices/linux_foundation.db",
+      "fts_tokenizer": "unicode61 remove_diacritics 2 tokenchars '-_'",
+      "rrf_weights": {
+        "vector": 0.9,
+        "bm25": 1.1,
+        "k": 60
+      },
+      "chunking": {
+        "target_tokens": 450,
+        "max_tokens": 600,
+        "overlap_tokens": 60
+      },
+      "query_instruction_en": "Instruct: Given a Linux sysadmin, kernel, OpenSSF security, or Cloud Native training question, retrieve authoritative documentation passages\nQuery: ",
+      "sources": [
+        {
+          "id": "lf_studio_formacion_local",
+          "subdomain": "studio_formacion",
+          "type": "local_dir",
+          "path": "rag/buckets/rag_formacion",
+          "include_globs": [
+            "**/*.md",
+            "**/*.yaml"
+          ],
+          "license_spdx": "CC-BY-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "citation_mode": "standard"
+        },
+        {
+          "id": "lf_kernel_docs",
+          "subdomain": "kernel_sysadmin",
+          "type": "git_sparse",
+          "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git",
+          "sparse_paths": [
+            "Documentation/admin-guide",
+            "Documentation/networking",
+            "Documentation/security",
+            "Documentation/trace",
+            "Documentation/process",
+            "Documentation/translations/sp_SP"
+          ],
+          "include_globs": [
+            "Documentation/**/*.rst"
+          ],
+          "license_spdx": "GPL-2.0-only",
+          "parse_spdx_header": true,
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "lfcs_domain_tagging": true
+        },
+        {
+          "id": "lf_openssf_best_practices",
+          "subdomain": "openssf_sec",
+          "type": "git",
+          "repo": "https://github.com/ossf/wg-best-practices-os-developers.git",
+          "branch": "main",
+          "include_globs": [
+            "docs/**/*.md"
+          ],
+          "license_spdx": "CC-BY-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": true
+        },
+        {
+          "id": "lf_openssf_osps_baseline",
+          "subdomain": "openssf_sec",
+          "type": "git",
+          "repo": "https://github.com/ossf/security-baseline.git",
+          "branch": "main",
+          "include_globs": [
+            "baseline/**/*.yaml"
+          ],
+          "license_spdx": "Apache-2.0",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "chunk_strategy": "yaml_control_atomic"
+        },
+        {
+          "id": "lf_openssf_lfd121",
+          "subdomain": "openssf_sec",
+          "type": "git",
+          "repo": "https://github.com/ossf/secure-sw-dev-fundamentals.git",
+          "branch": "main",
+          "include_globs": [
+            "docs/lfd121.md"
+          ],
+          "license_spdx": "CC-BY-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": true
+        },
+        {
+          "id": "lf_cncf_curriculum",
+          "subdomain": "cncf_cloud",
+          "type": "git",
+          "repo": "https://github.com/cncf/curriculum.git",
+          "branch": "main",
+          "include_globs": [
+            "*_Curriculum.pdf",
+            "*/README.md"
+          ],
+          "exclude_globs": [
+            "old-versions/**"
+          ],
+          "license_spdx": "CC-BY-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": true
+        },
+        {
+          "id": "lf_cncf_glossary_bilingual",
+          "subdomain": "cncf_cloud",
+          "type": "git",
+          "repo": "https://github.com/cncf/glossary.git",
+          "branch": "main",
+          "include_globs": [
+            "content/es/**/*.md",
+            "content/en/**/*.md"
+          ],
+          "license_spdx": "CC-BY-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": true,
+          "chunk_strategy": "glossary_term_atomic"
+        },
+        {
+          "id": "lf_cncf_tag_security",
+          "subdomain": "cncf_cloud",
+          "type": "git",
+          "repo": "https://github.com/cncf/tag-security.git",
+          "branch": "main",
+          "include_globs": [
+            "community/**/*.md"
+          ],
+          "license_spdx": "CC-BY-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": true
+        },
+        {
+          "id": "lf_opentelemetry_docs",
+          "subdomain": "cncf_obs_net",
+          "type": "git",
+          "repo": "https://github.com/open-telemetry/opentelemetry.io.git",
+          "branch": "main",
+          "include_globs": [
+            "content/**/*.md"
+          ],
+          "license_spdx": "CC-BY-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": true
+        },
+        {
+          "id": "lf_ebpf_docs",
+          "subdomain": "cncf_obs_net",
+          "type": "git",
+          "repo": "https://github.com/ebpf-io/ebpf.io-website.git",
+          "branch": "main",
+          "include_globs": [
+            "**/*.md"
+          ],
+          "exclude_globs": [
+            "README.md",
+            "CONTRIBUTING.md",
+            "node_modules/**"
+          ],
+          "license_spdx": "CC-BY-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": true
+        },
+        {
+          "id": "lf_prometheus_docs",
+          "subdomain": "cncf_obs_net",
+          "type": "git",
+          "repo": "https://github.com/prometheus/docs.git",
+          "branch": "main",
+          "include_globs": [
+            "**/*.md"
+          ],
+          "exclude_globs": [
+            "README.md",
+            "CONTRIBUTING.md"
+          ],
+          "license_spdx": "Apache-2.0",
+          "commercial_ok": true,
+          "allow_derivatives": true
+        },
+        {
+          "id": "lf_research_2025_2026",
+          "subdomain": "lf_research",
+          "type": "http_pdf_bundle",
+          "urls": [
+            "https://www.linuxfoundation.org/hubfs/Research%20Reports/2025GlobalSpotlight_Oct-27-2025%20V4.pdf",
+            "https://www.linuxfoundation.org/hubfs/Research%20Reports/lfr_sovereign_ai25_082525a.pdf",
+            "https://www.linuxfoundation.org/hubfs/Research%20Reports/2025%20Open%20Source%20ROI%20Survey%202.23.26.pdf",
+            "https://www.linuxfoundation.org/hubfs/Research%20Reports/Open%20Source%20and%20the%20Future%20of%20AI_Report_2026.pdf",
+            "https://www.linuxfoundation.org/hubfs/Research%20Reports/lfr_2026_cra_awareness_report_060826.pdf",
+            "https://www.linuxfoundation.org/hubfs/Research%20Reports/LFResearch_OpenSearch_Report_091126.pdf",
+            "https://www.linuxfoundation.org/hubfs/Research%20Reports/ZephyrTurns10_Report_Revised_051826.pdf"
+          ],
+          "license_spdx": "CC-BY-ND-4.0",
+          "commercial_ok": true,
+          "allow_derivatives": false,
+          "citation_mode": "verbatim_excerpt_only"
+        }
+      ]
+    },
+    "core": {
+      "db_path": "rag/data/indices/core.db",
+      "fts_tokenizer": "unicode61 remove_diacritics 2",
+      "rrf_weights": {
+        "vector": 1.15,
+        "bm25": 0.85,
+        "k": 60
+      },
+      "chunking": {
+        "target_tokens": 700,
+        "max_tokens": 900,
+        "overlap_tokens": 100
+      },
+      "query_instruction_en": "Instruct: Given a philosophical, ethical, literary, strategic, or AlaWise dialectical question, retrieve relevant passages from the Alawise classical library\nQuery: ",
+      "sources": [
+        {
+          "id": "core_studio_alawise_local",
+          "subdomain": "core_manifesto",
+          "type": "local_dir",
+          "path": "rag/buckets/rag_core",
+          "include_globs": [
+            "**/*.md",
+            "**/*.yaml"
+          ],
+          "license_spdx": "CC-BY-NC-SA-4.0",
+          "owner_1wise": true,
+          "commercial_ok": true,
+          "third_party_commercial_ok": false,
+          "allow_derivatives": true,
+          "citation_mode": "standard",
+          "attribution_required": "CopyLeft 2011 · https://www.alawise.es/1-s (CC BY-NC-SA 4.0)"
+        },
+        {
+          "id": "core_alawise_wp_library",
+          "subdomain": "core_literature_epic",
+          "type": "wp_rest_pages",
+          "wp_api_url": "https://www.alawise.es/wp-json/wp/v2/pages",
+          "fallback_urls": [
+            "https://www.alawise.es/1-s/",
+            "https://www.alawise.es/codigo-de-hammurabi/",
+            "https://www.alawise.es/el-arte-de-la-guerra/",
+            "https://www.alawise.es/el-principe/",
+            "https://www.alawise.es/on-the-art-of-war/",
+            "https://www.alawise.es/on-the-art-of-war/dellarte-della-guerra/",
+            "https://www.alawise.es/el-camino-del-wise/",
+            "https://www.alawise.es/el-camino-del-wise/the-way-of-the-wise/",
+            "https://www.alawise.es/el-camino-del-wise/the-tao-of-programming/",
+            "https://www.alawise.es/how-to-win-games-and-influence-destiny/",
+            "https://www.alawise.es/how-to-win-games-and-influence-destiny/how-to-win-games-and-influence-destiny-book-ii/",
+            "https://www.alawise.es/how-to-win-games-and-influence-destiny/the-book-of-changes/",
+            "https://www.alawise.es/how-to-win-games-and-influence-destiny/the-masters-of-destiny/",
+            "https://www.alawise.es/the-psychedelic-experience/",
+            "https://www.alawise.es/nostredame/",
+            "https://www.alawise.es/don-quijote-de-la-mancha/",
+            "https://www.alawise.es/divina-comedia/",
+            "https://www.alawise.es/kalevalan-runot/",
+            "https://www.alawise.es/midsummer-nights-dream/",
+            "https://www.alawise.es/if-si/",
+            "https://www.alawise.es/a-los-pies-del-maestro/",
+            "https://www.alawise.es/el-profeta/",
+            "https://www.alawise.es/kempis/",
+            "https://www.alawise.es/the-light-of-asia/",
+            "https://www.alawise.es/rig-vedas/",
+            "https://www.alawise.es/ezequiel/"
+          ],
+          "license_spdx": "CC-BY-NC-SA-4.0",
+          "owner_1wise": true,
+          "commercial_ok": true,
+          "third_party_commercial_ok": false,
+          "allow_derivatives": true,
+          "citation_mode": "standard",
+          "attribution_required": "CopyLeft 2011 · https://www.alawise.es/1-s (CC BY-NC-SA 4.0)",
+          "notes": "Auto-discovers every published book on www.alawise.es (including Divina Commedia, De imitatione Christi, Les Fleurs du Mal, and future editions) via WordPress REST API with direct HTML fallback."
+        }
+      ],
+      "catalog_books": [
+        {
+          "id": "core_alawise_1s",
+          "title": "Alawise : Otra forma de decir cautela",
+          "subdomain": "core_manifesto",
+          "lang": "es",
+          "url": "https://www.alawise.es/1-s/",
+          "verified_url": true,
+          "theme": "Principios fundacionales de Alawise (cautela, arquitectura, créditos, OpenMinds)."
+        },
+        {
+          "id": "core_hammurabi",
+          "title": "Código de Hammurabi",
+          "subdomain": "core_strategy_governance",
+          "lang": "es",
+          "url": "https://www.alawise.es/codigo-de-hammurabi/",
+          "verified_url": true,
+          "theme": "Codificación legal arcaica, proporcionalidad, prueba testimonial y contratos."
+        },
+        {
+          "id": "core_arte_guerra_suntzu",
+          "title": "El Arte de la Guerra (Sun Tzu)",
+          "subdomain": "core_strategy_governance",
+          "lang": "es",
+          "url": "https://www.alawise.es/el-arte-de-la-guerra/",
+          "verified_url": true,
+          "theme": "Estrategia sistémica, asimetría, inteligencia previa y economía de medios."
+        },
+        {
+          "id": "core_el_principe",
+          "title": "El Príncipe (Nicolás Maquiavelo)",
+          "subdomain": "core_strategy_governance",
+          "lang": "es",
+          "url": "https://www.alawise.es/el-principe/",
+          "verified_url": true,
+          "theme": "Realismo político, virtù, fortuna y conservación de instituciones."
+        },
+        {
+          "id": "core_on_art_of_war",
+          "title": "On «The Art Of War» (Niccolò Machiavelli)",
+          "subdomain": "core_strategy_governance",
+          "lang": "en",
+          "url": "https://www.alawise.es/on-the-art-of-war/",
+          "verified_url": true,
+          "theme": "Tratado dialógico sobre disciplina, organización y arquitectura defensiva (EN)."
+        },
+        {
+          "id": "core_dellarte_guerra",
+          "title": "Dell'arte della guerra (Niccolò Machiavelli)",
+          "subdomain": "core_strategy_governance",
+          "lang": "it",
+          "url": "https://www.alawise.es/on-the-art-of-war/dellarte-della-guerra/",
+          "verified_url": true,
+          "theme": "Edición italiana original de Dell'arte della guerra (Libros I–VII)."
+        },
+        {
+          "id": "core_camino_wise",
+          "title": "El Camino Del Wise (Tao Te Ching)",
+          "subdomain": "core_tao_systems",
+          "lang": "es",
+          "url": "https://www.alawise.es/el-camino-del-wise/",
+          "verified_url": true,
+          "theme": "Tao con nombre y sin nombre, no-acción eficaz (wu wei) y equilibrio dinámico."
+        },
+        {
+          "id": "core_way_of_wise",
+          "title": "The Way Of The Wise (Tao Te Ching)",
+          "subdomain": "core_tao_systems",
+          "lang": "en",
+          "url": "https://www.alawise.es/el-camino-del-wise/the-way-of-the-wise/",
+          "verified_url": true,
+          "theme": "Versión inglesa paralela del Tao para contraste semántico bilingüe."
+        },
+        {
+          "id": "core_tao_programming",
+          "title": "The Tao of Programming (Geoffrey James)",
+          "subdomain": "core_tao_systems",
+          "lang": "en",
+          "url": "https://www.alawise.es/el-camino-del-wise/the-tao-of-programming/",
+          "verified_url": true,
+          "theme": "Principio de menor asombro, simplicidad estructural, tiempo/espacio y artesanía del código."
+        },
+        {
+          "id": "core_win_games_1",
+          "title": "How to win games and influence destiny (Book I)",
+          "subdomain": "core_destiny_dialectics",
+          "lang": "en",
+          "url": "https://www.alawise.es/how-to-win-games-and-influence-destiny/",
+          "verified_url": true,
+          "theme": "Teoría de juegos aplicada a la conciencia, atención y estrategia personal."
+        },
+        {
+          "id": "core_win_games_2",
+          "title": "How to win games and influence destiny (Book II)",
+          "subdomain": "core_destiny_dialectics",
+          "lang": "en",
+          "url": "https://www.alawise.es/how-to-win-games-and-influence-destiny/how-to-win-games-and-influence-destiny-book-ii/",
+          "verified_url": true,
+          "theme": "The Conscious Universe, mínimo esfuerzo y lectura de ciclos."
+        },
+        {
+          "id": "core_book_of_changes",
+          "title": "The Book of Changes (Book III / I Ching)",
+          "subdomain": "core_destiny_dialectics",
+          "lang": "en",
+          "url": "https://www.alawise.es/how-to-win-games-and-influence-destiny/the-book-of-changes/",
+          "verified_url": true,
+          "theme": "Combinatoria de mutaciones, hexagramas y modelado de transiciones de estado."
+        },
+        {
+          "id": "core_masters_destiny",
+          "title": "The Masters of Destiny (Book IV)",
+          "subdomain": "core_destiny_dialectics",
+          "lang": "en",
+          "url": "https://www.alawise.es/how-to-win-games-and-influence-destiny/the-masters-of-destiny/",
+          "verified_url": true,
+          "theme": "Cuatro niveles de maestría (principiante a experto que computa, corrige y ajusta), ética y claridad."
+        },
+        {
+          "id": "core_psychedelic_exp",
+          "title": "The Psychedelic Experience",
+          "subdomain": "core_destiny_dialectics",
+          "lang": "en",
+          "url": "https://www.alawise.es/the-psychedelic-experience/",
+          "verified_url": true,
+          "theme": "Estados de conciencia, set & setting y navegación fenomenológica (adaptación del Bardo Thodol)."
+        },
+        {
+          "id": "core_nostredame",
+          "title": "Nostredame (Les Prophéties / Epístola a César)",
+          "subdomain": "core_destiny_dialectics",
+          "lang": "fr",
+          "url": "https://www.alawise.es/nostredame/",
+          "verified_url": true,
+          "theme": "Cuartetas y epístola en francés clásico; lectura hermenéutica y ambigüedad simbólica."
+        },
+        {
+          "id": "core_quijote",
+          "title": "Don Quijote de la Mancha (Miguel de Cervantes)",
+          "subdomain": "core_literature_epic",
+          "lang": "es",
+          "url": "https://www.alawise.es/don-quijote-de-la-mancha/",
+          "verified_url": true,
+          "theme": "Realidad vs. ficción, ironía dialógica, ética caballeresca y lengua castellana."
+        },
+        {
+          "id": "core_divina_comedia_es",
+          "title": "Divina Comedia (Dante Alighieri — ES)",
+          "subdomain": "core_literature_epic",
+          "lang": "es",
+          "url": "https://www.alawise.es/divina-comedia/",
+          "verified_url": true,
+          "theme": "Infierno, Purgatorio y Paraíso; arquitectura moral y alegoría en castellano."
+        },
+        {
+          "id": "core_divina_commedia_it",
+          "title": "Divina Commedia (Dante Alighieri — IT/Toscano)",
+          "subdomain": "core_literature_epic",
+          "lang": "it",
+          "url": "https://www.alawise.es/wp-json/wp/v2/pages?search=Divina+Commedia",
+          "verified_url": false,
+          "theme": "Texto original toscano listado en el menú de alawise.es (slug resuelto vía WP REST API)."
+        },
+        {
+          "id": "core_kalevala",
+          "title": "Kalevalan runot (Elias Lönnrot)",
+          "subdomain": "core_literature_epic",
+          "lang": "fi",
+          "url": "https://www.alawise.es/kalevalan-runot/",
+          "verified_url": true,
+          "theme": "Epopeya finlandesa y tradición oral en cantos rúnicos."
+        },
+        {
+          "id": "core_midsummer",
+          "title": "Midsummer Night's Dream (William Shakespeare)",
+          "subdomain": "core_literature_epic",
+          "lang": "en",
+          "url": "https://www.alawise.es/midsummer-nights-dream/",
+          "verified_url": true,
+          "theme": "Ilusión, teatro dentro del teatro y transformación perceptiva."
+        },
+        {
+          "id": "core_fleurs_du_mal",
+          "title": "Les Fleurs du Mal (Charles Baudelaire)",
+          "subdomain": "core_literature_epic",
+          "lang": "fr",
+          "url": "https://www.alawise.es/wp-json/wp/v2/pages?search=Fleurs+du+Mal",
+          "verified_url": false,
+          "theme": "Poética francesa y tensión estética listada en el menú de alawise.es (slug resuelto vía WP REST API)."
+        },
+        {
+          "id": "core_if_si",
+          "title": "If – Si (Rudyard Kipling)",
+          "subdomain": "core_literature_epic",
+          "lang": "es",
+          "url": "https://www.alawise.es/if-si/",
+          "verified_url": true,
+          "theme": "Templanza, criterio propio bajo presión y resiliencia bilingüe (EN/ES)."
+        },
+        {
+          "id": "core_pies_maestro",
+          "title": "A los pies del maestro (Alcyone / Krishnamurti)",
+          "subdomain": "core_ethics_contemplation",
+          "lang": "es",
+          "url": "https://www.alawise.es/a-los-pies-del-maestro/",
+          "verified_url": true,
+          "theme": "Discernimiento, ausencia de deseo egoísta, buena conducta y amor como disciplina práctica."
+        },
+        {
+          "id": "core_el_profeta",
+          "title": "El Profeta (Kahlil Gibran)",
+          "subdomain": "core_ethics_contemplation",
+          "lang": "es",
+          "url": "https://www.alawise.es/el-profeta/",
+          "verified_url": true,
+          "theme": "Diálogos sobre ley, libertad, razón, pasión, trabajo y enseñanza."
+        },
+        {
+          "id": "core_kempis_es",
+          "title": "Imitación de Cristo (Tomás de Kempis — ES)",
+          "subdomain": "core_ethics_contemplation",
+          "lang": "es",
+          "url": "https://www.alawise.es/kempis/",
+          "verified_url": true,
+          "theme": "Humildad intelectual, lectura sin prejuicio de reputación y disciplina interior."
+        },
+        {
+          "id": "core_kempis_la",
+          "title": "De imitatione Christi (Tomás de Kempis — LA)",
+          "subdomain": "core_ethics_contemplation",
+          "lang": "la",
+          "url": "https://www.alawise.es/wp-json/wp/v2/pages?search=imitatione+Christi",
+          "verified_url": false,
+          "theme": "Texto original latino listado en el menú de alawise.es (slug resuelto vía WP REST API)."
+        },
+        {
+          "id": "core_light_of_asia",
+          "title": "The Light of Asia (Edwin Arnold)",
+          "subdomain": "core_ethics_contemplation",
+          "lang": "en",
+          "url": "https://www.alawise.es/the-light-of-asia/",
+          "verified_url": true,
+          "theme": "Poema narrativo sobre la vida, renuncia y ética compasiva de Siddhartha Gautama."
+        },
+        {
+          "id": "core_rig_vedas",
+          "title": "Rig Vedas",
+          "subdomain": "core_ethics_contemplation",
+          "lang": "en",
+          "url": "https://www.alawise.es/rig-vedas/",
+          "verified_url": true,
+          "theme": "Himnos védicos arcaicos, cosmología y orden cósmico (ṛta)."
+        },
+        {
+          "id": "core_ezequiel",
+          "title": "Ezequiel",
+          "subdomain": "core_ethics_contemplation",
+          "lang": "es",
+          "url": "https://www.alawise.es/ezequiel/",
+          "verified_url": true,
+          "theme": "Texto profético clásico, visiones simbólicas y responsabilidad individual."
+        }
+      ]
+    }
+  }
+}
