@@ -246,8 +246,8 @@ export function IntroScreen({
       bookFullText: fullText || undefined,
       bookChapters: attachedBookChapters.length > 0 ? attachedBookChapters : undefined,
       bookChoices: attachedBookChoices.length > 0 ? attachedBookChoices : undefined,
-      teamName: teamName || undefined,
-      teamMembers: members.length > 0 ? members : undefined,
+      teamName: mod_eqp && teamName ? teamName : undefined,
+      teamMembers: mod_eqp && members.length > 0 ? members : undefined,
       extraData: attachedExtraData,
     };
   };
@@ -265,10 +265,10 @@ export function IntroScreen({
             setBookMode('importar');
             setAttachedBookTitle(extracted.bookTitle || file.name.replace(/\.json$/i, ''));
             setAttachedBookEdition(extracted.bookEdition || '');
-            if (extracted.teamName) {
+            if (mod_eqp && extracted.teamName) {
               setAttachedTeamName(extracted.teamName);
             }
-            if (extracted.teamMembers?.length) {
+            if (mod_eqp && extracted.teamMembers?.length) {
               setAttachedTeamMembers(extracted.teamMembers.join(', '));
               setShowTeamMembersInput(true);
             }
@@ -288,20 +288,7 @@ export function IntroScreen({
               setBookKeyInput(jsonKey.trim());
               setAccessMode('clave');
             }
-            const jsonAlias =
-              typeof parsed.alias === 'string'
-                ? parsed.alias
-                : typeof parsed.usuario === 'string'
-                  ? parsed.usuario
-                  : typeof parsed.nombre_usuario === 'string'
-                    ? parsed.nombre_usuario
-                    : typeof parsed.username === 'string'
-                      ? parsed.username
-                      : '';
-            if (jsonAlias.trim() && !aliasInput.trim()) {
-              setAliasInput(jsonAlias.trim().slice(0, 36));
-              setUsernameConfirmed(false);
-            }
+            // Never auto-import personal aliases from downloaded JSON. Only non-identifying reading key is filled above.
 
             setAttachedFileName(file.name);
             setAttachedFileNote(
@@ -350,7 +337,7 @@ export function IntroScreen({
       .map((m) => m.trim())
       .filter(Boolean)
       .slice(0, 20);
-    setAliasInput(resolvedAlias);
+    if (mod_eqp) setNomPrm(resolvedAlias);
     setUsernameConfirmed(true);
     setAccessMode('demo');
     setBookMode('demo');
@@ -373,14 +360,20 @@ export function IntroScreen({
   const handleSubmitEntry = (e: FormEvent) => {
     e.preventDefault();
 
-    // 1) Confirmación de nombre de usuario
-    if (trimmedAlias.length < 2) {
-      setGateError('Paso 1 pendiente: escribe tu nombre de usuario (al menos 2 caracteres) antes de entrar.');
-      return;
-    }
-    if (!usernameConfirmed) {
-      setGateError('Paso 1 pendiente: pulsa «Confirmar nombre» para sellar tu nombre de usuario en la partida.');
-      return;
+    // 1) Validate permanent pseudonym + consent strictly when Team Setup applies.
+    if (mod_eqp) {
+      if (trimmedAlias.length < 2) {
+        setGateError('Paso 1 pendiente: escribe un seudónimo de equipo (al menos 2 caracteres, sin datos personales).');
+        return;
+      }
+      if (!cns_men) {
+        setGateError('Paso 1 pendiente: confirma el aviso de privacidad antes de usar un seudónimo de equipo.');
+        return;
+      }
+      if (!usernameConfirmed) {
+        setGateError('Paso 1 pendiente: pulsa «Confirmar» para sellar el seudónimo de equipo.');
+        return;
+      }
     }
 
     // 2) Clave de acceso u opción Demo (o Billete 4.3)
@@ -700,9 +693,9 @@ export function IntroScreen({
                       <input
                         id="entry-username"
                         type="text"
-                        value={aliasInput}
+                        value={nom_prm}
                         onChange={(e) => {
-                          setAliasInput(e.target.value);
+                          setNomPrm(e.target.value);
                           setUsernameConfirmed(false);
                           setGateError(null);
                         }}
@@ -1598,4 +1591,5 @@ export function IntroScreen({
     </div>
   );
 }
+
 
