@@ -314,13 +314,13 @@ const DEFAULT_EXCALIBUR_LOCAL_MODELS: Record<ExcaliburLocalModelId, ExcaliburLoc
   },
   local_qwen: {
     id: 'local_qwen',
-    name: 'Excalibur · Qwen3 4B',
-    vendor: 'llama-server (17002)',
+    name: 'Excalibur · Qwen3 4B (RETIRADO)',
+    vendor: 'llama-server (17002) — modelo retirado',
     protocol: 'openai_compat',
     envKeyName: '',
     defaultModel: 'Qwen3-4B-Q4_K_M.gguf',
     defaultBaseUrl: 'http://127.0.10.1:17002/v1',
-    role: 'Motor de Historias (Mariane · Pasarela · RAG completo rag/qwen/)',
+    role: 'RETIRADO — tareas delegadas a local_deepseek',
   },
   local_deepseek: {
     id: 'local_deepseek',
