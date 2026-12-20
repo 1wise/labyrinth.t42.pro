@@ -423,7 +423,7 @@ const FOX_GEMINI_MODEL = (fileConfig.zorro_ia?.geminiModel || 'gemini-4-hydrogen
 /** Timeout al límite PHP (5 minutos = 300s) para los llama-server locales de Excalibur */
 const LOCAL_LLM_TIMEOUT_MS = Math.max(
   30000,
-  Math.min(600000, Number(process.env.LOCAL_LLM_TIMEOUT_MS || 300000) || 300000),
+  Math.min(600000, Number(process.env.LOCAL_LLM_TIMEOUT_MS || 480000) || 480000),
 );
 const LOCAL_LLM_TIMEOUT_SEC = Math.round(LOCAL_LLM_TIMEOUT_MS / 1000);
 const SCENE_IMAGE_MODEL = 'gemini-3.1-flash-lite-image';
@@ -2386,7 +2386,7 @@ async function startServer() {
       }
       const apiKey = (process.env.ASK_JEEVES_API_KEY || '').trim();
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 18000);
+      const timeout = setTimeout(() => controller.abort(), 480000);
       try {
         const resp = await fetch(`${ASK_JEEVES_API_BASE}/chat/completions`, {
           method: 'POST',
@@ -2433,7 +2433,7 @@ async function startServer() {
 
     const apiKey = (process.env[provider.envKeyName] || '').trim();
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 18000);
+    const timeout = setTimeout(() => controller.abort(), 480000);
     try {
       if (provider.protocol === 'anthropic') {
         const resp = await fetch(`${provider.defaultBaseUrl.replace(/\/+$/, '')}/messages`, {
@@ -2584,8 +2584,8 @@ Reglas estrictas de contexto:
       const userPrompt = `Pruebas adjuntas:\n${evidenceBlock}\n\nPregunta del participante:\n"${prompt}"`;
 
       if (providerId === 'excalibur_local') {
-        req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
-        res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
+        req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 120000);
+        res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 120000);
         const spec =
           voiceId === 'maria'
             ? EXCALIBUR_LOCAL_MODELS.local_gpt_oss
@@ -2805,8 +2805,8 @@ Reglas:
       const userAuditInput = `Pilares ya resueltos: ${resolvedPillars.join(', ') || 'ninguno'}\nPendientes: ${remainingPillars.join(', ') || 'ninguno'}\nPruebas adjuntas:\n${evidenceSummary}\n\nArgumento:\n"${message}"`;
 
       if (providerId === 'excalibur_local') {
-        req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
-        res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
+        req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 120000);
+        res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 120000);
         const llmRes = await callExcaliburLlamaServer({
           spec: EXCALIBUR_LOCAL_MODELS.local_gemma,
           systemPrompt: `${systemInstruction}\nDevuelve SOLO JSON: {"reply":"...","newlyResolvedPillars":["id"],"pluginMood":"cauteloso|defensivo|vacilante|sereno","nextHint":"...","surrendered":false}`,
@@ -3525,8 +3525,8 @@ Reglas:
   }
 
   app.post('/api/fox-guide', async (req, res) => {
-    req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
-    res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
+    req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 120000);
+    res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 120000);
     const body = (req.body || {}) as {
       guidance?: string;
       engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
@@ -3822,8 +3822,8 @@ Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedComman
 
   // ── Protocolo v2: Reescritura auténtica a cada jugada (Mariane=Qwen:17002 Motor de Historias + RAG completo, Puck=GPT-OSS:17005, Miniyo.v2=Gemma:17001, o Conjunto) ──
   app.post('/api/book-rewrite-v2', async (req, res) => {
-    req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
-    res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
+    req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 120000);
+    res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 120000);
     const body = (req.body || {}) as {
       voice?: 'Mariane' | 'Puck' | 'Miniyo.v2' | 'Conjunto';
       engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
@@ -4592,8 +4592,8 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
   }
 
   app.post('/api/scene-image-v3', async (req, res) => {
-    req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
-    res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
+    req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 120000);
+    res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 120000);
     try {
       const body = (req.body || {}) as {
         trainingProfile?: string;
@@ -5748,8 +5748,8 @@ Devuelve SOLO JSON válido:
   }
 
   app.post('/api/reinvent-scene-v3', async (req, res) => {
-    req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
-    res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
+    req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 120000);
+    res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 120000);
     const outcome = await executeReinventSceneV3((req.body || {}) as ReinventSceneV3RequestBody);
     if (!outcome.ok) {
       res.status(outcome.status).json({
@@ -5959,10 +5959,10 @@ Devuelve SOLO JSON válido:
     );
   });
   // Alinear timeouts del servidor Node con el límite PHP de 5 minutos (300s) + margen
-  httpServer.requestTimeout = LOCAL_LLM_TIMEOUT_MS + 15000;
-  httpServer.headersTimeout = LOCAL_LLM_TIMEOUT_MS + 10000;
+  httpServer.requestTimeout = LOCAL_LLM_TIMEOUT_MS + 120000;
+  httpServer.headersTimeout = LOCAL_LLM_TIMEOUT_MS + 125000;
   httpServer.keepAliveTimeout = 65000;
-  httpServer.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
+  httpServer.setTimeout(LOCAL_LLM_TIMEOUT_MS + 120000);
 }
 
 startServer().catch((err) => {
