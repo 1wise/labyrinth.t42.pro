@@ -78,7 +78,7 @@ export function LabyrinthTransitionOverlay({
   const engines = [
     {
       key: 'qwen' as const,
-      name: 'Mariane · Qwen (:17002)',
+      name: 'Mariane · DeepSeek · Confucio (:17003)',
       role: 'Motor de Historias + RAG completo + libro íntegro',
       st: engineStates.qwen,
     },

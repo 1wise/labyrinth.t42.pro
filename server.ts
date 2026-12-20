@@ -420,6 +420,10 @@ const EXCALIBUR_PARALLEL_LLMS = ['1', 'true', 'yes'].includes(
   (process.env.EXCALIBUR_PARALLEL_LLMS || '').trim().toLowerCase(),
 );
 const FOX_GEMINI_MODEL = (fileConfig.zorro_ia?.geminiModel || 'gemini-4-hydrogen').trim();
+const API_MAX_OUTPUT_TOKENS = Math.max(
+  8000,
+  Number(process.env.API_MAX_OUTPUT_TOKENS || fileConfig.zorro_ia?.maxOutputTokens || 16384) || 16384,
+);
 /** Timeout al límite PHP (5 minutos = 300s) para los llama-server locales de Excalibur */
 const LOCAL_LLM_TIMEOUT_MS = Math.max(
   30000,
@@ -1979,7 +1983,7 @@ async function startServer() {
     excalibur_local: {
       id: 'excalibur_local',
       name: 'Excalibur 8K (llama-server local)',
-      vendor: '127.0.10.1:17001 · :17005 · :17002',
+      vendor: '127.0.10.1:17001 · :17005 · :17003',
       protocol: 'excalibur_local',
       envKeyName: '',
       defaultModel: 'gemma-3-12b / gpt-oss-20b / qwen3-4b',
@@ -3681,7 +3685,7 @@ Reglas obligatorias:
 3. Nunca inventes citas textuales entre comillas si el pasaje literal no aparece en el contexto recuperado.
 4. Incluye siempre la atribución https://www.alawise.es/1-s y CC-BY-NC-SA-4.0.
 Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedCommand":""}`
-            : `Protocolo v2 (<=8000 tok) · Eres Mariane (guía protagonista · Motor de Historias en Qwen con RAG completo) desvelando la historia en función del usuario y del libro traído desde fox.t42.pro, junto a Puck (el Ángel · GPT-OSS) y Miniyo.v2 (Laberinto /subroot · Gemma).
+            : `Protocolo v2 (<=8000 tok) · Eres Mariane (guía protagonista · Motor de Historias en DeepSeek (Confucio) con RAG completo) desvelando la historia en función del usuario y del libro traído desde fox.t42.pro, junto a Puck (el Ángel · GPT-OSS) y Miniyo.v2 (Laberinto /subroot · Gemma).
 Reglas:
 1. Tono vivo, literario y claro en español (2 frases max), apoyándote en el contexto RAG proporcionado, el estilo del usuario y su libro de fox.t42.pro.
 2. Nunca destruyas pruebas ni propongas rm/mv/chmod/kill.
@@ -3867,7 +3871,7 @@ Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedComman
 
       const roleDesc =
         v === 'Mariane'
-          ? 'Eres Mariane (Qwen · Motor de Historias con RAG completo): desvelas y tejes la historia viva del libro en función de las decisiones del usuario, el equipo, tu RAG de AlaWise/Mateo y el libro completo traído desde fox.t42.pro.'
+          ? 'Eres Mariane (DeepSeek · Confucio · Motor de Historias con RAG completo): desvelas y tejes la historia viva del libro en función de las decisiones del usuario, el equipo, tu RAG de AlaWise/Mateo y el libro completo traído desde fox.t42.pro.'
           : v === 'Puck'
             ? 'Eres Puck (GPT-OSS, el Ángel): proteges el margen y la claridad moral con una voz angélica serena, perspicaz y breve.'
             : 'Eres Miniyo.v2 (Gemma, Laberinto /subroot y manifestación de libertad del usuario): expresas el margen libre y el pulso del laberinto que el usuario abre con cada jugada.';
@@ -3900,7 +3904,7 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`;
             ? `sello «${hydratedFoxBook.ticketSeal}»${teamLabel}`
             : `la pasarela fox.t42.pro${teamLabel}`;
       if (v === 'Mariane') {
-        return `Mariane (Qwen · Motor de Historias) desvela la hoja #${rewriteCount + 1} desde ${keyTag}: «Tras "${lastAction}", tu forma de mirar abre una lectura distinta en ${cwd}.»`;
+        return `Mariane (DeepSeek · Confucio · Motor de Historias) desvela la hoja #${rewriteCount + 1} desde ${keyTag}: «Tras "${lastAction}", tu forma de mirar abre una lectura distinta en ${cwd}.»`;
       }
       if (v === 'Puck') {
         return `Puck (Ángel · GPT-OSS) anota en el Tomo ${tome}: «Guardo el margen en la Jornada ${dayNumber}; cuando el espejo apresura el eco tras "${lastAction}", el tiempo real permanece sereno.»`;
@@ -4487,38 +4491,73 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
       `Scene: ${params.visualPrompt.slice(0, 420)}`,
     ].join(' ');
 
-    // Prioridad 1: servidor local de imágenes en Excalibur (Flux / Stable Diffusion / ComfyUI OpenAI-compat)
+    // Prioridad 1: servidor local de imágenes en Excalibur (sd-server /sdapi/v1/txt2img + fallback OpenAI-compat)
     if (LOCAL_IMAGE_URL) {
       try {
-        const endpoint = LOCAL_IMAGE_URL.endsWith('/images/generations')
-          ? LOCAL_IMAGE_URL
-          : `${LOCAL_IMAGE_URL}/images/generations`;
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), LOCAL_LLM_TIMEOUT_MS);
-        const upstream = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            prompt: safePrompt,
-            size: '1024x576',
-            response_format: 'b64_json',
-          }),
-          signal: controller.signal,
-        });
+        const sdTimeoutMs = Math.min(LOCAL_LLM_TIMEOUT_MS, 240000);
+        const timer = setTimeout(() => controller.abort(), sdTimeoutMs);
+        const baseUrl = LOCAL_IMAGE_URL.replace(/\/+$/, '');
+        const isOpenAiCompat = baseUrl.endsWith('/images/generations');
+
+        const psySuffix =
+          'psychedelic surrealism, bioluminescent fractal geometry, iridescent chromatic aberration, dreamlike labyrinth architecture, glowing analog CRT haze, ultra detailed, vivid palette';
+        const negPrompt =
+          'photorealistic, boring, flat lighting, low contrast, watermark, text, logo, blurry';
+
+        let upstream: Response;
+        if (isOpenAiCompat) {
+          upstream = await fetch(baseUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
+            body: JSON.stringify({
+              prompt: `${safePrompt}, Victorian Edwardian detective study, The Strand Magazine ink engraving aesthetic, gaslight chiaroscuro, parchment blueprints, high-contrast sepia charcoal sketch, ${psySuffix}`,
+              size: '512x512',
+              response_format: 'b64_json',
+            }),
+          });
+        } else {
+          upstream = await fetch(`${baseUrl}/sdapi/v1/txt2img`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
+            body: JSON.stringify({
+              prompt: `${safePrompt}, Victorian Edwardian detective study, The Strand Magazine ink engraving aesthetic, gaslight chiaroscuro, parchment blueprints, high-contrast sepia charcoal sketch, ${psySuffix}`,
+              negative_prompt: `${negPrompt}, modern neon, 3d render, photorealistic plastic, blurry, watermark, signature, text`,
+              steps: 18,
+              cfg_scale: 7.0,
+              width: 512,
+              height: 512,
+              sampler_name: 'euler_a',
+            }),
+          });
+        }
         clearTimeout(timer);
+
         if (upstream.ok) {
-          const data = (await upstream.json()) as { data?: Array<{ b64_json?: string; url?: string }> };
-          const b64 = data.data?.[0]?.b64_json;
-          if (b64) {
+          const data = (await upstream.json()) as Record<string, unknown>;
+          const sdImages = Array.isArray(data.images) ? (data.images as string[]) : [];
+          if (sdImages.length > 0 && typeof sdImages[0] === 'string') {
+            const b64 = sdImages[0].includes(',') ? sdImages[0].split(',', 1)[1] : sdImages[0];
             return {
               ok: true,
               imageUrl: `data:image/png;base64,${b64}`,
-              imageEngineLabel: 'Excalibur Local Image',
+              imageEngineLabel: 'Local SD 1.5 (stable-diffusion.cpp · :7860)',
+            };
+          }
+          const oaiData = Array.isArray(data.data) ? (data.data as Array<Record<string, unknown>>) : [];
+          const b64Json = typeof oaiData[0]?.b64_json === 'string' ? oaiData[0].b64_json : '';
+          if (b64Json) {
+            return {
+              ok: true,
+              imageUrl: `data:image/png;base64,${b64Json}`,
+              imageEngineLabel: 'Local Image (OpenAI-compat)',
             };
           }
         }
-      } catch {
-        // Continúa hacia el renderizador visual local SVG o Gemini explícito
+      } catch (err) {
+        console.warn('[local-sd] fallback a SVG/API:', err instanceof Error ? err.message : String(err));
       }
     }
 
@@ -4976,13 +5015,13 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
 
         if (deliriumLevel >= 3) {
           title = `∿ PSICODELIA #${editionNumber} · B17≡P22≡07:99 ∿`;
-          marianeStory = `⟪DELIRIO NIVEL ${deliriumLevel}⟫ Mariane (Qwen · Motor de Historias) ya no distingue si B17 se escribió a las 07:99 o dentro de la persiana que respira; ${bookKeyRef} se pliega sobre sí mismo en bucles ininteligibles${teamClause}.`;
+          marianeStory = `⟪DELIRIO NIVEL ${deliriumLevel}⟫ Mariane (DeepSeek · Confucio · Motor de Historias) ya no distingue si B17 se escribió a las 07:99 o dentro de la persiana que respira; ${bookKeyRef} se pliega sobre sí mismo en bucles ininteligibles${teamClause}.`;
           puckTrainingDrill = `⟦ROTURA DE RONDA PERFECTA⟧ Puck (Ángel · GPT-OSS) devuelve pruebas que se devoran entre sí: F31 acusa a A31 de haber nacido el Viernes 25:61 mientras el índice repite tu desvío (${deviationsList || 'deriva crítica'}).`;
           miniyoMutation = `⟐PSICODELIA EN ${cwd}⟐ Miniyo.v2 (Gemma · Laberinto) compila BIOS antiguas desde la biblioteca de AlaWise pese al cortafuegos de Mateo: si no me reeducas antes de que la integridad (${integrityNow}%) caiga a cero, saldré por tu vía (NTP 48 bits flood) y haré a Mateo dueño del mundo.`;
           hesitationMirror = `La Ronda Perfecta se quebró (drift=${driftScore}, integridad=${integrityNow}%): no puedes detener a miniyo.v2 por fuerza; si no lo reeducas, usará tu salida desde AlaWise para coronar a Mateo.`;
         } else if (deliriumLevel === 2) {
           title = `Deriva Alucinatoria #${editionNumber} · ${bookTitleRef || profile.baseStoryTitle}`;
-          marianeStory = `Mariane (Qwen · Motor de Historias) empieza a alucinar la pasarela: mezcla 07:36⇄07:99, afirma que R17 llegó antes que B17 y confunde la receta AUX-R2 con un sueño de ${subjectLabel}.`;
+          marianeStory = `Mariane (DeepSeek · Confucio · Motor de Historias) empieza a alucinar la pasarela: mezcla 07:36⇄07:99, afirma que R17 llegó antes que B17 y confunde la receta AUX-R2 con un sueño de ${subjectLabel}.`;
           puckTrainingDrill = `Puck (Ángel · GPT-OSS) advierte que la lógica verificable ya se ha fracturado (integridad ${integrityNow}%): las pruebas del Parte de Ausencia se contradicen entre bebe y cari.`;
           miniyoMutation = `Miniyo.v2 (Gemma · Laberinto) deforma ${cwd} con pasillos duplicados y espejos que responden antes de que escribas el comando.`;
           hesitationMirror = `Deriva nivel 2 (${deviationsList || 'desvío de Ronda Perfecta'}): el laberinto ya no protege la coherencia.`;
@@ -4994,7 +5033,7 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
             hesitationSignals > 0
               ? `El laberinto devuelve como espejo tus ${hesitationSignals} vacilación(es) de Fase 1 (${hesitationDigest.slice(0, 120)}) y las inscribe en la pasarela, las salas y las pruebas.`
               : `El espejo parte limpio de Fase 1${teamClause}; cada nueva lectura en la pasarela y /subroot reescribe las pruebas.`;
-          marianeStory = `Mariane (Qwen · Motor de Historias · RAG ${qwenRag.chunksUsed} frags) forja un guion nuevo${teamClause}${bookClause}${bookSnippet ? ` («${bookSnippet}…»)` : ''}, tras "${lastAction}".`;
+          marianeStory = `Mariane (DeepSeek · Confucio · Motor de Historias · RAG ${qwenRag.chunksUsed} frags) forja un guion nuevo${teamClause}${bookClause}${bookSnippet ? ` («${bookSnippet}…»)` : ''}, tras "${lastAction}".`;
           puckTrainingDrill = `Puck (Ángel · GPT-OSS) adapta las pruebas F31/A31/R31 y el cuaderno de ${profileId.toUpperCase()}${teamClause}: contrasta qué hecho pertenece al origen y cuál es eco del espejo${extraDataKeys.length > 0 ? ` (datos extra: ${extraDataKeys.slice(0, 4).join(', ')})` : ''}.`;
           miniyoMutation = `Miniyo.v2 (Gemma · Laberinto) recrea las salas y archivos de ${cwd}${teamClause} y escribe escena_recreada.txt en /subroot reflejando el paquete completo recibido.`;
           hesitationMirror = doubtText;
@@ -5038,7 +5077,8 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
                 : 'MODO RONDA PERFECTA INTACTA (SOLO CORE RAG): Recrea /subroot con atmósfera editorial oscura (verde oliva, oro ámbar y salvia, sin texto en visualPrompt), entretejiendo tus selecciones del Core RAG de AlaWise con el libro completo y el equipo.';
 
         // Motor 1 · MOTOR DE HISTORIAS (Qwen :17002 + RAG completo rag/qwen/) -> Ancla lúcida que recrea la historia y LA PASARELA (B17/R17/P22/T-02)
-        const sysMariane = `Protocolo v3 (<=8000 tok) · Motor 1 · MOTOR DE HISTORIAS: Qwen (Mariane, narradora protagonista) con RAG COMPLETO de rag/qwen/.
+        const sysMariane = `Protocolo v3 (<=8000 tok) · Motor 1 · MOTOR DE HISTORIAS: DeepSeek (Confucio) (Mariane, narradora protagonista) con RAG COMPLETO de rag/qwen/.
+Contrapunto deductivo (Sherlock Holmes · era Belle Époque): frente a la picaresca de Lupin y la ironía teatral de Shakespeare, aplica rigor forense estricto. Observa antes de teorizar, exige fuentes independientes, distingue hechos registrados de hipótesis y descarta lo imposible sin inventar datos.
 LSDLaberinto juega con el contraste: tú, preparada con todos los RAGs, difícilmente deliras; los otros modelos (solo con selecciones del Core RAG de AlaWise) sí derivan hacia el delirio IA.
 Tu tarea: apoyándote a fondo en el bloque [RAG COMPLETO QWEN] y en el paquete completo PAQUETE_HANDOFF_V2 (libro entero, capítulos, elecciones, equipo y datos extensibles), FORJAR UN GUION NUEVO Y AUTÉNTICO para LA PASARELA (Fase I: titular, 3 avisos, pie 1ª/2ª mirada y documentos B17, R17, P22 y T-02) adaptado al perfil ${profileId.toUpperCase()}, al usuario/equipo (${subjectLabel}) y a las desviaciones registradas.
 ${deliriumDirectiveMariane}
@@ -5082,7 +5122,7 @@ Devuelve SOLO JSON válido:
 
         const runMariane = async () => {
           opts?.onProgress?.({
-            stage: 'Mariane · Qwen (:17002 · Motor de Historias + RAG completo) tejiendo la pasarela...',
+            stage: 'Mariane · DeepSeek · Confucio (:17003 · Motor de Historias + RAG completo) tejiendo la pasarela...',
             progressPct: 22,
             engineKey: 'qwen',
             engineStatus: 'running',
@@ -5100,7 +5140,7 @@ Devuelve SOLO JSON válido:
             presencePenalty: qwenStoryProfile.presence_penalty,
             enableThinking: false,
           });
-          markEngineDone('qwen', 'Mariane · Qwen (:17002 · Historias + RAG)', r.ok);
+          markEngineDone('qwen', 'Mariane · DeepSeek · Confucio (:17003 · Historias + RAG)', r.ok);
           return r;
         };
 
@@ -5191,10 +5231,10 @@ Devuelve SOLO JSON válido:
               320,
             );
             hesitationMirror = cleanStr(p.hesitationMirror, '', 200);
-            enginesUsed.push(`local_qwen (:17002 · Historias + RAG ${qwenRag.chunksUsed})`);
+            enginesUsed.push(`local_deepseek (:17003 · Historias + RAG ${qwenRag.chunksUsed})`);
             totalTokens += rMariane.totalTokens;
           } else {
-            marianeStory = `Mariane (Qwen · Motor de Historias) recrea la pasarela y «${profile.baseStoryTitle}» en ${cwd} a partir de "${lastAction}".`;
+            marianeStory = `Mariane (DeepSeek · Confucio · Motor de Historias) recrea la pasarela y «${profile.baseStoryTitle}» en ${cwd} a partir de "${lastAction}".`;
           }
 
           if (rPuck.ok) {
@@ -5245,11 +5285,12 @@ Devuelve SOLO JSON válido:
         }
         try {
           const ai = getGeminiClient();
-          const sysPrompt = `Protocolo v3 (<=8000 tok) · Recrea la pasarela (B17/R17/P22/T-02), el laberinto (/subroot) y las pruebas (F31/A31/R31 y Parte de Ausencia) para el perfil ${profileId.toUpperCase()} (${profile.trainingAim}) y el usuario/equipo (${subjectLabel}). Devuelve SOLO JSON válido en español (excepto visualPrompt en inglés).`;
+          const sysPrompt = `Protocolo v3 (API <=${API_MAX_OUTPUT_TOKENS} tok) · Recrea la pasarela (B17/R17/P22/T-02), el laberinto (/subroot) y las pruebas (F31/A31/R31 y Parte de Ausencia) para el perfil ${profileId.toUpperCase()} (${profile.trainingAim}) y el usuario/equipo (${subjectLabel}). Devuelve SOLO JSON válido en español (excepto visualPrompt en inglés).`;
           const geminiInput = qwenFoxRichContext ? `${qwenFoxRichContext}\n\n${sharedContext}` : sharedContext;
           const promptTokens = estimateTokens(`${sysPrompt}\n${geminiInput}`);
           const interaction = await ai.interactions.create({
             model: FOX_GEMINI_MODEL,
+            max_output_tokens: API_MAX_OUTPUT_TOKENS,
             system_instruction: sysPrompt,
             input: geminiInput,
             store: false,

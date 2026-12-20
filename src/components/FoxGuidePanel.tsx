@@ -57,7 +57,7 @@ const ENGINE_OPTIONS: Array<{ id: FoxGuideEngine; label: string; hint: string }>
 ];
 
 const LOCAL_MODEL_OPTIONS: Array<{ id: LocalLlmModelId; label: string }> = [
-  { id: 'local_qwen', label: 'Qwen3 4B (:17002) · Motor de Historias (Mariane + RAG completo)' },
+  { id: 'local_qwen', label: 'DeepSeek · Confucio (:17003) · Motor de Historias (Mariane + RAG completo)' },
   { id: 'local_gpt_oss', label: 'GPT-OSS 20B (:17005) · Puck (el Ángel · Pruebas)' },
   { id: 'local_gemma', label: 'Gemma 3 12B (:17001) · Miniyo.v2 (Laberinto /subroot)' },
   { id: 'local_deepseek', label: 'DeepSeek R1 7B (:17003) · Auditoría' },
@@ -139,7 +139,7 @@ export function FoxGuidePanel({
 
   return (
     <section
-      aria-label="Guía a Mariane (Motor de Historias Qwen) · Protocolo v2"
+      aria-label="Guía a Mariane (Motor de Historias DeepSeek (Confucio)) · Protocolo v2"
       className="rounded-xl border border-[#454d40] bg-[#1c231b] p-4 sm:p-5 space-y-3.5"
     >
       {/* Top Row: Fox identity + Engine segmented selector */}
@@ -147,7 +147,7 @@ export function FoxGuidePanel({
         <div className="space-y-0.5">
           <div className="flex items-center gap-2 font-terminal text-xs text-[#e1be7a]">
             <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Mariane · Motor de Historias (Qwen + RAG) · ≤8000 tok</span>
+            <span>Mariane · Motor de Historias (DeepSeek · Confucio + RAG) · ≤8000 tok</span>
           </div>
           <p className="font-terminal text-[11px] text-[#c6c8b6] tabular-nums">
             Pasos guiados: {foxCompanion.guidedMovesCount} · Sala: {state.cwd} · Libro vivo #{state.livingBook.rewriteCount}
@@ -207,8 +207,8 @@ export function FoxGuidePanel({
           {(
             [
               { id: 'story', label: 'Historia (rag/qwen/)' },
-              { id: 'qwen_triage', label: 'Qwen Triaje (Human Research)' },
-              { id: 'qwen_formacion', label: 'Qwen Formación (Linux Foundation)' },
+              { id: 'qwen_triage', label: 'Confucio Triaje (Human Research)' },
+              { id: 'qwen_formacion', label: 'Confucio Formación (Linux Foundation)' },
               { id: 'core_alawise', label: 'Core (Biblioteca Alawise)' },
             ] as const
           ).map((m) => (
@@ -390,10 +390,10 @@ export function FoxGuidePanel({
           <>
             <div className="flex items-center gap-2 font-terminal text-[11px] text-[#a7dca4]">
               <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Mariane (Qwen :17002 · Historias + 3-RAG) · Puck (GPT-OSS :17005 · Pruebas) · Miniyo.v2 (Gemma :17001 · Laberinto)</span>
+              <span>Mariane (DeepSeek · Confucio :17003 · Historias + 3-RAG) · Puck (GPT-OSS :17005 · Pruebas) · Miniyo.v2 (Gemma :17001 · Laberinto)</span>
             </div>
             <p className="text-xs leading-relaxed text-[#f3eddc]">
-              «Soy Mariane; con Qwen como Motor de Historias y los tres corpus aislados (Triaje Humano, Formación Linux y Core Alawise)
+              «Soy Mariane; con DeepSeek (Confucio) como Motor de Historias y los tres corpus aislados (Triaje Humano, Formación Linux y Core Alawise)
               desvelo la trama sobre tu libro de <code className="text-[#e1be7a]">fox.t42.pro</code>. Indícame qué revisar o elige corpus arriba.»
             </p>
           </>
@@ -511,7 +511,7 @@ export function FoxGuidePanel({
                   type="button"
                   disabled={isRewritingBook || isLoading}
                   onClick={() => onRewriteBookWithAi('Conjunto', context, guidanceInput)}
-                  title="Combina en paralelo Mariane (Qwen :17002 · Historias + RAG), Puck (GPT-OSS :17005 · Pruebas) y Miniyo.v2 (Gemma :17001 · Laberinto)"
+                  title="Combina en paralelo Mariane (DeepSeek · Confucio :17003 · Historias + RAG), Puck (GPT-OSS :17005 · Pruebas) y Miniyo.v2 (Gemma :17001 · Laberinto)"
                   className="rounded-md border border-[#e1be7a]/70 bg-[#262e23] px-2.5 py-1 font-terminal text-[11px] font-semibold text-[#e1be7a] transition-colors hover:bg-[#e1be7a] hover:text-[#141914] disabled:opacity-45"
                 >
                   {isRewritingBook ? 'Reescribiendo...' : 'Conjunto (3 voces)'}
@@ -523,7 +523,7 @@ export function FoxGuidePanel({
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  { voice: 'Mariane', label: '+ Mariane (Qwen :17002 · Historias)', title: 'Motor de Historias con RAG completo' },
+                  { voice: 'Mariane', label: '+ Mariane (DeepSeek · Confucio :17003 · Historias)', title: 'Motor de Historias con RAG completo' },
                   { voice: 'Puck', label: '+ Puck · Ángel (GPT-OSS :17005)', title: 'El Ángel · pruebas y entrenamiento específico' },
                   { voice: 'Miniyo.v2', label: '+ Miniyo.v2 · Laberinto (Gemma :17001)', title: 'Laberinto /subroot y libertad del usuario' },
                 ] as const

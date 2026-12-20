@@ -569,7 +569,7 @@ export function IntroScreen({
               </h1>
               <p className="text-sm leading-relaxed text-[#c6c8b6]">
                 {foxAccess.verified
-                  ? 'Tu usuario, tu clave del Tomo I y tu libro están cargados en local. Al entrar, Qwen (Mariane) mantiene el hilo lúcido con sus RAGs mientras el resto de motores locales juegan con selecciones del Core RAG.'
+                  ? 'Tu usuario, tu clave del Tomo I y tu libro están cargados en local. Al entrar, DeepSeek · Confucio (Mariane) mantiene el hilo lúcido con sus RAGs mientras el resto de motores locales juegan con selecciones del Core RAG.'
                   : 'Por privacidad, el libro descargado en fox.t42.pro se importa directamente en tu navegador al comenzar la partida. Si solo quieres probar el recorrido, puedes usar la opción Demo en la clave y en el libro.'}
               </p>
             </div>
@@ -1258,7 +1258,7 @@ export function IntroScreen({
                 Elige tu perfil de partida y su historia base
               </h2>
               <p className="text-xs leading-relaxed text-[#c6c8b6]">
-                Qwen (Mariane) sostiene el hilo lúcido con sus RAGs completos mientras el resto de motores locales
+                DeepSeek · Confucio (Mariane) sostiene el hilo lúcido con sus RAGs completos mientras el resto de motores locales
                 reciben selecciones del Core RAG (Biblioteca Alawise) para jugar con el contraste narrativo.
               </p>
             </div>
@@ -1337,8 +1337,8 @@ export function IntroScreen({
             },
             {
               num: 'Tomo II · Tríada Excalibur',
-              title: 'Mariane (Qwen) · Puck (GPT-OSS) · Miniyo.v2 (Gemma)',
-              desc: 'Qwen guía la crónica lúcida con sus RAGs; los demás modelos reciben selecciones del Core RAG.',
+              title: 'Mariane (DeepSeek · Confucio) · Puck (GPT-OSS) · Miniyo.v2 (Gemma)',
+              desc: 'DeepSeek (Confucio) guía la crónica lúcida con sus RAGs; los demás modelos reciben selecciones del Core RAG.',
               done: state.parteAusencia.verified || state.guardias.exitedSubroot,
             },
             {
