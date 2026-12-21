@@ -1,0 +1,114 @@
+{
+  "tr_id": "ntp-flood-embebido",
+  "titulo": "El flood embebido",
+  "jrn_act": 2,
+  "rev_arb": 1,
+  "nod_ini": "espejo-saturado",
+  "presupuesto": 18,
+  "nodos": [
+    {
+      "id": "espejo-saturado",
+      "titulo": "El espejo se llena solo",
+      "jrn_act": 2,
+      "rev_arb": 1,
+      "txt_base": "El tablero empieza a recibir ecos que no has generado. Miniyo.v2 observa el margen y dice que el espejo está respondiendo a algo que no está en la sala.",
+      "ram_tab": [
+        {
+          "id": "aislar-primero",
+          "lbl_tab": "Aislar el margen antes de mirar",
+          "cst_opr": 2,
+          "nod_dst": "margen-aislado",
+          "rec_emite": ["F31"],
+          "ret_raiz": true
+        },
+        {
+          "id": "observar-flood",
+          "lbl_tab": "Dejar que el flood hable un momento",
+          "cst_opr": 1,
+          "nod_dst": "ecos-visibles",
+          "rec_emite": ["A31"],
+          "ret_raiz": true
+        }
+      ],
+      "rec_ind": ["F31", "A31", "R31"],
+      "vis_voz": {
+        "miniyo_v2": "El espejo no está inventando. Está amplificando algo que ya estaba embebido."
+      }
+    },
+    {
+      "id": "margen-aislado",
+      "titulo": "Margen aislado",
+      "jrn_act": 2,
+      "rev_arb": 1,
+      "txt_base": "Cortas la entrada de nuevos ecos. El tablero deja de crecer, pero los que ya están siguen ocupando casillas.",
+      "ram_tab": [
+        {
+          "id": "pedir-poda",
+          "lbl_tab": "Pedir a Miniyo que proponga poda",
+          "cst_opr": 3,
+          "nod_dst": "chat-poda",
+          "ret_raiz": true
+        }
+      ]
+    },
+    {
+      "id": "ecos-visibles",
+      "titulo": "Los ecos se hacen visibles",
+      "jrn_act": 2,
+      "rev_arb": 1,
+      "txt_base": "Dejas que el flood continúe un instante. Aparecen intersecciones que no coinciden con ninguna acción tuya. Miniyo marca tres como miméticas.",
+      "ram_tab": [
+        {
+          "id": "cotejar-ecos",
+          "lbl_tab": "Cotejar los ecos con el recibo del motor",
+          "cst_opr": 2,
+          "nod_dst": "chat-poda",
+          "rec_emite": ["R31"],
+          "ret_raiz": true
+        }
+      ]
+    },
+    {
+      "id": "chat-poda",
+      "titulo": "Chat de poda con Miniyo.v2",
+      "jrn_act": 2,
+      "rev_arb": 1,
+      "txt_base": "Miniyo.v2 abre el chat: «El tablero está en rojo. Puedo soltar ramas, pero dime cuáles te parecen ruido. No toco las que ya tienen recibo.»",
+      "ram_tab": [
+        {
+          "id": "podar-sin-recibo",
+          "lbl_tab": "Confirmar: podar las que no tienen recibo",
+          "cst_opr": 2,
+          "nod_dst": "tablero-libre",
+          "ret_raiz": true
+        },
+        {
+          "id": "rechazar-poda",
+          "lbl_tab": "Rechazar y pedir otra propuesta",
+          "cst_opr": 1,
+          "nod_dst": "chat-poda",
+          "ret_raiz": true
+        }
+      ],
+      "vis_voz": {
+        "miniyo_v2": "Dime el criterio. Yo ejecuto solo después de que confirmes."
+      }
+    },
+    {
+      "id": "tablero-libre",
+      "titulo": "Tablero liberado",
+      "jrn_act": 2,
+      "rev_arb": 1,
+      "txt_base": "Miniyo marca las ramas acordadas como podadas. Las intersecciones se liberan. El semáforo vuelve a ámbar. Queda un recibo de poda en el margen.",
+      "ram_tab": [
+        {
+          "id": "volver-raiz",
+          "lbl_tab": "Volver al inicio del espejo",
+          "cst_opr": 1,
+          "nod_dst": "espejo-saturado",
+          "ret_raiz": true
+        }
+      ]
+    }
+  ]
+}

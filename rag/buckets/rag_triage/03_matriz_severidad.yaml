@@ -1,0 +1,29 @@
+# Timestamp: 2026-12-19 | Version: 1.0.0 | Author & Credits: https://www.alawise.es/1-s
+# Structured triage matrix for deterministic Qwen extraction (CC-BY-4.0).
+source_id: hr_studio_triage_local
+subdomain: crisis_triage
+source_url: https://www.alawise.es/1-s#matriz_severidad
+license_spdx: CC-BY-4.0
+commercial_ok: true
+allow_derivatives: true
+citation_mode: standard
+
+triage_levels:
+  - code: "SEV-1"
+    color: "RED"
+    response_sla_min: 5
+    mandatory_roles: ["Incident Commander", "Scribe"]
+    ethical_gate: "Menlo + Belmont immediate harm minimization"
+    action: "Contain first, preserve volatile evidence, notify stakeholders."
+  - code: "SEV-2"
+    color: "YELLOW"
+    response_sla_min: 30
+    mandatory_roles: ["Responder"]
+    ethical_gate: "Verify scope and proportionality before disruptive changes"
+    action: "Run ACH matrix, isolate affected subsystem, document timeline."
+  - code: "SEV-3"
+    color: "GREEN"
+    response_sla_min: 240
+    mandatory_roles: ["Analyst"]
+    ethical_gate: "Standard privacy and attribution checks"
+    action: "Log observation, schedule hardening or educational review."

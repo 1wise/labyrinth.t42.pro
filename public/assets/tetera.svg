@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="T42 Tetera">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#0E1113" stroke="#262E35" stroke-width="2" />
+  <!-- Sutil vapor de te -->
+  <path d="M16 20c0-3 2.6-4.2 2.6-7.2M22.5 18.5c0-2.5 2.2-3.6 2.2-6" fill="none" stroke="#F6D58E" stroke-width="2.4" stroke-linecap="round" opacity="0.85" />
+  <!-- Pitorro (spout) izquierdo -->
+  <path d="M21 36c-5.5-1.2-9.5-5.2-11.2-10.2-.4-1.2.6-2.3 1.8-2l5.2 1.2c1.6.4 3 1.4 3.8 2.8" fill="none" stroke="#E5A93C" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- Asa derecha -->
+  <path d="M46 31h4.2c3.8 0 6.8 3 6.8 6.8s-3 6.8-6.8 6.8H46" fill="none" stroke="#E5A93C" stroke-width="4.2" stroke-linecap="round" />
+  <!-- Cuerpo de la tetera -->
+  <path d="M20 31c0-3.3 2.7-6 6-6h15c3.3 0 6 2.7 6 6v4.5C47 44 41.2 49 33.5 49S20 44 20 35.5V31z" fill="#E5A93C" />
+  <!-- Tapa y pomo -->
+  <path d="M25.5 23.5h16" stroke="#F6D58E" stroke-width="3" stroke-linecap="round" />
+  <circle cx="33.5" cy="19.5" r="2.8" fill="#F6D58E" />
+  <!-- Base -->
+  <path d="M25 51.5h17" stroke="#52B788" stroke-width="2.6" stroke-linecap="round" />
+</svg>

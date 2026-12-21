@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" role="img" aria-label="Linde del Bosque · Espejos de Ecos">
+  <rect width="640" height="320" fill="#1c1912"/>
+  <ellipse cx="220" cy="145" rx="74" ry="88" fill="#252116" stroke="#fbbf24" stroke-width="2"/>
+  <ellipse cx="420" cy="145" rx="74" ry="88" fill="#252116" stroke="#fbbf24" stroke-width="2" stroke-dasharray="6 4"/>
+  <line x1="294" y1="145" x2="346" y2="145" stroke="#e1be7a" stroke-width="2"/>
+  <text x="220" y="142" text-anchor="middle" fill="#f3eddc" font-family="monospace" font-size="12">R41-A</text>
+  <text x="220" y="160" text-anchor="middle" fill="#a7dca4" font-family="monospace" font-size="10">origin_recibo_41</text>
+  <text x="420" y="142" text-anchor="middle" fill="#fbbf24" font-family="monospace" font-size="12">R41-B (ECO)</text>
+  <text x="420" y="160" text-anchor="middle" fill="#fbbf24" font-family="monospace" font-size="10">origin_recibo_41</text>
+  <text x="320" y="274" text-anchor="middle" fill="#f3eddc" font-family="Georgia,serif" font-size="16">ESPEJO DE ECOS · UN MISMO ORIGEN</text>
+  <text x="320" y="294" text-anchor="middle" fill="#c6c8b6" font-family="monospace" font-size="11">Dos reflejos no son dos pruebas independientes</text>
+</svg>

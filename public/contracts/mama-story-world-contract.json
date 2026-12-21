@@ -1,0 +1,124 @@
+{
+  "contractVersion": "t42-mama-story-contract-v1",
+  "releaseTag": "Ei-go-1",
+  "repository": "1wise/labyrinth.t42.pro",
+  "independentFrom": "1wise/fox.t42.pro",
+  "purpose": "Contrato estructurado para que Mama construya árboles de historias y mundos jugables en labyrinth.t42.pro respetando las 4 ramas invariantes, el registro de tiempos y la defensa del caso.",
+  "excaliburTriad": {
+    "Mariane": {
+      "providerId": "local_gemma",
+      "route": "http://127.0.10.1:17001/v1",
+      "role": "Motor de Historias + RAG completo + acompañamiento paso a paso (un solo bando fijo)"
+    },
+    "Miniyo.v2": {
+      "providerId": "local_deepseek",
+      "route": "http://127.0.10.1:17003/v1",
+      "role": "Laberinto /subroot, reacción mimética, poda y delirio controlado"
+    },
+    "Puck": {
+      "providerId": "local_gpt_oss",
+      "route": "http://127.0.10.1:17005/v1",
+      "role": "Despacho de Expedientes, narración Shakespeare & Lupin, pruebas e indicios visuales SD (:7860)"
+    }
+  },
+  "invariants": {
+    "requiredBranches": ["data", "sys", "monitor", "risk_analysis"],
+    "noLiteralGoBoard": true,
+    "goAllegoryMeaning": "El tamaño lógico N×N (5, 9, 13 o 19) fija únicamente el techo de variables generables y ecos miméticos; el jugador rodea y desacredita falsos hechos y alucinaciones hasta 0 libertades.",
+    "revisitNeverPenalizesDefense": true,
+    "ausenciaExcludesActiveClock": true,
+    "originIdDeduplication": "Dos evidencias o ecos con el mismo originId nunca cuentan como dos pruebas independientes.",
+    "multiplayerSupport": {
+      "solo_all_branches": "1 jugador puede recorrer y cerrar las 4 ramas invariantes.",
+      "multiplayer_tab": "Hasta 4 jugadores completan el caso cada uno en su pestaña sincronizada."
+    }
+  },
+  "publicEndpoints": {
+    "contractUrl": "/contracts/mama-story-world-contract.json",
+    "templateUrl": "/contracts/mama-story-world-template.json",
+    "publicExpedientesIndex": "/expedientes/index.json",
+    "validateEndpoint": "POST /api/contracts/mama/validate",
+    "publishEndpoint": "POST /api/contracts/mama/publish",
+    "despachoBuildEndpoint": "POST /api/despacho/construir"
+  },
+  "timingDefenseInputSchema": {
+    "description": "Entrada que Mama recibe del caso previo para adaptar mundo, escala N×N, presupuesto de operaciones y foco de rama.",
+    "fields": {
+      "sourceTreeId": "string",
+      "sourceTreeTitle": "string",
+      "totalActiveSec": "number (pausas de Ausencia excluidas)",
+      "revisitsCount": "number (cotejos sin penalización)",
+      "rhythmProfile": "deliberate_forensic | steady_tactical | rapid_instinctive",
+      "defenseTier": "perfect_mastery | rectified_resilience | vulnerable_breach | in_progress_probe",
+      "perfectDefense": "boolean",
+      "faultsCount": "number",
+      "weakestBranch": "data | sys | monitor | risk_analysis",
+      "strongestBranch": "data | sys | monitor | risk_analysis",
+      "recommendedBoardSize": "5 | 9 | 13 | 19",
+      "calibratedOpBudget": "number (10..28)"
+    }
+  },
+  "outputWorldStoryTreeSchema": {
+    "schemaVersion": "t42-story-tree-v1",
+    "requiredTopLevelFields": [
+      "schemaVersion",
+      "id",
+      "title",
+      "subtitle",
+      "invariantBranches",
+      "evidences",
+      "initialClaims",
+      "scenes"
+    ],
+    "optionalTopLevelFields": [
+      "caseBadge",
+      "opBudget",
+      "journeyInitial",
+      "adaptiveSeed",
+      "worldManifest",
+      "entryOptions"
+    ],
+    "sceneRequiredFields": [
+      "id",
+      "index",
+      "stage (gentoo | alpine | alawise)",
+      "branch (data | sys | monitor | risk_analysis)",
+      "title",
+      "visualRef",
+      "puckVisualAnchor",
+      "revealsEvidenceIds",
+      "body (string[])",
+      "marianeNote",
+      "options"
+    ],
+    "optionFields": {
+      "required": ["id", "label", "nextSceneId", "branch"],
+      "optional": [
+        "opCost",
+        "emitsReceipts",
+        "returnToRoot",
+        "triggersFault (unbacked_escape_claim | echo_double_count | notebook_contradiction)",
+        "resolvesProofOriginId",
+        "marianePositiveFeedback",
+        "rectifiesLastFault",
+        "isRevisit",
+        "completesTree"
+      ]
+    },
+    "claimRequiredFields": [
+      "id",
+      "branch (data | sys | monitor | risk_analysis)",
+      "claimType (false_fact | hallucination | mimetic_echo)",
+      "title",
+      "statement",
+      "originId",
+      "mimetic (boolean)",
+      "depth (0 | 1)",
+      "libertiesRequired (string[] — IDs de evidencias y/o 'audit_origin' | 'prune_confirm')",
+      "appliedLiberties ([])",
+      "discredited (false)",
+      "cognitiveBias",
+      "rectificationHint"
+    ]
+  }
+}

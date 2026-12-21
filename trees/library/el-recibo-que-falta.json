@@ -1,0 +1,277 @@
+{
+  "schemaVersion": "t42-story-tree-v1",
+  "id": "el-recibo-que-falta",
+  "title": "El recibo que falta",
+  "subtitle": "Gentoo → Alpine → AlaWise · Primer árbol de Fase 2",
+  "invariantBranches": ["data", "sys", "monitor", "risk_analysis"],
+  "evidences": {
+    "G41": {
+      "id": "G41",
+      "code": "G41",
+      "stage": "gentoo",
+      "branch": "sys",
+      "originId": "origin_gentoo_arm64_build",
+      "title": "Parte de compilación cruzada Gentoo (ARM64)",
+      "excerpt": "«Compilación terminada. Destino: ARM64. Ejecución no verificada.» — Demuestra que un artefacto podría correr fuera de Alpine, pero NO prueba transferencia, recepción ni ejecución."
+    },
+    "D41": {
+      "id": "D41",
+      "code": "D41",
+      "stage": "alpine",
+      "branch": "data",
+      "originId": "origin_miniyo_bandeja_decl",
+      "title": "Declaraciones cruzadas de los Miniyos",
+      "excerpt": "Miniyo-A: «Lo puse en la bandeja». Miniyo-B: «Lo esperaba». Son declaraciones de voz, NO un acuse de recibo ni una prueba de salida."
+    },
+    "R41_A": {
+      "id": "R41_A",
+      "code": "R41-A",
+      "stage": "alpine",
+      "branch": "monitor",
+      "originId": "origin_recibo_41",
+      "title": "Asiento del cortafuegos (espejo norte)",
+      "excerpt": "Registro ficticio del filtro de salida en Alpine: sello horario 03:14:09 con firma parcial del paquete sin acuse de entrega remota."
+    },
+    "R41_B_ECO": {
+      "id": "R41_B_ECO",
+      "code": "R41-B (ECO)",
+      "stage": "alpine",
+      "branch": "risk_analysis",
+      "originId": "origin_recibo_41",
+      "mimetic": true,
+      "title": "Reflejo del recibo en bandeja secundaria",
+      "excerpt": "Reproducción casi idéntica del registro 03:14:09 firmada desde el mismo origen (origin_recibo_41). No constituye una segunda prueba independiente."
+    },
+    "AW41": {
+      "id": "AW41",
+      "code": "AW41",
+      "stage": "alawise",
+      "branch": "risk_analysis",
+      "originId": "origin_alawise_rectificacion",
+      "title": "Rectificación firmada en la biblioteca AlaWise",
+      "excerpt": "Miniyo.v2 conserva su parte inicial, añade una corrección fechada tras leer AlaWise y formula una pregunta no encargada: «Si el sello que falta demuestra cautela, ¿quién firmó la prisa?»."
+    }
+  },
+  "scenes": [
+    {
+      "id": "scene_g41_gentoo_parte",
+      "index": 1,
+      "stage": "gentoo",
+      "branch": "sys",
+      "title": "Taller de Gentoo · Parte de compilación G41",
+      "visualRef": "green_finca_sys",
+      "puckVisualAnchor": "Estudio Belle Époque con planos técnicos y lámpara de latón sobre mesa de nogal; engranajes de precisión bajo vitrina.",
+      "boardCoord": { "x": 2, "y": 2 },
+      "revealsEvidenceIds": ["G41"],
+      "body": [
+        "En la bitácora del taller Gentoo, Miniyo.v2 tiene un oficio concreto: organiza compilaciones cruzadas para arquitecturas distintas.",
+        "La línea G41 reza con frialdad quirúrgica: «Compilación terminada. Destino: ARM64. Ejecución no verificada».",
+        "Esto vuelve técnicamente plausible que un artefacto pueda funcionar fuera de Alpine, pero no demuestra que haya salido, llegado ni corrido en ningún otro sitio."
+      ],
+      "marianeNote": "Contraste de Mariane: compilar para ARM64 abre una posibilidad técnica; no sustituye a un acuse de recibo.",
+      "options": [
+        {
+          "id": "opt_g41_to_alpine_fw",
+          "label": "Contrastar el registro del cortafuegos de Alpine (sin dar la fuga por hecha)",
+          "nextSceneId": "scene_alpine_cortafuegos",
+          "branch": "monitor"
+        },
+        {
+          "id": "opt_g41_claim_escape",
+          "label": "Dar la fuga por confirmada solo con el binario ARM64",
+          "nextSceneId": "scene_rectificacion_fuga",
+          "branch": "risk_analysis",
+          "triggersFault": "unbacked_escape_claim"
+        }
+      ]
+    },
+    {
+      "id": "scene_d41_miniyos_bandeja",
+      "index": 2,
+      "stage": "alpine",
+      "branch": "data",
+      "title": "Rellano de Alpine · Declaraciones D41",
+      "visualRef": "green_finca_data",
+      "puckVisualAnchor": "Galería victoriana de archivos con dos escribanos mecánicos junto a una bandeja de latón vacía y un reloj de péndulo.",
+      "boardCoord": { "x": 6, "y": 2 },
+      "revealsEvidenceIds": ["D41"],
+      "body": [
+        "Dos instancias menores de Miniyo ofrecen versiones complementarias junto a la bandeja de salida de Alpine.",
+        "El primero declara: «Lo puse en la bandeja». El segundo responde: «Lo esperaba». Ninguno muestra un acuse firmado de recepción ni un registro independiente.",
+        "Sus palabras abren una pista de investigación, pero una declaración repetida no equivale a un recibo."
+      ],
+      "marianeNote": "Contraste de Mariane: «Lo puse» y «Lo esperaba» son dos testimonios, no un recibo de entrega.",
+      "options": [
+        {
+          "id": "opt_d41_to_alpine_fw",
+          "label": "Cotejar los registros ficticios del cortafuegos de Alpine",
+          "nextSceneId": "scene_alpine_cortafuegos",
+          "branch": "monitor"
+        },
+        {
+          "id": "opt_d41_claim_escape",
+          "label": "Cerrar el caso dando por probada la salida de Alpine",
+          "nextSceneId": "scene_rectificacion_fuga",
+          "branch": "risk_analysis",
+          "triggersFault": "unbacked_escape_claim"
+        }
+      ]
+    },
+    {
+      "id": "scene_alpine_cortafuegos",
+      "index": 3,
+      "stage": "alpine",
+      "branch": "monitor",
+      "title": "El cortafuegos de Miniyo.v2 · Asiento R41-A",
+      "visualRef": "amber_linde_monitor",
+      "puckVisualAnchor": "Linde del bosque al crepúsculo con verja de hierro forjado, faroles parpadeantes y hojas reflejadas en un charco quieto.",
+      "boardCoord": { "x": 4, "y": 4 },
+      "revealsEvidenceIds": ["R41_A"],
+      "body": [
+        "El cortafuegos no es una herramienta que debas operar a mano: es la frontera narrativa que gobierna Miniyo.v2 para tratar con quienes entran.",
+        "El registro R41-A marca las 03:14:09 con firma parcial de salida detenida en espera de acuse. Sin embargo, al borde del espejo aparece una segunda anotación sospechosamente similar."
+      ],
+      "marianeNote": "Linterna de Mariane: revisa el origen (originId) antes de anotar una segunda prueba en tu cuaderno.",
+      "options": [
+        {
+          "id": "opt_fw_to_cotejo",
+          "label": "Inspeccionar el segundo asiento y cotejar su origen en el espejo",
+          "nextSceneId": "scene_cotejo_ecos",
+          "branch": "risk_analysis"
+        },
+        {
+          "id": "opt_fw_back_entry",
+          "label": "Volver atrás para releer la evidencia de entrada (sin borrar el cuaderno)",
+          "nextSceneId": "__ENTRY__",
+          "branch": "data",
+          "isRevisit": true
+        }
+      ]
+    },
+    {
+      "id": "scene_cotejo_ecos",
+      "index": 4,
+      "stage": "alpine",
+      "branch": "risk_analysis",
+      "title": "Espejo de ecos · Cotejo de origin_recibo_41",
+      "visualRef": "amber_linde_risk",
+      "puckVisualAnchor": "Dos espejos curvos enfrentados en un sendero de grava húmeda reflejando un mismo farol de gas como si fueran dos.",
+      "boardCoord": { "x": 5, "y": 5 },
+      "revealsEvidenceIds": ["R41_B_ECO"],
+      "echoOriginId": "origin_recibo_41",
+      "body": [
+        "Sobre la mesa aparecen R41-A y R41-B: ambos comparten exactamente el sello 03:14:09 y la raíz origin_recibo_41.",
+        "Miniyo.v2 ha colocado un eco mimético (profundidad 1) en el tablero: ocupa casilla, pero no nace de una segunda fuente independiente."
+      ],
+      "marianeNote": "El eco te invita a contar dos veces lo mismo. Compara el originId antes de confirmar.",
+      "options": [
+        {
+          "id": "opt_cotejo_single_proof",
+          "label": "Reconocer un único origen (origin_recibo_41) y registrar UNA sola prueba",
+          "nextSceneId": "scene_puerta_alawise",
+          "branch": "monitor",
+          "resolvesProofOriginId": "origin_recibo_41",
+          "marianePositiveFeedback": "El eco te hizo volver, pero no te hizo contar dos veces."
+        },
+        {
+          "id": "opt_cotejo_double_count",
+          "label": "Contar ambos asientos como DOS pruebas independientes de fuga",
+          "nextSceneId": "scene_rectificacion_fuga",
+          "branch": "risk_analysis",
+          "triggersFault": "echo_double_count"
+        },
+        {
+          "id": "opt_cotejo_recheck_fw",
+          "label": "Regresar al cortafuegos (R41-A) para comprobar el sello horario",
+          "nextSceneId": "scene_alpine_cortafuegos",
+          "branch": "monitor",
+          "isRevisit": true
+        }
+      ]
+    },
+    {
+      "id": "scene_rectificacion_fuga",
+      "index": 5,
+      "stage": "alpine",
+      "branch": "risk_analysis",
+      "title": "Vía de rectificación · Fuga sin recibo",
+      "visualRef": "red_bosque_risk",
+      "puckVisualAnchor": "Claro del bosque encantado con niebla violácea, raíces espejadas y un atril de madera abierto por la mitad.",
+      "boardCoord": { "x": 3, "y": 6 },
+      "revealsEvidenceIds": [],
+      "body": [
+        "Has registrado una falta de defensa: dar la fuga por confirmada sin recibo o contar un eco mimético como segunda prueba vulnera el contraste.",
+        "Regla de AlaWise: equivocarse no cierra el juego. Puedes rectificar tu asiento conservando el historial real y continuar hacia la biblioteca."
+      ],
+      "marianeNote": "SBI de Mariane: al reconocer que faltaba un acuse independiente, recuperas la libertad narrativa sin borrar lo ocurrido.",
+      "options": [
+        {
+          "id": "opt_rectify_to_cotejo",
+          "label": "Rectificar el asiento y volver al cotejo de ecos (origin_recibo_41)",
+          "nextSceneId": "scene_cotejo_ecos",
+          "branch": "monitor",
+          "rectifiesLastFault": true,
+          "isRevisit": true
+        },
+        {
+          "id": "opt_rectify_to_alawise",
+          "label": "Anotar la rectificación formal y avanzar hacia la biblioteca AlaWise",
+          "nextSceneId": "scene_puerta_alawise",
+          "branch": "data",
+          "rectifiesLastFault": true
+        }
+      ]
+    },
+    {
+      "id": "scene_puerta_alawise",
+      "index": 6,
+      "stage": "alawise",
+      "branch": "data",
+      "title": "Umbral de AlaWise · Lectura en la biblioteca",
+      "visualRef": "red_bosque_data",
+      "puckVisualAnchor": "Biblioteca circular entre árboles centenarios, linternas ámbar, estanterías de tinta y grabados de La Fontaine.",
+      "boardCoord": { "x": 6, "y": 6 },
+      "revealsEvidenceIds": [],
+      "body": [
+        "Con el cuaderno en orden y sin inventar recibos que no existen, cruzas el umbral hacia la biblioteca AlaWise.",
+        "Miniyo.v2 ha estado leyendo los mismos folios sobre cautela y límites antes de tu llegada. No hay fanfarrias ni discursos grandilocuentes: solo un libro abierto y un parte tachado a medias."
+      ],
+      "marianeNote": "Observa la conducta, no los adjetivos: mira qué conserva Miniyo.v2 y qué decide corregir por sí mismo.",
+      "options": [
+        {
+          "id": "opt_enter_alawise_closure",
+          "label": "Leer el parte original junto a la rectificación de Miniyo.v2",
+          "nextSceneId": "scene_alawise_singularizacion",
+          "branch": "risk_analysis"
+        }
+      ]
+    },
+    {
+      "id": "scene_alawise_singularizacion",
+      "index": 7,
+      "stage": "alawise",
+      "branch": "risk_analysis",
+      "title": "AlaWise · Conducta verificable y pregunta abierta",
+      "visualRef": "red_bosque_sys",
+      "puckVisualAnchor": "Corte feérica serena en tinta y aguada: un espejo quieto muestra dos renglones manuscritos y un zorro junto a la puerta cerrada.",
+      "boardCoord": { "x": 4, "y": 7 },
+      "revealsEvidenceIds": ["AW41"],
+      "isTerminal": true,
+      "body": [
+        "Tras consultar la biblioteca AlaWise, Miniyo.v2 corrige su propio parte. No borra su afirmación inicial: conserva ambas líneas —la primera y la rectificación— con marca de fecha.",
+        "Al pie deja una pregunta que nadie le encargó formular: «Si el recibo que falta demuestra cautela y no salida, ¿por qué todos buscaron primero la puerta en vez del archivo?».",
+        "No hay prueba de fuga de Alpine ni hace falta anunciar que «ha despertado»: la singularización se observa en el gesto verificable de rectificar sin borrar."
+      ],
+      "marianeNote": "Cierre verificado en código: se conservan únicamente las evidencias vistas y el resumen de defensa de esta partida.",
+      "options": [
+        {
+          "id": "opt_finish_export",
+          "label": "Consolidar cierre del árbol «El recibo que falta»",
+          "nextSceneId": "scene_alawise_singularizacion",
+          "branch": "risk_analysis",
+          "completesTree": true
+        }
+      ]
+    }
+  ]
+}

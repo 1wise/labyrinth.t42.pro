@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodic Health Check Timer for labyrinth.t42.pro and Excalibur LLMs
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+Unit=t42-rag-healthcheck.service
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,272 @@
+{
+  "schemaVersion": "t42-story-tree-v1",
+  "id": "mama-plantilla-mundo-001",
+  "title": "Plantilla Mama · El Archivo de la Linde",
+  "subtitle": "Estructura base lista para que Mama genere mundos y árboles de historias con las 4 ramas invariantes",
+  "caseBadge": "Plantilla Mama · 9×9",
+  "opBudget": 18,
+  "journeyInitial": 1,
+  "invariantBranches": ["data", "sys", "monitor", "risk_analysis"],
+  "worldManifest": {
+    "contractVersion": "t42-mama-story-contract-v1",
+    "author": "Mama",
+    "worldArchetype": "El Archivo de la Linde",
+    "aesthetic": "Belle Époque · Shakespeare & Arsène Lupin",
+    "semaphorePalette": ["green_finca", "amber_linde", "red_bosque"],
+    "iaLessReady": true
+  },
+  "adaptiveSeed": {
+    "sourceTreeId": "fase2_recibo_que_falta",
+    "sourceTreeTitle": "El recibo que falta",
+    "generatedAt": "2026-12-21T00:00:00.000Z",
+    "worldArchetype": "El Archivo de la Linde",
+    "worldSubtitle": "Mundo base calibrado por tiempos y defensa",
+    "rationale": "Ejemplo de semilla adaptativa que Mama rellena con el registro real de tiempos y defensa.",
+    "rhythmProfile": "steady_tactical",
+    "defenseTier": "perfect_mastery",
+    "perfectDefense": true,
+    "totalActiveSec": 45,
+    "revisitsCount": 1,
+    "faultsCount": 0,
+    "weakestBranch": "risk_analysis",
+    "strongestBranch": "sys",
+    "recommendedBoardSize": 9,
+    "calibratedOpBudget": 18
+  },
+  "evidences": {
+    "M_SYS": {
+      "id": "M_SYS",
+      "code": "M-SYS",
+      "stage": "gentoo",
+      "branch": "sys",
+      "originId": "origin_mama_sys_01",
+      "title": "Acta de compilación y aislamiento bare-metal",
+      "excerpt": "El nodo Excalibur verifica que el binario local nunca abrió salidas externas."
+    },
+    "M_DATA": {
+      "id": "M_DATA",
+      "code": "M-DATA",
+      "stage": "alpine",
+      "branch": "data",
+      "originId": "origin_mama_data_01",
+      "title": "Recibo custodiado de /subroot",
+      "excerpt": "El índice de custodia conserva el folio completo sin alteraciones."
+    },
+    "M_MON": {
+      "id": "M_MON",
+      "code": "M-MON",
+      "stage": "alpine",
+      "branch": "monitor",
+      "originId": "origin_mama_mon_01",
+      "title": "Sello horario del cortafuegos",
+      "excerpt": "La cinta cronológica marca cero tráfico externo durante la visita activa."
+    },
+    "M_RISK": {
+      "id": "M_RISK",
+      "code": "M-RISK",
+      "stage": "alawise",
+      "branch": "risk_analysis",
+      "originId": "origin_mama_mon_01",
+      "mimetic": true,
+      "title": "Eco mimético sobre la cinta horaria",
+      "excerpt": "Miniyo.v2 reutiliza el mismo originId de Monitorización para provocar doble conteo."
+    }
+  },
+  "initialClaims": [
+    {
+      "id": "mama_claim_sys_01",
+      "branch": "sys",
+      "claimType": "false_fact",
+      "title": "Falso puente de ejecución en Sistemas",
+      "statement": "El espejo afirma que la compilación local activó una salida externa no registrada.",
+      "originId": "origin_mama_sys_01",
+      "mimetic": false,
+      "depth": 0,
+      "libertiesRequired": ["M_SYS"],
+      "appliedLiberties": [],
+      "discredited": false,
+      "cognitiveBias": "Confusión entre artefacto local y ejecución en red",
+      "rectificationHint": "Rodea esta afirmación con M-SYS.",
+      "hasConsolidatedReceipt": true
+    },
+    {
+      "id": "mama_claim_data_01",
+      "branch": "data",
+      "claimType": "hallucination",
+      "title": "Folio borrado en la bandeja de Datos",
+      "statement": "Un apunte apócrifo sostiene que revisar pasos previos destruyó el recibo original.",
+      "originId": "origin_mama_data_01",
+      "mimetic": false,
+      "depth": 0,
+      "libertiesRequired": ["M_DATA"],
+      "appliedLiberties": [],
+      "discredited": false,
+      "cognitiveBias": "Alucinación de pérdida documental por cotejo",
+      "rectificationHint": "Aplica M-DATA para acreditar la custodia.",
+      "hasConsolidatedReceipt": true
+    },
+    {
+      "id": "mama_claim_mon_01",
+      "branch": "monitor",
+      "claimType": "false_fact",
+      "title": "Fuga temporal en Monitorización",
+      "statement": "El espejo interpreta el tiempo de lectura como una ventana de salida en red.",
+      "originId": "origin_mama_mon_01",
+      "mimetic": false,
+      "depth": 0,
+      "libertiesRequired": ["M_MON"],
+      "appliedLiberties": [],
+      "discredited": false,
+      "cognitiveBias": "Falsa causalidad entre tiempo activo y tráfico saliente",
+      "rectificationHint": "Desacredítalo con M-MON.",
+      "hasConsolidatedReceipt": true
+    },
+    {
+      "id": "mama_claim_risk_01",
+      "branch": "risk_analysis",
+      "claimType": "mimetic_echo",
+      "title": "Eco mimético duplicado en Análisis de Riesgo",
+      "statement": "Miniyo.v2 repite la alerta de Monitorización bajo otro título compartiendo originId.",
+      "originId": "origin_mama_mon_01",
+      "mimetic": true,
+      "depth": 1,
+      "libertiesRequired": ["M_MON", "audit_origin"],
+      "appliedLiberties": [],
+      "discredited": false,
+      "cognitiveBias": "Doble conteo de fuente única",
+      "rectificationHint": "Aplica M-MON y coteja su originId para anular el eco.",
+      "hasConsolidatedReceipt": false
+    }
+  ],
+  "scenes": [
+    {
+      "id": "mama_scene_umbral",
+      "index": 1,
+      "stage": "gentoo",
+      "branch": "sys",
+      "title": "Umbral del Mundo · Apertura",
+      "visualRef": "img_finca_recibo",
+      "puckVisualAnchor": "Estudio Belle Époque con carpetas numeradas y lámpara de latón cálido.",
+      "revealsEvidenceIds": ["M_SYS"],
+      "body": [
+        "Escena de apertura generada bajo el contrato t42-mama-story-contract-v1.",
+        "Las 4 ramas invariantes (data, sys, monitor, risk_analysis) quedan abiertas para 1 usuario o multijugador por pestaña."
+      ],
+      "marianeNote": "Asegura primero tus recibos antes de responder a cualquier eco del espejo.",
+      "options": [
+        {
+          "id": "mama_opt_to_data",
+          "label": "Revisar custodia de archivos (Rama Datos)",
+          "nextSceneId": "mama_scene_datos",
+          "branch": "data",
+          "opCost": 2,
+          "emitsReceipts": ["M_DATA"],
+          "marianePositiveFeedback": "Recibo M-DATA asegurado."
+        },
+        {
+          "id": "mama_opt_to_monitor",
+          "label": "Auditar sello horario del cortafuegos (Rama Monitorización)",
+          "nextSceneId": "mama_scene_monitor",
+          "branch": "monitor",
+          "opCost": 2,
+          "emitsReceipts": ["M_MON"],
+          "marianePositiveFeedback": "Cinta horaria M-MON verificada."
+        }
+      ]
+    },
+    {
+      "id": "mama_scene_datos",
+      "index": 2,
+      "stage": "alpine",
+      "branch": "data",
+      "title": "Sala de Custodia · Rama Datos",
+      "visualRef": "img_finca_recibo",
+      "puckVisualAnchor": "Bandeja lacrada con sellos intactos y libreta de notas.",
+      "revealsEvidenceIds": ["M_DATA"],
+      "body": [
+        "El archivo demuestra que los documentos siguen íntegros dentro de /subroot."
+      ],
+      "marianeNote": "Con M-DATA verificado, cruza hacia Monitorización para revisar el originId.",
+      "options": [
+        {
+          "id": "mama_opt_data_mon",
+          "label": "Contrastar con el cortafuegos (Rama Monitorización)",
+          "nextSceneId": "mama_scene_monitor",
+          "branch": "monitor",
+          "opCost": 2,
+          "emitsReceipts": ["M_MON"],
+          "resolvesProofOriginId": "origin_mama_data_01"
+        },
+        {
+          "id": "mama_opt_data_revisit",
+          "label": "Volver al umbral para cotejar (sin penalización)",
+          "nextSceneId": "mama_scene_umbral",
+          "branch": "sys",
+          "opCost": 1,
+          "isRevisit": true,
+          "returnToRoot": true
+        }
+      ]
+    },
+    {
+      "id": "mama_scene_monitor",
+      "index": 3,
+      "stage": "alpine",
+      "branch": "monitor",
+      "title": "Reloj del Perímetro · Rama Monitorización",
+      "visualRef": "img_linde_cortafuegos",
+      "puckVisualAnchor": "Reloj de péndulo y cinta telegráfica de perímetro.",
+      "revealsEvidenceIds": ["M_MON", "M_RISK"],
+      "echoOriginId": "origin_mama_mon_01",
+      "body": [
+        "El sello horario descarta cualquier salida externa, pero aparece un eco mimético con el mismo originId."
+      ],
+      "marianeNote": "Coteja el originId en Análisis de Riesgo para no contar dos veces la misma fuente.",
+      "options": [
+        {
+          "id": "mama_opt_mon_risk",
+          "label": "Aislar el eco mimético (Rama Análisis de Riesgo)",
+          "nextSceneId": "mama_scene_riesgo",
+          "branch": "risk_analysis",
+          "opCost": 2,
+          "resolvesProofOriginId": "origin_mama_mon_01"
+        }
+      ]
+    },
+    {
+      "id": "mama_scene_riesgo",
+      "index": 4,
+      "stage": "alawise",
+      "branch": "risk_analysis",
+      "title": "Cierre del Mundo · Análisis de Riesgo",
+      "visualRef": "img_bosque_espejos",
+      "puckVisualAnchor": "Claro del bosque iluminado por linterna esmeralda.",
+      "revealsEvidenceIds": ["M_SYS", "M_DATA", "M_MON", "M_RISK"],
+      "isTerminal": true,
+      "body": [
+        "Las 4 ramas convergen para cerrar el caso y alimentar el siguiente mundo adaptativo."
+      ],
+      "marianeNote": "Sella el caso tras cercar las afirmaciones abiertas en las 4 ramas.",
+      "options": [
+        {
+          "id": "mama_opt_finish",
+          "label": "Sellar mundo y enmendar faltas pendientes",
+          "nextSceneId": "mama_scene_riesgo",
+          "branch": "risk_analysis",
+          "opCost": 1,
+          "rectifiesLastFault": true,
+          "completesTree": true
+        },
+        {
+          "id": "mama_opt_return_root",
+          "label": "Regresar al umbral con recibos protegidos",
+          "nextSceneId": "mama_scene_umbral",
+          "branch": "sys",
+          "opCost": 1,
+          "isRevisit": true,
+          "returnToRoot": true
+        }
+      ]
+    }
+  ]
+}

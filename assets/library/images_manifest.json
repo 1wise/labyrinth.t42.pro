@@ -1,0 +1,112 @@
+{
+  "schemaVersion": "t42-images-manifest-v2",
+  "releaseTag": "Ei-go-1",
+  "updatedAt": "2026-12-21",
+  "invariantBranches": ["data", "sys", "monitor", "risk_analysis"],
+  "policy": {
+    "noHotlinking": true,
+    "sdLocalService": "http://127.0.10.1:7860/sdapi/v1/txt2img",
+    "sdModel": "dreamshaper_8.safetensors",
+    "sdCadence": "phase_change_or_reshuffle_only",
+    "fallbackAlwaysAvailable": true,
+    "wikimediaArchiveCompatible": true
+  },
+  "items": [
+    {
+      "id": "green_finca_sys",
+      "title": "La Finca · Taller Gentoo (Luz natural de época)",
+      "semaphore": "green_finca",
+      "branch": "sys",
+      "localPath": "/assets/library/green_finca/finca_verde_epoque.jpg",
+      "svgFallback": "/assets/library/green_finca/finca_taller_sys.svg",
+      "originUrl": "local://alawise/ei-go-1/green_finca/finca_verde_epoque.jpg",
+      "author": "t42.pro · Estética Belle Époque / La Fontaine (local)",
+      "license": "CC-BY-SA-4.0",
+      "puckStylePrompt": "Belle Epoque study, brass draftsman tools, Victorian wooden desk, clean daylight, La Fontaine fox and raven motifs, ink and wash engraving"
+    },
+    {
+      "id": "green_finca_data",
+      "title": "La Finca · Galería de Bandejas y Archivos",
+      "semaphore": "green_finca",
+      "branch": "data",
+      "localPath": "/assets/library/green_finca/finca_verde_epoque.jpg",
+      "svgFallback": "/assets/library/green_finca/finca_archivo_data.svg",
+      "originUrl": "local://alawise/ei-go-1/green_finca/finca_verde_epoque.jpg",
+      "author": "t42.pro · Estética Belle Époque / Sherlock (local)",
+      "license": "CC-BY-SA-4.0",
+      "puckStylePrompt": "Victorian archive gallery, brass correspondence trays, sunlit stone floor, Lupin ink wash illustration"
+    },
+    {
+      "id": "amber_linde_monitor",
+      "title": "Linde del Bosque · Verja del Cortafuegos",
+      "semaphore": "amber_linde",
+      "branch": "monitor",
+      "localPath": "/assets/library/amber_linde/linde_ambar_epoque.jpg",
+      "svgFallback": "/assets/library/amber_linde/linde_verja_monitor.svg",
+      "originUrl": "local://alawise/ei-go-1/amber_linde/linde_ambar_epoque.jpg",
+      "author": "t42.pro · Estética Linde Feérica · Doré / Dulac (local)",
+      "license": "CC-BY-SA-4.0",
+      "puckStylePrompt": "Wrought iron garden gate at dusk, flickering gas lanterns, ivy encroaching, mirrored puddles, Rackham ink wash"
+    },
+    {
+      "id": "amber_linde_risk",
+      "title": "Linde del Bosque · Espejos de Ecos",
+      "semaphore": "amber_linde",
+      "branch": "risk_analysis",
+      "localPath": "/assets/library/amber_linde/linde_ambar_epoque.jpg",
+      "svgFallback": "/assets/library/amber_linde/linde_espejos_risk.svg",
+      "originUrl": "local://alawise/ei-go-1/amber_linde/linde_ambar_epoque.jpg",
+      "author": "t42.pro · Estética Linde Feérica (local)",
+      "license": "CC-BY-SA-4.0",
+      "puckStylePrompt": "Two curved Victorian mirrors facing each other in twilight woodland, single lantern reflected twice, subtle shadow"
+    },
+    {
+      "id": "red_bosque_data",
+      "title": "Bosque Encantado · Umbral de AlaWise",
+      "semaphore": "red_bosque",
+      "branch": "data",
+      "localPath": "/assets/library/red_bosque/bosque_rojo_epoque.jpg",
+      "svgFallback": "/assets/library/red_bosque/bosque_alawise_data.svg",
+      "originUrl": "local://alawise/ei-go-1/red_bosque/bosque_rojo_epoque.jpg",
+      "author": "t42.pro · Corte Feérica / Shakespeare & La Fontaine (local)",
+      "license": "CC-BY-SA-4.0",
+      "puckStylePrompt": "Enchanted Shakespearean woodland fairy court, organic refractions, amber lanterns, antique folios, fairies and sprites"
+    },
+    {
+      "id": "red_bosque_risk",
+      "title": "Bosque Encantado · Claro de Rectificación",
+      "semaphore": "red_bosque",
+      "branch": "risk_analysis",
+      "localPath": "/assets/library/red_bosque/bosque_rojo_epoque.jpg",
+      "svgFallback": "/assets/library/red_bosque/bosque_rectificacion_risk.svg",
+      "originUrl": "local://alawise/ei-go-1/red_bosque/bosque_rojo_epoque.jpg",
+      "author": "t42.pro · Corte Feérica / lsdlaberinto (local)",
+      "license": "CC-BY-SA-4.0",
+      "puckStylePrompt": "Mythic chromatic mist clearing, curved water mirrors, wooden lectern open to two dates, Dulac and Dore engraving"
+    },
+    {
+      "id": "red_bosque_sys",
+      "title": "Bosque Encantado · El Parte Rectificado",
+      "semaphore": "red_bosque",
+      "branch": "sys",
+      "localPath": "/assets/library/red_bosque/bosque_rojo_epoque.jpg",
+      "svgFallback": "/assets/library/red_bosque/bosque_cierre_sys.svg",
+      "originUrl": "local://alawise/ei-go-1/red_bosque/bosque_rojo_epoque.jpg",
+      "author": "t42.pro · Corte Feérica / AlaWise (local)",
+      "license": "CC-BY-SA-4.0",
+      "puckStylePrompt": "Serene fairy court ink and wash, quiet mirror showing two handwritten lines, fox silhouette beside closed wooden gate"
+    },
+    {
+      "id": "red_bosque_monitor",
+      "title": "Bosque Encantado · Poda del Espejo",
+      "semaphore": "red_bosque",
+      "branch": "monitor",
+      "localPath": "/assets/library/red_bosque/bosque_rojo_epoque.jpg",
+      "svgFallback": "/assets/library/red_bosque/bosque_cierre_sys.svg",
+      "originUrl": "local://alawise/ei-go-1/red_bosque/bosque_rojo_epoque.jpg",
+      "author": "t42.pro · Corte Feérica / Puck (local)",
+      "license": "CC-BY-SA-4.0",
+      "puckStylePrompt": "Enchanted forest clearing with ornate curved triptych mirror, crimson and gold lanterns, fox silhouette above fairy court"
+    }
+  ]
+}

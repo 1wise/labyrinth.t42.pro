@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "t42-trees-manifest-v2",
+  "releaseTag": "Ei-go-1",
+  "updatedAt": "2026-12-21",
+  "invariantBranches": ["data", "sys", "monitor", "risk_analysis"],
+  "trees": [
+    {
+      "id": "el-recibo-que-falta",
+      "title": "El recibo que falta",
+      "sequence": ["gentoo", "alpine", "alawise"],
+      "invariantBranches": ["data", "sys", "monitor", "risk_analysis"],
+      "scenesCount": 7,
+      "verifiedRoutesCount": 4,
+      "entryNodes": {
+        "G41": "scene_g41_gentoo_parte",
+        "D41": "scene_d41_miniyos_bandeja"
+      },
+      "file": "el-recibo-que-falta.json",
+      "iaLessReady": true,
+      "summary": "Primer árbol de Fase 2 (Gentoo → Alpine → AlaWise): rodea y desacredita falsos hechos y ecos duplicados a partir del parte Gentoo (G41) o las declaraciones de los Miniyos (D41) sobre las 4 ramas invariables."
+    },
+    {
+      "id": "ntp-flood-embebido",
+      "title": "El flood embebido",
+      "sequence": ["gentoo", "alpine", "alawise"],
+      "invariantBranches": ["data", "sys", "monitor", "risk_analysis"],
+      "scenesCount": 5,
+      "verifiedRoutesCount": 2,
+      "entryNodes": {
+        "F31": "espejo-saturado",
+        "A31": "espejo-saturado"
+      },
+      "file": "../../src/story/trees/ntp-flood-embebido.tree.json",
+      "iaLessReady": true,
+      "summary": "Árbol de saturación de variables generables y chat de poda interactivo con Miniyo.v2: exige confirmación explícita del jugador y blinda los nodos con recibo consolidado y retorno a raíz en las 4 ramas."
+    }
+  ]
+}

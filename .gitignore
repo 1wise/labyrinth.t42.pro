@@ -1,0 +1,28 @@
+# Dependencias y artefactos de compilacion
+node_modules/
+build/
+dist/
+coverage/
+server.js
+
+# Variables de entorno y secretos (NUNCA subir a GitHub)
+.env
+.env.*
+!.env.example
+config.local.json
+catalog.local.json
+deploy/ovh-baremetal/ssh-keys/
+
+# Metadatos internos de edicion y borradores adjuntos privados
+.aistudio/
+public/assets/aistudio/
+rag/data/
+
+# Sistema operativo, logs y editores
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+.vscode/*
+!.vscode/extensions.json
+.idea/

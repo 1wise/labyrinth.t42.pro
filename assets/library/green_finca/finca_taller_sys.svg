@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" role="img" aria-label="La Finca · Taller Gentoo">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1a241b"/>
+      <stop offset="100%" stop-color="#121813"/>
+    </linearGradient>
+    <radialGradient id="lamp" cx="50%" cy="30%" r="55%">
+      <stop offset="0%" stop-color="#e1be7a" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#e1be7a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="320" fill="url(#bg)"/>
+  <rect width="640" height="320" fill="url(#lamp)"/>
+  <g stroke="#52b788" stroke-opacity="0.22" fill="none">
+    <path d="M40 250 H600 M40 210 H600 M40 170 H600"/>
+    <path d="M120 50 V270 M220 50 V270 M320 50 V270 M420 50 V270 M520 50 V270"/>
+  </g>
+  <rect x="190" y="96" width="260" height="140" rx="8" fill="#172018" stroke="#e1be7a" stroke-width="1.5"/>
+  <circle cx="320" cy="146" r="28" fill="none" stroke="#a7dca4" stroke-width="2" stroke-dasharray="6 4"/>
+  <circle cx="320" cy="146" r="10" fill="#e1be7a" fill-opacity="0.8"/>
+  <text x="320" y="200" text-anchor="middle" fill="#f3eddc" font-family="Georgia,serif" font-size="16">LA FINCA · TALLER GENTOO (G41)</text>
+  <text x="320" y="220" text-anchor="middle" fill="#a7dca4" font-family="monospace" font-size="11">ARM64 · Compilacion plausible · Ejecucion no verificada</text>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" role="img" aria-label="La Finca · Galeria de Bandejas">
+  <rect width="640" height="320" fill="#161f18"/>
+  <g stroke="#e1be7a" stroke-opacity="0.22" fill="none">
+    <rect x="60" y="40" width="520" height="240" rx="10"/>
+    <line x1="320" y1="40" x2="320" y2="280"/>
+  </g>
+  <rect x="140" y="132" width="140" height="58" rx="6" fill="#1e2a20" stroke="#a7dca4"/>
+  <rect x="360" y="132" width="140" height="58" rx="6" fill="#1e2a20" stroke="#e1be7a"/>
+  <path d="M280 161 H360" stroke="#e1be7a" stroke-dasharray="5 5" stroke-width="2"/>
+  <text x="210" y="166" text-anchor="middle" fill="#f3eddc" font-family="monospace" font-size="11">«Lo puse»</text>
+  <text x="430" y="166" text-anchor="middle" fill="#f3eddc" font-family="monospace" font-size="11">«Lo esperaba»</text>
+  <text x="320" y="236" text-anchor="middle" fill="#f3eddc" font-family="Georgia,serif" font-size="16">LA FINCA · DECLARACIONES D41</text>
+  <text x="320" y="256" text-anchor="middle" fill="#c6c8b6" font-family="monospace" font-size="11">Dos voces en la galeria · Sin acuse de recibo firmado</text>
+</svg>

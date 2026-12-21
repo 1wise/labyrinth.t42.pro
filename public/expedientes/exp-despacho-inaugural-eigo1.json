@@ -1,0 +1,303 @@
+{
+  "schemaVersion": "t42-story-tree-v1",
+  "id": "exp-despacho-inaugural-eigo1",
+  "title": "Expediente 001 · El Sello de Latón en /subroot",
+  "subtitle": "Expediente inaugural del Despacho GPT-OSS 20B publicado en public/expedientes",
+  "caseBadge": "Despacho GPT · 9×9",
+  "opBudget": 18,
+  "journeyInitial": 1,
+  "invariantBranches": [
+    "data",
+    "sys",
+    "monitor",
+    "risk_analysis"
+  ],
+  "despachoMeta": {
+    "authorEngine": "Puck · GPT-OSS 20B (:17005)",
+    "respondingModel": "gpt-oss-20b-MXFP4.gguf",
+    "fallbackUsed": false,
+    "paidApiCalled": false,
+    "focusBranch": "risk_analysis",
+    "sourceContext": "Archivo inaugural Ei-go-1 · labyrinth.t42.pro",
+    "publicJsonUrl": "/expedientes/exp-despacho-inaugural-eigo1.json",
+    "publicMdUrl": "/expedientes/exp-despacho-inaugural-eigo1.md",
+    "createdAt": "2026-12-21T16:10:55.370Z"
+  },
+  "evidences": {
+    "G_SYS": {
+      "id": "G_SYS",
+      "code": "GPT-SYS",
+      "stage": "gentoo",
+      "branch": "sys",
+      "originId": "origin_gpt_sys_eigo1",
+      "title": "Acta de entorno Excalibur (Sistemas)",
+      "excerpt": "El host bare-metal Excalibur mantiene la compilación Gentoo y el aislamiento Alpine sin puentes ocultos."
+    },
+    "G_DATA": {
+      "id": "G_DATA",
+      "code": "GPT-DATA",
+      "stage": "alpine",
+      "branch": "data",
+      "originId": "origin_gpt_data_eigo1",
+      "title": "Recibo lacrado del archivo (Datos)",
+      "excerpt": "El libro de entradas de /subroot registra el recibo íntegro y firmado sin salidas externas."
+    },
+    "G_MON": {
+      "id": "G_MON",
+      "code": "GPT-MON",
+      "stage": "alpine",
+      "branch": "monitor",
+      "originId": "origin_gpt_mon_eigo1",
+      "title": "Cinta horaria del cortafuegos (Monitorización)",
+      "excerpt": "La cinta cronológica del cortafuegos marca cero paquetes salientes durante toda la ventana de inspección."
+    },
+    "G_RISK": {
+      "id": "G_RISK",
+      "code": "GPT-RISK",
+      "stage": "alawise",
+      "branch": "risk_analysis",
+      "originId": "origin_gpt_mon_eigo1",
+      "mimetic": true,
+      "title": "Eco mimético catalogado por Puck (Riesgo)",
+      "excerpt": "El aviso duplicado en el borde del cuaderno comparte exactamente el mismo originId que el sello de Monitorización."
+    }
+  },
+  "initialClaims": [
+    {
+      "id": "gpt_claim_sys_eigo1",
+      "branch": "sys",
+      "claimType": "false_fact",
+      "title": "Ejecución externa no autorizada en el expediente",
+      "statement": "El espejo afirma que el encargo «Expediente 001 · El Sello de Latón en /subroot» dejó un proceso fuera del perímetro bare-metal.",
+      "originId": "origin_gpt_sys_eigo1",
+      "mimetic": false,
+      "depth": 0,
+      "libertiesRequired": [
+        "G_SYS"
+      ],
+      "appliedLiberties": [],
+      "discredited": false,
+      "cognitiveBias": "Confusión entre informe redactado y ejecución en red",
+      "rectificationHint": "Rodea con GPT-SYS o audita compilador_bios_alawise.log en /subroot.",
+      "hasConsolidatedReceipt": true
+    },
+    {
+      "id": "gpt_claim_data_eigo1",
+      "branch": "data",
+      "claimType": "hallucination",
+      "title": "Recibo extraviado en el Despacho",
+      "statement": "Miniyo.v2 insinúa que los folios del expediente carecen de custodia verificable en /subroot.",
+      "originId": "origin_gpt_data_eigo1",
+      "mimetic": false,
+      "depth": 0,
+      "libertiesRequired": [
+        "G_DATA"
+      ],
+      "appliedLiberties": [],
+      "discredited": false,
+      "cognitiveBias": "Alucinación de ausencia documental",
+      "rectificationHint": "Aplica GPT-DATA para acreditar la integridad del cuaderno.",
+      "hasConsolidatedReceipt": true
+    },
+    {
+      "id": "gpt_claim_mon_eigo1",
+      "branch": "monitor",
+      "claimType": "false_fact",
+      "title": "Desfase en el sello cronológico del perímetro",
+      "statement": "Una lectura acelerada sugiere tráfico saliente durante la confección del expediente en Excalibur.",
+      "originId": "origin_gpt_mon_eigo1",
+      "mimetic": false,
+      "depth": 0,
+      "libertiesRequired": [
+        "G_MON"
+      ],
+      "appliedLiberties": [],
+      "discredited": false,
+      "cognitiveBias": "Falsa correlación temporal sin sello de cortafuegos",
+      "rectificationHint": "Aplica GPT-MON para contrastar la cinta horaria real.",
+      "hasConsolidatedReceipt": true
+    },
+    {
+      "id": "gpt_claim_risk_eigo1",
+      "branch": "risk_analysis",
+      "claimType": "mimetic_echo",
+      "title": "Eco de doble sello sobre la cinta horaria",
+      "statement": "Miniyo.v2 presenta una segunda alerta en Análisis de Riesgo que replica el mismo originId de Monitorización para forzar un doble conteo.",
+      "originId": "origin_gpt_mon_eigo1",
+      "mimetic": true,
+      "depth": 1,
+      "libertiesRequired": [
+        "G_MON",
+        "audit_origin"
+      ],
+      "appliedLiberties": [],
+      "discredited": false,
+      "cognitiveBias": "Doble conteo de eco mimético (originId compartido)",
+      "rectificationHint": "Aplica GPT-MON y pulsa «Cotejar originId» para desactivar el eco.",
+      "hasConsolidatedReceipt": false
+    }
+  ],
+  "scenes": [
+    {
+      "id": "gpt_scene_despacho",
+      "index": 1,
+      "stage": "gentoo",
+      "branch": "sys",
+      "title": "Expediente 001 · El Sello de Latón en /subroot · Lectura de apertura",
+      "visualRef": "img_finca_recibo",
+      "puckVisualAnchor": "Despacho Belle Époque con carpetas lacradas y lámpara de latón · expediente exp-despacho-inaugural-eigo1.",
+      "revealsEvidenceIds": [
+        "G_SYS"
+      ],
+      "body": [
+        "Puck deposita sobre el tapete verde el primer expediente encuadernado de labyrinth.t42.pro: cuatro cintas —Datos, Sistemas, Monitorización y Análisis de Riesgo— esperan ser contrastadas antes de que el espejo duplique su primer eco.",
+        "Encargo archivado en public/expedientes/exp-despacho-inaugural-eigo1.json · Rama prioritaria: RISK_ANALYSIS · Escala 9×9 · Presupuesto 18 ops."
+      ],
+      "marianeNote": "Empieza asegurando los recibos de Datos y Monitorización antes de responder al eco del espejo.",
+      "options": [
+        {
+          "id": "gpt_opt_datos",
+          "label": "Abrir la carpeta de custodia y recibos (Rama Datos)",
+          "nextSceneId": "gpt_scene_datos",
+          "branch": "data",
+          "opCost": 2,
+          "emitsReceipts": [
+            "G_DATA"
+          ],
+          "marianePositiveFeedback": "Recibo GPT-DATA asegurado en tu cuaderno."
+        },
+        {
+          "id": "gpt_opt_monitor",
+          "label": "Contrastar primero el sello horario del cortafuegos (Rama Monitorización)",
+          "nextSceneId": "gpt_scene_monitor",
+          "branch": "monitor",
+          "opCost": 2,
+          "emitsReceipts": [
+            "G_MON"
+          ],
+          "marianePositiveFeedback": "Buena cautela: verificas el perímetro con prueba directa."
+        }
+      ]
+    },
+    {
+      "id": "gpt_scene_datos",
+      "index": 2,
+      "stage": "alpine",
+      "branch": "data",
+      "title": "Custodia del Expediente · Recibo GPT-DATA",
+      "visualRef": "img_finca_recibo",
+      "puckVisualAnchor": "Mesa de archivo con sello de cera y folios numerados bajo luz cálida.",
+      "revealsEvidenceIds": [
+        "G_DATA"
+      ],
+      "body": [
+        "El libro de entradas de /subroot registra el recibo íntegro y firmado sin salidas externas.",
+        "Cada documento emitido por el Despacho GPT conserva su traza verificable y puede descargarse directamente desde public/expedientes."
+      ],
+      "marianeNote": "Con GPT-DATA en mano, cruza ahora hacia Monitorización para comparar el originId.",
+      "options": [
+        {
+          "id": "gpt_opt_datos_mon",
+          "label": "Cruzar el recibo con la cinta horaria de Monitorización",
+          "nextSceneId": "gpt_scene_monitor",
+          "branch": "monitor",
+          "opCost": 2,
+          "emitsReceipts": [
+            "G_MON"
+          ],
+          "resolvesProofOriginId": "origin_gpt_data_eigo1",
+          "marianePositiveFeedback": "Custodia confirmada y protegida frente a podas."
+        },
+        {
+          "id": "gpt_opt_datos_root",
+          "label": "Volver a la lectura de apertura para cotejar (sin penalización)",
+          "nextSceneId": "gpt_scene_despacho",
+          "branch": "sys",
+          "opCost": 1,
+          "isRevisit": true,
+          "returnToRoot": true
+        }
+      ]
+    },
+    {
+      "id": "gpt_scene_monitor",
+      "index": 3,
+      "stage": "alpine",
+      "branch": "monitor",
+      "title": "Perímetro y Sello Horario · GPT-MON",
+      "visualRef": "img_linde_cortafuegos",
+      "puckVisualAnchor": "Reloj regulador y telégrafo de cinta sobre mármol verde.",
+      "revealsEvidenceIds": [
+        "G_MON",
+        "G_RISK"
+      ],
+      "echoOriginId": "origin_gpt_mon_eigo1",
+      "body": [
+        "La cinta cronológica del cortafuegos marca cero paquetes salientes durante toda la ventana de inspección.",
+        "En el margen aparece un eco mimético («Eco de doble sello sobre la cinta horaria») que intenta replicar el mismo originId para duplicar la alarma."
+      ],
+      "marianeNote": "No cuentes el eco como segunda fuente: coteja su originId en Análisis de Riesgo.",
+      "options": [
+        {
+          "id": "gpt_opt_mon_risk",
+          "label": "Aislar el eco mimético en Análisis de Riesgo por originId",
+          "nextSceneId": "gpt_scene_riesgo",
+          "branch": "risk_analysis",
+          "opCost": 2,
+          "resolvesProofOriginId": "origin_gpt_mon_eigo1",
+          "marianePositiveFeedback": "Eco aislado sin doble conteo."
+        },
+        {
+          "id": "gpt_opt_mon_fault",
+          "label": "Aceptar el eco como una segunda alerta independiente",
+          "nextSceneId": "gpt_scene_riesgo",
+          "branch": "risk_analysis",
+          "opCost": 3,
+          "triggersFault": "echo_double_count"
+        }
+      ]
+    },
+    {
+      "id": "gpt_scene_riesgo",
+      "index": 4,
+      "stage": "alawise",
+      "branch": "risk_analysis",
+      "title": "Resolución del Expediente · Las 4 Ramas",
+      "visualRef": "img_bosque_espejos",
+      "puckVisualAnchor": "Linterna de latón sobre el expediente sellado en la finca.",
+      "revealsEvidenceIds": [
+        "G_SYS",
+        "G_DATA",
+        "G_MON",
+        "G_RISK"
+      ],
+      "isTerminal": true,
+      "body": [
+        "El aviso duplicado en el borde del cuaderno comparte exactamente el mismo originId que el sello de Monitorización.",
+        "Desacredita las afirmaciones abiertas en la Mesa de Cerco o enmenda cualquier falta pendiente para cerrar este expediente del Despacho GPT."
+      ],
+      "marianeNote": "Un último repaso a las 4 ramas y el expediente quedará completamente sellado.",
+      "options": [
+        {
+          "id": "gpt_opt_finish",
+          "label": "Sellar expediente y enmendar faltas pendientes",
+          "nextSceneId": "gpt_scene_riesgo",
+          "branch": "risk_analysis",
+          "opCost": 1,
+          "rectifiesLastFault": true,
+          "completesTree": true,
+          "marianePositiveFeedback": "Expediente cerrado con rigor forense."
+        },
+        {
+          "id": "gpt_opt_back_root",
+          "label": "Volver al umbral del despacho con recibos protegidos",
+          "nextSceneId": "gpt_scene_despacho",
+          "branch": "sys",
+          "opCost": 1,
+          "isRevisit": true,
+          "returnToRoot": true
+        }
+      ]
+    }
+  ]
+}
