@@ -403,7 +403,7 @@ export function TerminalWorkspace({
                   <div className="space-y-2.5 text-xs leading-relaxed">
                     <div className="rounded-lg border border-[#363f32] bg-[#141914] p-3 space-y-1">
                       <p className="font-terminal text-[10px] uppercase tracking-wider text-[#e1be7a]">
-                        Motor 1 · Mariane (Qwen · Motor de Historias + RAG completo)
+                        Motor 1 · Mariane (DeepSeek · Confucio · Motor de Historias + RAG completo)
                       </p>
                       <p className="text-[#f3eddc]">
                         {delirium.level >= 2

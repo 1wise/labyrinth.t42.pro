@@ -119,9 +119,25 @@ export function IntroScreen({
   const canContinueSaved = hasSavedSession && foxAccess.verified;
   const hesitationSummary = summarizePhase1Hesitations(state.phase1Hesitations);
 
-  // Step 1: Confirmación de nombre de usuario y nombre de equipo (si aplica)
-  const [aliasInput, setAliasInput] = useState(foxAccess.travelerAlias || '');
-  const [usernameConfirmed, setUsernameConfirmed] = useState(Boolean(foxAccess.travelerAlias?.trim()));
+  /*
+   * Timestamp: 2026-12-19
+   * Version: 2.9.1
+   * Child-privacy Step 1 gate: permanent pseudonym prompted only when team setup applies
+   * Author and Credits: https://www.alawise.es/1-s
+   */
+  const [mod_eqp, setModEqp] = useState<boolean>(() => {
+    const hsh_url = typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '') : '';
+    const qry_hsh = new URLSearchParams(hsh_url);
+    return (
+      qry_hsh.get('tm_mod') === 'team' ||
+      Boolean(foxAccess.fullBook?.teamName || foxAccess.fullBook?.teamMembers?.length)
+    );
+  });
+  const [nom_prm, setNomPrm] = useState(foxAccess.travelerAlias || '');
+  const [usernameConfirmed, setUsernameConfirmed] = useState(
+    Boolean(foxAccess.travelerAlias?.trim() && (foxAccess.fullBook?.teamName || foxAccess.fullBook?.teamMembers?.length)),
+  );
+  const [cns_men, setCnsMen] = useState(false);
   const [attachedTeamName, setAttachedTeamName] = useState(foxAccess.fullBook?.teamName || '');
   const [attachedTeamMembers, setAttachedTeamMembers] = useState(
     (foxAccess.fullBook?.teamMembers || []).join(', '),
@@ -167,8 +183,10 @@ export function IntroScreen({
   const [gateError, setGateError] = useState<string | null>(null);
   const [showPrologueWarmup, setShowPrologueWarmup] = useState(false);
 
-  const trimmedAlias = aliasInput.trim().slice(0, 36);
-  const step1Ready = trimmedAlias.length >= 2 && usernameConfirmed;
+  // In solo mode, never force a permanent username; assign an ephemeral non-PII label at submit.
+  const trimmedAlias = mod_eqp ? nom_prm.trim().slice(0, 36) : 'Viajero local';
+  const est_pas = !mod_eqp || (trimmedAlias.length >= 2 && usernameConfirmed && cns_men);
+  const step1Ready = est_pas;
 
   const keyValidation =
     accessMode === 'demo'
@@ -228,8 +246,8 @@ export function IntroScreen({
       bookFullText: fullText || undefined,
       bookChapters: attachedBookChapters.length > 0 ? attachedBookChapters : undefined,
       bookChoices: attachedBookChoices.length > 0 ? attachedBookChoices : undefined,
-      teamName: teamName || undefined,
-      teamMembers: members.length > 0 ? members : undefined,
+      teamName: mod_eqp && teamName ? teamName : undefined,
+      teamMembers: mod_eqp && members.length > 0 ? members : undefined,
       extraData: attachedExtraData,
     };
   };
@@ -247,10 +265,10 @@ export function IntroScreen({
             setBookMode('importar');
             setAttachedBookTitle(extracted.bookTitle || file.name.replace(/\.json$/i, ''));
             setAttachedBookEdition(extracted.bookEdition || '');
-            if (extracted.teamName) {
+            if (mod_eqp && extracted.teamName) {
               setAttachedTeamName(extracted.teamName);
             }
-            if (extracted.teamMembers?.length) {
+            if (mod_eqp && extracted.teamMembers?.length) {
               setAttachedTeamMembers(extracted.teamMembers.join(', '));
               setShowTeamMembersInput(true);
             }
@@ -270,20 +288,7 @@ export function IntroScreen({
               setBookKeyInput(jsonKey.trim());
               setAccessMode('clave');
             }
-            const jsonAlias =
-              typeof parsed.alias === 'string'
-                ? parsed.alias
-                : typeof parsed.usuario === 'string'
-                  ? parsed.usuario
-                  : typeof parsed.nombre_usuario === 'string'
-                    ? parsed.nombre_usuario
-                    : typeof parsed.username === 'string'
-                      ? parsed.username
-                      : '';
-            if (jsonAlias.trim() && !aliasInput.trim()) {
-              setAliasInput(jsonAlias.trim().slice(0, 36));
-              setUsernameConfirmed(false);
-            }
+            // Never auto-import personal aliases from downloaded JSON. Only non-identifying reading key is filled above.
 
             setAttachedFileName(file.name);
             setAttachedFileNote(
@@ -332,7 +337,7 @@ export function IntroScreen({
       .map((m) => m.trim())
       .filter(Boolean)
       .slice(0, 20);
-    setAliasInput(resolvedAlias);
+    if (mod_eqp) setNomPrm(resolvedAlias);
     setUsernameConfirmed(true);
     setAccessMode('demo');
     setBookMode('demo');
@@ -355,14 +360,20 @@ export function IntroScreen({
   const handleSubmitEntry = (e: FormEvent) => {
     e.preventDefault();
 
-    // 1) Confirmación de nombre de usuario
-    if (trimmedAlias.length < 2) {
-      setGateError('Paso 1 pendiente: escribe tu nombre de usuario (al menos 2 caracteres) antes de entrar.');
-      return;
-    }
-    if (!usernameConfirmed) {
-      setGateError('Paso 1 pendiente: pulsa «Confirmar nombre» para sellar tu nombre de usuario en la partida.');
-      return;
+    // 1) Validate permanent pseudonym + consent strictly when Team Setup applies.
+    if (mod_eqp) {
+      if (trimmedAlias.length < 2) {
+        setGateError('Paso 1 pendiente: escribe un seudónimo de equipo (al menos 2 caracteres, sin datos personales).');
+        return;
+      }
+      if (!cns_men) {
+        setGateError('Paso 1 pendiente: confirma el aviso de privacidad antes de usar un seudónimo de equipo.');
+        return;
+      }
+      if (!usernameConfirmed) {
+        setGateError('Paso 1 pendiente: pulsa «Confirmar» para sellar el seudónimo de equipo.');
+        return;
+      }
     }
 
     // 2) Clave de acceso u opción Demo (o Billete 4.3)
@@ -558,7 +569,7 @@ export function IntroScreen({
               </h1>
               <p className="text-sm leading-relaxed text-[#c6c8b6]">
                 {foxAccess.verified
-                  ? 'Tu usuario, tu clave del Tomo I y tu libro están cargados en local. Al entrar, Qwen (Mariane) mantiene el hilo lúcido con sus RAGs mientras el resto de motores locales juegan con selecciones del Core RAG.'
+                  ? 'Tu usuario, tu clave del Tomo I y tu libro están cargados en local. Al entrar, DeepSeek · Confucio (Mariane) mantiene el hilo lúcido con sus RAGs mientras el resto de motores locales juegan con selecciones del Core RAG.'
                   : 'Por privacidad, el libro descargado en fox.t42.pro se importa directamente en tu navegador al comenzar la partida. Si solo quieres probar el recorrido, puedes usar la opción Demo en la clave y en el libro.'}
               </p>
             </div>
@@ -682,9 +693,9 @@ export function IntroScreen({
                       <input
                         id="entry-username"
                         type="text"
-                        value={aliasInput}
+                        value={nom_prm}
                         onChange={(e) => {
-                          setAliasInput(e.target.value);
+                          setNomPrm(e.target.value);
                           setUsernameConfirmed(false);
                           setGateError(null);
                         }}
@@ -1025,7 +1036,7 @@ export function IntroScreen({
                       >
                         <input
                           type="file"
-                          accept=".json,.md,.txt,text/plain,application/json"
+                          accept=".json,.html,.htm,.md,.txt,text/plain,text/html,application/json"
                           className="sr-only"
                           onChange={(e) => {
                             void handleAttachIntroBookFile(e.target.files?.[0] || null);
@@ -1054,7 +1065,7 @@ export function IntroScreen({
                               Selecciona o arrastra tu libro descargado de fox.t42.pro
                             </p>
                             <p className="text-xs text-[#9fa392]">
-                              Formatos admitidos: .json (paquete completo con clave y equipo), .md o .txt
+                              Formatos admitidos: .json (paquete completo de fox.t42.pro), .html (libro ilustrado descargado), .md o .txt
                             </p>
                           </>
                         )}
@@ -1247,7 +1258,7 @@ export function IntroScreen({
                 Elige tu perfil de partida y su historia base
               </h2>
               <p className="text-xs leading-relaxed text-[#c6c8b6]">
-                Qwen (Mariane) sostiene el hilo lúcido con sus RAGs completos mientras el resto de motores locales
+                DeepSeek · Confucio (Mariane) sostiene el hilo lúcido con sus RAGs completos mientras el resto de motores locales
                 reciben selecciones del Core RAG (Biblioteca Alawise) para jugar con el contraste narrativo.
               </p>
             </div>
@@ -1326,8 +1337,8 @@ export function IntroScreen({
             },
             {
               num: 'Tomo II · Tríada Excalibur',
-              title: 'Mariane (Qwen) · Puck (GPT-OSS) · Miniyo.v2 (Gemma)',
-              desc: 'Qwen guía la crónica lúcida con sus RAGs; los demás modelos reciben selecciones del Core RAG.',
+              title: 'Mariane (DeepSeek · Confucio) · Puck (GPT-OSS) · Miniyo.v2 (Gemma)',
+              desc: 'DeepSeek (Confucio) guía la crónica lúcida con sus RAGs; los demás modelos reciben selecciones del Core RAG.',
               done: state.parteAusencia.verified || state.guardias.exitedSubroot,
             },
             {
@@ -1580,3 +1591,5 @@ export function IntroScreen({
     </div>
   );
 }
+
+

@@ -5,7 +5,7 @@ model_target: qwen
 lang: es
 license_spdx: CC-BY-NC-SA-4.0
 owner_1wise: true
-commercial_ok: true
+commercial_ok: false
 source_id: core_studio_alawise_local
 source_url: https://www.alawise.es/el-camino-del-wise/the-tao-of-programming/
 attribution: "CopyLeft 2011 · https://www.alawise.es/1-s (CC BY-NC-SA 4.0)"

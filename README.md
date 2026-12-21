@@ -1,7 +1,7 @@
 # labyrinth.t42.pro — LSDLaberinto · Arena IA & Tea for Two (v2.9.0)
 
 > *«Hay tiempo para una taza de té antes de decidir.»*  
-> Servidor **Excalibur** (Linux live bare-metal, **sin Docker**) · 6 LLMs locales en `127.0.10.1:17001..17006` · **RAG asimétrico** · Importación de libro **100 % en el navegador**.  
+> Servidor **Excalibur** (Linux live bare-metal, **sin Docker**) · 5 LLMs locales activos en `127.0.10.1:17001,17003..17006` (Qwen retirado) · **RAG asimétrico** · Importación de libro **100 % en el navegador**.  
 > Nota: [`1wise/fox.t42.pro`](https://github.com/1wise/fox.t42.pro) vive en su **propio repositorio Git independiente** y nunca se mezcla con este árbol.
 
 ---
@@ -82,6 +82,6 @@ El script conserva intactos `.git/`, `.env`, `config.local.json` y `catalog.loca
 
 ## Mecánica clave de v2.9.0
 
-- **RAG asimétrico (`src/server/ragEngine.ts`)**: `local_qwen` (Mariane, `:17002`) carga el corpus completo de `rag/qwen/` como ancla lúcida; los otros 5 modelos locales (`gemma`, `gpt_oss`, `deepseek`, `ministral`, `llama`) reciben únicamente selecciones del Core RAG (Biblioteca Alawise) para jugar con el delirio controlado de las IAs.
+- **RAG asimétrico (`src/server/ragEngine.ts`)**: `local_deepseek` (Mariane, `:17003`) carga el corpus completo de `rag/qwen/` como ancla lúcida (tareas de Qwen delegadas tras su retirada del servidor); los otros modelos locales (`gemma`, `gpt_oss`, `ministral`, `llama`) reciben únicamente selecciones del Core RAG (Biblioteca Alawise).
 - **Privacidad total del libro (`src/components/IntroScreen.tsx`)**: pantalla de ingreso en 3 pasos — (1) usuario y equipo, (2) clave de acceso o Demo, (3) importación local del libro de `fox.t42.pro` (`.json` / `.md` / `.txt` leído con `FileReader` en el navegador, sin subir datos personales a servidores intermedios) o libro Demo.
 - **Modo 100 % local por defecto**: `DISABLE_GEMINI_API=1` en `.env` y `config.json`, con respaldo local limpio si se abre en un entorno sin los puertos `17001..17006`.

@@ -6,12 +6,12 @@
  *  - human_research (qwen_triage -> rag/buckets/rag_triage)
  *  - linux_foundation (qwen_formacion -> rag/buckets/rag_formacion)
  *  - core (core_alawise -> rag/buckets/rag_core · Biblioteca alawise.es CC-BY-NC-SA-4.0)
- *  - qwen (Story Engine lore -> rag/qwen)
+ *  - qwen (Story Engine lore -> rag/qwen)  # corpus now loaded by DeepSeek (Qwen retired)
  *  - otros (Compact lore for Gemma/GPT-OSS -> rag/otros)
  *
  * Enforces SPDX blocked-license gate, commercial filter (com_flt=1 default),
  * verbatim-only CC-BY-ND-4.0 handling, 3-way cross-domain abstention, optional
- * inc_cor transverse framing (separate core_chunks), and Qwen3 sampling profiles.
+ * inc_cor transverse framing (separate core_chunks), and DeepSeek sampling profiles (Qwen retired).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -769,7 +769,7 @@ export class LocalRagStore {
         sourceUrl: 'https://www.alawise.es/1-s/',
         subdomain: 'core_manifesto',
         licenseSpdx: 'CC-BY-NC-SA-4.0',
-        commercialOk: true,
+        commercialOk: false,
         allowDerivatives: true,
         citationMode: 'standard',
         attribution: ALAWISE_CORE_ATTRIBUTION,
@@ -1278,3 +1278,4 @@ export class LocalRagStore {
     };
   }
 }
+

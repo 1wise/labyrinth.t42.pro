@@ -530,7 +530,7 @@ export function IpxeBootView({
                   {bundleSavedNotice ||
                     (state.foxAccess.handoffId
                       ? `ID de transferencia en servidor: ${state.foxAccess.handoffId}`
-                      : 'Al guardar se registra en el servidor para alimentar a Qwen, GPT-OSS y Gemma al entrar al laberinto.')}
+                      : 'Al guardar se registra en el servidor para alimentar a DeepSeek (Confucio), GPT-OSS y Gemma al entrar al laberinto.')}
                 </p>
                 <button
                   type="button"

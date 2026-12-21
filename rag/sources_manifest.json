@@ -533,7 +533,7 @@
           ],
           "license_spdx": "CC-BY-NC-SA-4.0",
           "owner_1wise": true,
-          "commercial_ok": true,
+          "commercial_ok": false,
           "third_party_commercial_ok": false,
           "allow_derivatives": true,
           "citation_mode": "standard",
@@ -574,7 +574,7 @@
           ],
           "license_spdx": "CC-BY-NC-SA-4.0",
           "owner_1wise": true,
-          "commercial_ok": true,
+          "commercial_ok": false,
           "third_party_commercial_ok": false,
           "allow_derivatives": true,
           "citation_mode": "standard",
@@ -848,3 +848,4 @@
     }
   }
 }
+

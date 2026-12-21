@@ -416,7 +416,7 @@ export function DualRagEducationalSection() {
                   ragMode === 'qwen_triage' ? 'bg-[#e1be7a] text-[#141914]' : 'text-[#c6c8b6] hover:text-[#f3eddc]'
                 }`}
               >
-                Qwen Triaje
+                Confucio Triaje
               </button>
               <button
                 type="button"
@@ -425,7 +425,7 @@ export function DualRagEducationalSection() {
                   ragMode === 'qwen_formacion' ? 'bg-[#a7dca4] text-[#141914]' : 'text-[#c6c8b6] hover:text-[#f3eddc]'
                 }`}
               >
-                Qwen Formación
+                Confucio Formación
               </button>
               <button
                 type="button"

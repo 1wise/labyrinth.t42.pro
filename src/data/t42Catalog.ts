@@ -111,9 +111,9 @@ export const PROVIDER_CATALOG: ProviderOptionProfile[] = [
   {
     id: 'excalibur_local',
     name: 'Excalibur 8K (llama-server local)',
-    vendor: '127.0.10.1:17001 · :17005 · :17002 · sin API externa',
+    vendor: '127.0.10.1:17001 · :17005 · :17003 · sin API externa',
     kind: 'local',
-    shortNote: 'Usa directamente tus modelos locales de Excalibur (Gemma, GPT-OSS y Qwen · timeout 5 min) sin GEMINI_API_KEY.',
+    shortNote: 'Usa directamente tus modelos locales de Excalibur (Gemma, GPT-OSS y DeepSeek (Confucio) · timeout 5 min) sin GEMINI_API_KEY.',
   },
   {
     id: 'gemini',

@@ -1,8 +1,8 @@
 {
   "name": "t42-pro",
   "private": true,
-  "version": "2.9.0",
-  "description": "labyrinth.t42.pro · Protocolo v2/v3 (Jefa de Protocolo · Fox Malapinta Guild): Mariane (Qwen · Motor de Historias + RAG), libro vivo multi-motor <=8000 tokens y datamining de reclutamiento",
+  "version": "2.9.1",
+  "description": "labyrinth.t42.pro · Protocolo v2/v3 (Jefa de Protocolo · Fox Malapinta Guild): Mariane (DeepSeek · Motor de Historias + RAG — Qwen retirado), libro vivo multi-motor <=8000 tokens y datamining de reclutamiento",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -10,7 +10,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "check:trees": "node scripts/check-trees.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.9.0",
