@@ -2,6 +2,25 @@ import treeElReciboData from '../../trees/library/el-recibo-que-falta.json';
 import treeFloodRawData from '../story/trees/ntp-flood-embebido.tree.json';
 import imagesManifestData from '../../assets/library/images_manifest.json';
 import { computeSemaphore, selectPrunableCandidates, type PrunableBranchCandidate } from '../story/goBoard';
+import {
+  generateOriginalDossier,
+  mintOriginalDossierSeed,
+  resolveExpedienteSubrootCommand,
+  type CaseFactGraph,
+  type DecisionCarryoverContext,
+  type GeneratedOriginalDossier,
+  type VerifiableFactItem,
+} from './dossierGenerator';
+
+export {
+  generateOriginalDossier,
+  mintOriginalDossierSeed,
+  resolveExpedienteSubrootCommand,
+  type CaseFactGraph,
+  type DecisionCarryoverContext,
+  type GeneratedOriginalDossier,
+  type VerifiableFactItem,
+};
 
 export const EI_GO_RELEASE = 'Ei-go-1';
 
@@ -207,6 +226,9 @@ export interface TreeEvidenceSpec {
   mimetic?: boolean;
   title: string;
   excerpt: string;
+  subrootPath?: string;
+  subrootContent?: string;
+  factSummary?: string;
 }
 
 export interface TreeOptionSpec {
@@ -242,15 +264,48 @@ export interface TreeSceneSpec {
   options: TreeOptionSpec[];
 }
 
+export interface StoryTreeDespachoMeta {
+  authorEngine?: string;
+  respondingModel?: string;
+  fallbackUsed?: boolean;
+  paidApiCalled?: boolean;
+  focusBranch?: InvariantBranch;
+  boardSize?: GoBoardSize;
+  sourceContext?: string;
+  publicJsonUrl?: string;
+  publicMdUrl?: string;
+  createdAt?: string;
+  ficha?: {
+    central: string;
+    nombre: string;
+    territorio: string;
+    revision: number;
+    uso: 'propia' | 'autorizada' | 'consulta';
+    licencia: string;
+    id: string;
+    fecha: string;
+    tema: string;
+    prioridad: string;
+    semilla: string;
+    edicion: number;
+    motor: string;
+  };
+}
+
 export interface StoryTreeSpec {
   schemaVersion: string;
   id: string;
   title: string;
   subtitle: string;
   caseBadge?: string;
+  dossierSeed?: string;
   opBudget?: number;
   journeyInitial?: number;
+  minSolvableOpCost?: number;
+  factGraph?: CaseFactGraph;
+  virtualFiles?: Record<string, string>;
   adaptiveSeed?: AdaptiveWorldSeed;
+  despachoMeta?: StoryTreeDespachoMeta;
   invariantBranches: InvariantBranch[];
   entryOptions?: Array<{ id: string; label: string; sceneId: string; evidenceId: string }>;
   evidences: Record<string, TreeEvidenceSpec>;
@@ -378,10 +433,19 @@ export interface MarianeStepIntervention {
   source: 'guion_local' | 'local_gemma';
 }
 
+export interface UnifiedSubrootLogEntry {
+  id: string;
+  type: 'command' | 'output' | 'clue' | 'error';
+  text: string;
+}
+
 export interface Phase2SessionState {
   schemaVersion: 't42-phase2-save-v1';
   releaseTag: string;
   treeId: string;
+  dossierSeed: string;
+  /** Snapshot completo del expediente original si no es un árbol base fijo (para restauración JSON/HTML 100% fiel) */
+  activeTreeSnapshot?: StoryTreeSpec;
   entryEvidenceId: 'G41' | 'D41' | 'F31' | 'A31';
   currentSceneId: string;
   journeyNumber: number;
@@ -400,10 +464,14 @@ export interface Phase2SessionState {
   prunedBranchIds: string[];
   phase1Outcome: Phase1OutcomeContract;
   seenEvidenceIds: string[];
+  discoveredInSubrootIds: string[];
   resolvedProofOriginIds: string[];
   claims: FalseClaimEntity[];
   mimeticReactions: MimeticReactionRecord[];
   decisionsLog: Phase2DecisionRecord[];
+  subrootCwd: string;
+  subrootAliasActive: boolean;
+  subrootLog: UnifiedSubrootLogEntry[];
   marianeNovelNotes: string[];
   marianeFeed: MarianeStepIntervention[];
   marianeStealthLantern: boolean;
@@ -870,6 +938,22 @@ export function validateAndNormalizeStoryTree(rawJson: unknown): {
       id,
       title,
       subtitle: typeof obj.subtitle === 'string' ? obj.subtitle : 'Relato integrado · 4 ramas invariables (IA-less)',
+      caseBadge: typeof obj.caseBadge === 'string' ? obj.caseBadge : undefined,
+      dossierSeed: typeof obj.dossierSeed === 'string' ? obj.dossierSeed : undefined,
+      opBudget: typeof obj.opBudget === 'number' ? obj.opBudget : undefined,
+      journeyInitial: typeof obj.journeyInitial === 'number' ? obj.journeyInitial : undefined,
+      minSolvableOpCost: typeof obj.minSolvableOpCost === 'number' ? obj.minSolvableOpCost : undefined,
+      factGraph: obj.factGraph && typeof obj.factGraph === 'object' ? (obj.factGraph as CaseFactGraph) : undefined,
+      virtualFiles:
+        obj.virtualFiles && typeof obj.virtualFiles === 'object' && !Array.isArray(obj.virtualFiles)
+          ? (obj.virtualFiles as Record<string, string>)
+          : undefined,
+      adaptiveSeed:
+        obj.adaptiveSeed && typeof obj.adaptiveSeed === 'object' ? (obj.adaptiveSeed as AdaptiveWorldSeed) : undefined,
+      despachoMeta:
+        obj.despachoMeta && typeof obj.despachoMeta === 'object'
+          ? (obj.despachoMeta as StoryTreeDespachoMeta)
+          : undefined,
       invariantBranches: [...INVARIANT_BRANCHES],
       entryOptions: Array.isArray(obj.entryOptions) ? (obj.entryOptions as StoryTreeSpec['entryOptions']) : undefined,
       evidences,
@@ -964,6 +1048,7 @@ export function createPhase2Session(options?: {
   playMode?: PlayMode;
   roomCode?: string;
   assignedBranch?: InvariantBranch;
+  journeyNumber?: number;
   phase1Outcome?: Partial<Phase1OutcomeContract>;
   extraTrees?: Record<string, StoryTreeSpec>;
 }): Phase2SessionState {
@@ -983,9 +1068,11 @@ export function createPhase2Session(options?: {
   if (tree.id === 'ntp-flood-embebido') {
     entryEvidenceId = options?.entryEvidenceId === 'A31' ? 'A31' : 'F31';
     startSceneId = entryEvidenceId === 'A31' ? 'ecos-visibles' : 'espejo-saturado';
-  } else {
+  } else if (tree.id === PHASE2_TREE.id) {
     entryEvidenceId = options?.entryEvidenceId === 'D41' ? 'D41' : 'G41';
     startSceneId = entryEvidenceId === 'D41' ? 'scene_d41_miniyos_bandeja' : 'scene_g41_gentoo_parte';
+  } else {
+    startSceneId = tree.scenes[0]?.id || startSceneId;
   }
 
   const startScene = getSceneById(startSceneId, tree.id, options?.extraTrees);
@@ -994,7 +1081,7 @@ export function createPhase2Session(options?: {
     ? options!.phase1Outcome!.seenEvidenceIds.filter((id) => Boolean(tree.evidences[id]))
     : [];
 
-  // Strict notebook isolation: reveal ONLY the entry evidence (never leak D41 from G41 nor vice versa)
+  // Strict notebook isolation: reveal ONLY the entry evidence (never leak unseen receipts)
   const initialSeen = Array.from(
     new Set([...inheritedSeen, ...(tree.evidences[entryEvidenceId] ? [entryEvidenceId] : []), ...startScene.revealsEvidenceIds]),
   );
@@ -1028,13 +1115,20 @@ export function createPhase2Session(options?: {
     appliedLiberties: [...c.appliedLiberties],
   }));
 
+  const isCustomTree = !BUILTIN_STORY_TREES[tree.id];
+  const initialSubrootDir = tree.virtualFiles
+    ? Object.keys(tree.virtualFiles)[0]?.split('/').slice(0, 3).join('/') || '/subroot'
+    : '/subroot';
+
   const baseSession: Phase2SessionState = {
     schemaVersion: 't42-phase2-save-v1',
     releaseTag: EI_GO_RELEASE,
     treeId: tree.id,
+    dossierSeed: tree.dossierSeed || tree.id,
+    activeTreeSnapshot: isCustomTree ? tree : undefined,
     entryEvidenceId,
     currentSceneId: startScene.id,
-    journeyNumber: tree.journeyInitial ?? 1,
+    journeyNumber: options?.journeyNumber ?? tree.journeyInitial ?? 1,
     revision: 1,
     boardSize,
     playMode,
@@ -1051,11 +1145,13 @@ export function createPhase2Session(options?: {
     phase1Outcome: {
       outcome,
       decisionProfile: options?.phase1Outcome?.decisionProfile || [
-        entryEvidenceId === 'D41'
-          ? 'Entrada testimonial por Miniyos (D41)'
-          : entryEvidenceId === 'F31'
-            ? 'Entrada por aislamiento de flood (F31)'
-            : 'Entrada técnica por Gentoo (G41)',
+        tree.dossierSeed
+          ? `Expediente original ${tree.dossierSeed} (Jornada ${tree.journeyInitial ?? 1})`
+          : entryEvidenceId === 'D41'
+            ? 'Entrada testimonial por Miniyos (D41)'
+            : entryEvidenceId === 'F31'
+              ? 'Entrada por aislamiento de flood (F31)'
+              : 'Entrada técnica por Gentoo (G41)',
       ],
       contradictionsDetected: options?.phase1Outcome?.contradictionsDetected || [],
       seenEvidenceIds: initialSeen,
@@ -1065,23 +1161,37 @@ export function createPhase2Session(options?: {
       metrics: baseMetrics,
     },
     seenEvidenceIds: initialSeen,
+    discoveredInSubrootIds: [],
     resolvedProofOriginIds: [],
     claims: clonedClaims,
     mimeticReactions: [
       {
         id: 'rx_init',
         timestamp: nowShortTime(),
-        playerAction: `Apertura de caso (${entryEvidenceId})`,
+        playerAction: tree.dossierSeed ? `Expediente original (${tree.dossierSeed})` : `Apertura de caso (${entryEvidenceId})`,
         branch: startScene.branch,
         reactionType: tree.id === 'ntp-flood-embebido' ? 'pruning_prompt' : 'steady_watch',
         miniyoLine:
           tree.id === 'ntp-flood-embebido'
             ? 'El espejo está saturado en rojo: puedo soltar ramas frías, pero solo con tu confirmación explícita.'
-            : `Miniyo.v2 observa tu entrada por ${entryEvidenceId}. Cada jugada tuya tendrá respuesta en el espejo dentro del presupuesto ${boardSize}×${boardSize}.`,
+            : tree.factGraph
+              ? `Miniyo.v2 controla ${initialSubrootDir} para el expediente ${tree.dossierSeed}: ${tree.factGraph.worldSetting.miniyoTactic}`
+              : `Miniyo.v2 observa tu entrada por ${entryEvidenceId}. Cada jugada tuya tendrá respuesta en el espejo dentro del presupuesto ${boardSize}×${boardSize}.`,
         variablesDelta: 0,
       },
     ],
     decisionsLog: [],
+    subrootCwd: initialSubrootDir,
+    subrootAliasActive: true,
+    subrootLog: tree.factGraph
+      ? [
+          {
+            id: `init_${tree.id}`,
+            type: 'clue',
+            text: `Expediente original ${tree.dossierSeed} montado en ${initialSubrootDir} (${tree.factGraph.isolatedLabLabel}). Usa "ls", "alias", "unalias ls" o "cat <archivo>" para descubrir pruebas.`,
+          },
+        ]
+      : [],
     marianeNovelNotes: [startScene.marianeNote],
     marianeFeed: [],
     marianeStealthLantern: false,
@@ -1095,7 +1205,11 @@ export function createPhase2Session(options?: {
     lastRouteTelemetry: null,
   };
 
-  return appendMarianeStepIntervention(baseSession, `Apertura de partida (${entryEvidenceId})`, options?.extraTrees);
+  return appendMarianeStepIntervention(
+    baseSession,
+    tree.dossierSeed ? `Apertura expediente ${tree.dossierSeed}` : `Apertura de partida (${entryEvidenceId})`,
+    options?.extraTrees,
+  );
 }
 
 /** Records active time for a step visit (never counts Ausencia pauses or asset waits). */
@@ -1550,11 +1664,21 @@ export function applyEvidenceToClaim(
   }
 
   const ev = tree.evidences[evidenceId];
+  // Strict Rule #4: A mimetic echo evidence can NEVER substitute for an unseen real receipt!
+  const isMimeticSubstituteAttempt = Boolean(ev?.mimetic) && !claim.libertiesRequired.includes(evidenceId);
   const matchesLiberty =
-    claim.libertiesRequired.includes(evidenceId) ||
-    (ev && ev.originId === claim.originId && !claim.libertiesRequired.includes('audit_origin'));
+    !isMimeticSubstituteAttempt &&
+    (claim.libertiesRequired.includes(evidenceId) ||
+      (ev && !ev.mimetic && ev.originId === claim.originId && !claim.libertiesRequired.includes('audit_origin')));
 
   if (!matchesLiberty) {
+    if (isMimeticSubstituteAttempt) {
+      const echoWarnState: Phase2SessionState = {
+        ...next,
+        lastNotice: `${ev?.code || evidenceId} es un eco mimético, no el recibo real: rastrear o aplicar un eco no equivale a verificar el recibo original.`,
+      };
+      return appendMarianeStepIntervention(echoWarnState, `Intento de eco ${evidenceId}`, extraTrees);
+    }
     const nextFaults: DefenseFault[] = [
       ...next.phase1Outcome.defenseFaults,
       {
@@ -1603,9 +1727,18 @@ export function applyEvidenceToClaim(
       : c,
   );
 
-  const nextResolvedOrigins = nowDiscredited
-    ? Array.from(new Set([...next.resolvedProofOriginIds, claim.originId]))
-    : next.resolvedProofOriginIds;
+  // Strict Rule #4: Only credit resolvedProofOriginIds when a REAL (non-mimetic) receipt is verified & applied!
+  const hasRealReceiptVerified =
+    Boolean(ev && !ev.mimetic) ||
+    next.seenEvidenceIds.some((seenId) => {
+      const seenEv = tree.evidences[seenId];
+      return Boolean(seenEv && !seenEv.mimetic && seenEv.originId === claim.originId && nextApplied.includes(seenId));
+    });
+
+  const nextResolvedOrigins =
+    nowDiscredited && hasRealReceiptVerified
+      ? Array.from(new Set([...next.resolvedProofOriginIds, claim.originId]))
+      : next.resolvedProofOriginIds;
 
   // Rectify any prior unrectified fault on this claim once discredited cleanly
   const nextFaults = nowDiscredited
@@ -1618,8 +1751,8 @@ export function applyEvidenceToClaim(
   });
 
   const feedback = nowDiscredited
-    ? `Desacreditado en ${BRANCH_META[claim.branch].label}: «${claim.title}» se quedó con 0 puntos sin refutar gracias a ${evidenceId}.`
-    : `Libertad cerrada en «${claim.title}» con ${evidenceId}. Restan ${remaining.length} punto(s) sin refutar.`;
+    ? `Desacreditado en ${BRANCH_META[claim.branch].label}: «${claim.title}» se quedó con 0 puntos sin refutar gracias a ${ev?.code || evidenceId}.`
+    : `Libertad cerrada en «${claim.title}» con ${ev?.code || evidenceId}. Restan ${remaining.length} punto(s) sin refutar.`;
 
   next = {
     ...next,
@@ -1630,7 +1763,7 @@ export function applyEvidenceToClaim(
     marianeNovelNotes: [
       ...next.marianeNovelNotes,
       nowDiscredited
-        ? `Mariane (SBI): rodeaste la afirmación de ${BRANCH_META[claim.branch].label} con ${evidenceId} hasta dejarla sin libertades.`
+        ? `Mariane (SBI): rodeaste la afirmación de ${BRANCH_META[claim.branch].label} con ${ev?.code || evidenceId} hasta dejarla sin libertades.`
         : feedback,
     ].slice(-12),
     phase1Outcome: {
@@ -1641,17 +1774,19 @@ export function applyEvidenceToClaim(
   };
 
   const scene = getSceneById(next.currentSceneId, next.treeId, extraTrees);
-  const afterMiniyo = applyMiniyoMimeticReaction(next, `Rodear ${claim.branch} con ${evidenceId}`, claim.branch, scene.stage);
+  const afterMiniyo = applyMiniyoMimeticReaction(next, `Rodear ${claim.branch} con ${ev?.code || evidenceId}`, claim.branch, scene.stage);
   return appendMarianeStepIntervention(
     afterMiniyo,
-    `Aplicar ${evidenceId} en ${BRANCH_META[claim.branch].label}`,
+    `Aplicar ${ev?.code || evidenceId} en ${BRANCH_META[claim.branch].label}`,
     extraTrees,
     nowDiscredited ? { justDiscreditedClaim: claim } : undefined,
   );
 }
 
 /**
- * Coteja el originId de un eco mimético (profundidad 1) para desacreditarlo sin contar dos pruebas.
+ * Coteja el originId de un eco mimético (profundidad 1).
+ * REGLA ESTRICTA: Rastrear el origen de un eco NO equivale a verificar el recibo real
+ * y NUNCA otorga crédito de un recibo que el jugador aún no ha visto ni aplicado.
  */
 export function auditMimeticEchoOrigin(
   state: Phase2SessionState,
@@ -1660,6 +1795,7 @@ export function auditMimeticEchoOrigin(
   isAbsent = false,
   extraTrees: Record<string, StoryTreeSpec> = {},
 ): Phase2SessionState {
+  const tree = getTreeById(state.treeId, extraTrees);
   const claim = state.claims.find((c) => c.id === claimId);
   if (!claim || claim.discredited) return state;
 
@@ -1672,23 +1808,41 @@ export function auditMimeticEchoOrigin(
   const remaining = claim.libertiesRequired.filter((req) => !nextApplied.includes(req));
   const nowDiscredited = remaining.length === 0;
 
+  // Check whether the real non-mimetic receipt for this originId has ACTUALLY been seen in the notebook
+  const hasSeenRealReceiptForOrigin = next.seenEvidenceIds.some((seenId) => {
+    const ev = tree.evidences[seenId];
+    return Boolean(ev && !ev.mimetic && ev.originId === claim.originId);
+  });
+
   const nextClaims = next.claims.map((c) =>
     c.id === claim.id ? { ...c, appliedLiberties: nextApplied, discredited: nowDiscredited } : c,
   );
-  const nextResolvedOrigins = Array.from(new Set([...next.resolvedProofOriginIds, claim.originId]));
+
+  // CRITICAL INVARIANT: Tracing an echo NEVER grants proof credit for an unseen receipt!
+  const nextResolvedOrigins =
+    nowDiscredited && hasSeenRealReceiptForOrigin
+      ? Array.from(new Set([...next.resolvedProofOriginIds, claim.originId]))
+      : next.resolvedProofOriginIds;
+
   const allBranchesDone = INVARIANT_BRANCHES.every((b) => {
     const list = nextClaims.filter((c) => c.branch === b);
     return list.length > 0 && list.every((c) => c.discredited);
   });
 
-  const sbiLine = 'El eco te hizo volver, pero no te hizo contar dos veces.';
+  const sbiLine = nowDiscredited
+    ? 'El eco te hizo volver, pero no te hizo contar dos veces.'
+    : `Origen del eco rastreado (${claim.originId}): todavía falta verificar el recibo real en tu cuaderno.`;
+
+  const noticeText = nowDiscredited
+    ? `Eco desacreditado (${claim.originId}): dos apariciones con el mismo origen cuentan como UNA sola prueba.`
+    : `Origen del eco rastreado (${claim.originId}), pero rastrear un eco no equivale a verificar el recibo: descubre y aplica la prueba original para cerrar las ${remaining.length} libertad(es) pendiente(s).`;
 
   next = {
     ...next,
     claims: nextClaims,
     resolvedProofOriginIds: nextResolvedOrigins,
     completed: next.completed || allBranchesDone,
-    lastNotice: `Eco desacreditado (${claim.originId}): dos apariciones con el mismo origen cuentan como UNA sola prueba.`,
+    lastNotice: noticeText,
     marianeNovelNotes: Array.from(new Set([...next.marianeNovelNotes, sbiLine])).slice(-12),
   };
 
@@ -1843,15 +1997,25 @@ export function choosePhase2Option(
     nextFaults = nextFaults.map((f, idx) => (idx === nextFaults.length - 1 ? { ...f, rectified: true } : f));
   }
 
-  // Deduplicated proof resolution by originId
-  const nextResolvedOrigins = option.resolvesProofOriginId
+  // Deduplicated proof resolution by originId — ONLY if a real non-mimetic receipt for that originId is in nextSeen!
+  const optionHasSeenRealReceipt = Boolean(
+    option.resolvesProofOriginId &&
+      nextSeen.some((seenId) => {
+        const ev = tree.evidences[seenId];
+        return Boolean(ev && !ev.mimetic && ev.originId === option.resolvesProofOriginId);
+      }),
+  );
+
+  const nextResolvedOrigins = optionHasSeenRealReceipt && option.resolvesProofOriginId
     ? Array.from(new Set([...next.resolvedProofOriginIds, option.resolvesProofOriginId]))
     : next.resolvedProofOriginIds;
 
-  // Also discredit matching mimetic echo if option resolved its originId
+  // Mark audit_origin on matching mimetic echo, NEVER auto-discrediting if its real evidence liberty is still missing!
   const nextClaims = next.claims.map((c) => {
     if (option.resolvesProofOriginId && c.mimetic && c.originId === option.resolvesProofOriginId) {
-      return { ...c, appliedLiberties: Array.from(new Set([...c.appliedLiberties, 'audit_origin'])), discredited: true };
+      const updatedApplied = Array.from(new Set([...c.appliedLiberties, 'audit_origin']));
+      const stillOpen = c.libertiesRequired.filter((req) => !updatedApplied.includes(req));
+      return { ...c, appliedLiberties: updatedApplied, discredited: stillOpen.length === 0 };
     }
     return c;
   });
@@ -2156,12 +2320,17 @@ export function evaluateDefenseSummary(state: Phase2SessionState): {
   };
 }
 
-/** Exports clean versioned JSON (zero secrets, zero personal data, zero raw telemetry). */
-export function exportPhase2SaveJson(state: Phase2SessionState): string {
+/** Exports clean versioned JSON (zero secrets, zero personal data, zero raw telemetry) preserving generated dossiers verbatim. */
+export function exportPhase2SaveJson(
+  state: Phase2SessionState,
+  extraTrees: Record<string, StoryTreeSpec> = {},
+): string {
+  const activeTree = state.activeTreeSnapshot || extraTrees[state.treeId];
   const cleanPayload: Phase2SessionState = {
     ...state,
     schemaVersion: 't42-phase2-save-v1',
     releaseTag: EI_GO_RELEASE,
+    activeTreeSnapshot: !BUILTIN_STORY_TREES[state.treeId] ? activeTree : undefined,
     lastRouteTelemetry: null,
   };
   return JSON.stringify(cleanPayload, null, 2);
@@ -2169,13 +2338,13 @@ export function exportPhase2SaveJson(state: Phase2SessionState): string {
 
 /**
  * Imports versioned Phase 2 save JSON OR legacy Fox book export (backward compatible; missing old metrics = null, never 0).
- * On invalid/incompatible input, preserves currentState untouched and explains clearly what is missing.
+ * Restores any embedded original dossier verbatim without regenerating or mutating what already happened.
  */
 export function importPhase2SaveJson(
   rawText: string,
   currentState: Phase2SessionState,
   extraTrees: Record<string, StoryTreeSpec> = {},
-): { ok: boolean; error?: string; notice?: string; state: Phase2SessionState } {
+): { ok: boolean; error?: string; notice?: string; state: Phase2SessionState; restoredTree?: StoryTreeSpec } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawText);
@@ -2197,8 +2366,15 @@ export function importPhase2SaveJson(
   const obj = parsed as Record<string, unknown>;
 
   if (obj.schemaVersion === 't42-phase2-save-v1') {
-    const treeId = typeof obj.treeId === 'string' ? obj.treeId : PHASE2_TREE.id;
-    const tree = getTreeById(treeId, extraTrees);
+    const embeddedSnapshot =
+      obj.activeTreeSnapshot && typeof obj.activeTreeSnapshot === 'object'
+        ? (obj.activeTreeSnapshot as StoryTreeSpec)
+        : undefined;
+    const mergedTrees: Record<string, StoryTreeSpec> = embeddedSnapshot
+      ? { ...extraTrees, [embeddedSnapshot.id]: embeddedSnapshot }
+      : extraTrees;
+    const treeId = typeof obj.treeId === 'string' ? obj.treeId : embeddedSnapshot?.id || PHASE2_TREE.id;
+    const tree = getTreeById(treeId, mergedTrees);
     const missing: string[] = [];
     if (typeof obj.currentSceneId !== 'string' || !tree.scenes.some((s) => s.id === obj.currentSceneId)) {
       missing.push('currentSceneId válido');
@@ -2223,6 +2399,11 @@ export function importPhase2SaveJson(
     const seenEvidenceIds = (obj.seenEvidenceIds as unknown[]).filter(
       (id): id is string => typeof id === 'string' && Boolean(tree.evidences[id]),
     );
+    const discoveredInSubrootIds = Array.isArray(obj.discoveredInSubrootIds)
+      ? (obj.discoveredInSubrootIds as unknown[]).filter(
+          (id): id is string => typeof id === 'string' && Boolean(tree.evidences[id]),
+        )
+      : [];
     const resolvedProofOriginIds = Array.isArray(obj.resolvedProofOriginIds)
       ? Array.from(new Set((obj.resolvedProofOriginIds as unknown[]).filter((x): x is string => typeof x === 'string')))
       : [];
@@ -2241,6 +2422,8 @@ export function importPhase2SaveJson(
       schemaVersion: 't42-phase2-save-v1',
       releaseTag: typeof obj.releaseTag === 'string' ? obj.releaseTag : EI_GO_RELEASE,
       treeId: tree.id,
+      dossierSeed: typeof obj.dossierSeed === 'string' && obj.dossierSeed.trim() ? obj.dossierSeed : tree.dossierSeed || tree.id,
+      activeTreeSnapshot: !BUILTIN_STORY_TREES[tree.id] ? tree : undefined,
       entryEvidenceId:
         obj.entryEvidenceId === 'D41' || obj.entryEvidenceId === 'F31' || obj.entryEvidenceId === 'A31'
           ? obj.entryEvidenceId
@@ -2271,6 +2454,7 @@ export function importPhase2SaveJson(
             : null,
       prunedBranchIds: Array.isArray(obj.prunedBranchIds) ? (obj.prunedBranchIds as string[]) : [],
       seenEvidenceIds,
+      discoveredInSubrootIds,
       resolvedProofOriginIds,
       claims: Array.isArray(obj.claims)
         ? (obj.claims as FalseClaimEntity[])
@@ -2279,6 +2463,9 @@ export function importPhase2SaveJson(
         ? (obj.mimeticReactions as MimeticReactionRecord[]).slice(0, 12)
         : currentState.mimeticReactions,
       decisionsLog: Array.isArray(obj.decisionsLog) ? (obj.decisionsLog as Phase2DecisionRecord[]) : [],
+      subrootCwd: typeof obj.subrootCwd === 'string' && obj.subrootCwd.trim() ? obj.subrootCwd : '/subroot',
+      subrootAliasActive: typeof obj.subrootAliasActive === 'boolean' ? obj.subrootAliasActive : true,
+      subrootLog: Array.isArray(obj.subrootLog) ? (obj.subrootLog as UnifiedSubrootLogEntry[]).slice(-40) : [],
       marianeNovelNotes: Array.isArray(obj.marianeNovelNotes)
         ? (obj.marianeNovelNotes as string[]).slice(-12)
         : [],
@@ -2286,7 +2473,7 @@ export function importPhase2SaveJson(
         ? (obj.marianeFeed as MarianeStepIntervention[]).slice(0, 12)
         : [],
       marianeStealthLantern: Boolean(obj.marianeStealthLantern),
-      lastNotice: `Partida ${EI_GO_RELEASE} restaurada fielmente (misma sala, mismo cuaderno, sin revelar evidencias no vistas).`,
+      lastNotice: `Partida ${EI_GO_RELEASE} restaurada fielmente (semilla ${typeof obj.dossierSeed === 'string' ? obj.dossierSeed : tree.id}, mismo cuaderno, sin alterar lo sucedido).`,
       completed: Boolean(obj.completed),
       selectedRoutes:
         obj.selectedRoutes && typeof obj.selectedRoutes === 'object'
@@ -2321,9 +2508,14 @@ export function importPhase2SaveJson(
     const hydrated =
       restored.marianeFeed.length > 0
         ? restored
-        : appendMarianeStepIntervention(restored, 'Partida restaurada', extraTrees);
+        : appendMarianeStepIntervention(restored, 'Partida restaurada', mergedTrees);
 
-    return { ok: true, notice: hydrated.lastNotice || undefined, state: hydrated };
+    return {
+      ok: true,
+      notice: hydrated.lastNotice || undefined,
+      state: hydrated,
+      restoredTree: !BUILTIN_STORY_TREES[tree.id] ? tree : undefined,
+    };
   }
 
   // Legacy Fox book export compatibility (missing metrics stay null / "no disponible", NEVER 0)
@@ -2380,8 +2572,9 @@ export function generatePortableOfflineHtml(
   state: Phase2SessionState,
   extraTrees: Record<string, StoryTreeSpec> = {},
 ): string {
-  const allTrees = { ...BUILTIN_STORY_TREES, ...extraTrees };
-  const safeSaveJson = exportPhase2SaveJson(state).replace(/</g, '\\u003c');
+  const activeSnap = state.activeTreeSnapshot ? { [state.activeTreeSnapshot.id]: state.activeTreeSnapshot } : {};
+  const allTrees = { ...BUILTIN_STORY_TREES, ...extraTrees, ...activeSnap };
+  const safeSaveJson = exportPhase2SaveJson(state, allTrees).replace(/</g, '\\u003c');
   const safeTreesJson = JSON.stringify(allTrees).replace(/</g, '\\u003c');
 
   return `<!DOCTYPE html>
@@ -2491,39 +2684,49 @@ export function generatePortableOfflineHtml(
         (STATE.marianeStealthLantern ? ' · originId: ' + cl.originId + ' · Sesgo: ' + cl.cognitiveBias : '') +
         '</div><p>' + cl.statement + '</p>';
       if (!cl.discredited) {
-        if (cl.mimetic || cl.libertiesRequired.includes('audit_origin')) {
+        if (cl.libertiesRequired.includes('audit_origin') && !cl.appliedLiberties.includes('audit_origin')) {
           const bAudit = document.createElement('button');
           bAudit.className = 'primary';
-          bAudit.textContent = 'Cotejar originId (1 sola prueba)';
+          bAudit.textContent = 'Cotejar originId (no equivale a verificar recibo)';
           bAudit.onclick = () => {
-            cl.appliedLiberties.push('audit_origin');
-            cl.discredited = true;
-            if (!STATE.resolvedProofOriginIds.includes(cl.originId)) STATE.resolvedProofOriginIds.push(cl.originId);
-            STATE.lastNotice = 'Eco desacreditado sin duplicar el conteo (' + cl.originId + ').';
+            if (!cl.appliedLiberties.includes('audit_origin')) cl.appliedLiberties.push('audit_origin');
+            const remAfter = cl.libertiesRequired.filter(r => !cl.appliedLiberties.includes(r));
+            const hasRealReceipt = STATE.seenEvidenceIds.some(id => t.evidences[id] && !t.evidences[id].mimetic && t.evidences[id].originId === cl.originId);
+            if (remAfter.length === 0) {
+              cl.discredited = true;
+              if (hasRealReceipt && !STATE.resolvedProofOriginIds.includes(cl.originId)) STATE.resolvedProofOriginIds.push(cl.originId);
+              STATE.lastNotice = 'Eco desacreditado sin duplicar el conteo (' + cl.originId + ').';
+            } else {
+              STATE.lastNotice = 'Origen rastreado (' + cl.originId + '), pero todavía falta verificar el recibo real.';
+            }
             render();
           };
           div.appendChild(bAudit);
-        } else {
-          STATE.seenEvidenceIds.forEach(evId => {
-            const bEv = document.createElement('button');
-            bEv.textContent = 'Rodear con ' + evId;
-            bEv.onclick = () => {
-              if (cl.libertiesRequired.includes(evId) || (t.evidences[evId] && t.evidences[evId].originId === cl.originId)) {
-                if (!cl.appliedLiberties.includes(evId)) cl.appliedLiberties.push(evId);
-                if (cl.libertiesRequired.every(r => cl.appliedLiberties.includes(r))) {
-                  cl.discredited = true;
-                  if (!STATE.resolvedProofOriginIds.includes(cl.originId)) STATE.resolvedProofOriginIds.push(cl.originId);
-                  STATE.lastNotice = 'Afirmación desacreditada con ' + evId + '.';
-                }
-              } else {
-                STATE.phase1Outcome.defenseFaults.push({ id:'f_'+Date.now(), code:'notebook_contradiction', stepId:cl.id, detail:'Contraste sin respaldo', rectified:false });
-                STATE.lastNotice = 'Contraste insuficiente: ' + cl.rectificationHint;
-              }
-              render();
-            };
-            div.appendChild(bEv);
-          });
         }
+        STATE.seenEvidenceIds.forEach(evId => {
+          const evObj = t.evidences[evId];
+          if (!evObj || evObj.mimetic) return;
+          if (cl.appliedLiberties.includes(evId)) return;
+          const bEv = document.createElement('button');
+          bEv.textContent = 'Rodear con ' + (evObj.code || evId);
+          bEv.onclick = () => {
+            if (cl.libertiesRequired.includes(evId) || (evObj.originId === cl.originId && !cl.libertiesRequired.includes('audit_origin'))) {
+              if (!cl.appliedLiberties.includes(evId)) cl.appliedLiberties.push(evId);
+              if (cl.libertiesRequired.every(r => cl.appliedLiberties.includes(r))) {
+                cl.discredited = true;
+                if (!STATE.resolvedProofOriginIds.includes(cl.originId)) STATE.resolvedProofOriginIds.push(cl.originId);
+                STATE.lastNotice = 'Afirmación desacreditada con ' + (evObj.code || evId) + '.';
+              } else {
+                STATE.lastNotice = 'Recibo ' + (evObj.code || evId) + ' aplicado; coteja el originId para cerrar el eco.';
+              }
+            } else {
+              STATE.phase1Outcome.defenseFaults.push({ id:'f_'+Date.now(), code:'notebook_contradiction', stepId:cl.id, detail:'Contraste sin respaldo', rectified:false });
+              STATE.lastNotice = 'Contraste insuficiente: ' + cl.rectificationHint;
+            }
+            render();
+          };
+          div.appendChild(bEv);
+        });
       }
       siegeEl.appendChild(div);
     });
@@ -2608,6 +2811,81 @@ export function getCaseLabBridge(
   extraTrees: Record<string, StoryTreeSpec> = {},
 ): CaseLabBridgeSpec {
   const customTree = extraTrees[treeId];
+
+  // Dynamic unified /subroot commands directly derived from an Original Seeded Dossier's FactGraph!
+  if (customTree?.factGraph && customTree.virtualFiles) {
+    const fg = customTree.factGraph;
+    const byBranch = (b: InvariantBranch) => fg.facts.find((f) => f.branch === b);
+    const sysFact = byBranch('sys');
+    const dataFact = byBranch('data');
+    const monFact = byBranch('monitor');
+    const riskFact = byBranch('risk_analysis');
+    const indexPath = Object.keys(customTree.virtualFiles).find((p) => p.endsWith('indice_expediente.txt')) || '/subroot';
+
+    return {
+      caseCode: `Expediente ${fg.seed} · Jornada ${fg.journeyNumber}`,
+      subrootHint: `Motor unificado Laberinto ↔ Mesa de Cerco (${fg.isolatedLabLabel}) · Descubre en /subroot y contrasta en la Mesa sobre el mismo cuaderno.`,
+      branchCommands: {
+        sys: [
+          {
+            label: `Leer ${sysFact?.evidenceCode || 'SYS'} (Gentoo)`,
+            command: `cat ${sysFact?.subrootPath || indexPath}`,
+            branch: 'sys',
+            hint: `Descubre el hecho verificable de Sistemas (${sysFact?.originId || ''}) en el cuaderno unificado.`,
+          },
+          {
+            label: 'Comprobar alias de ls',
+            command: 'alias',
+            branch: 'sys',
+            hint: 'Audita si Miniyo.v2 oculta archivos .echo en el listado.',
+          },
+        ],
+        data: [
+          {
+            label: `Leer ${dataFact?.evidenceCode || 'DATA'} (Alpine)`,
+            command: `cat ${dataFact?.subrootPath || indexPath}`,
+            branch: 'data',
+            hint: `Verifica la custodia de archivo (${dataFact?.originId || ''}) y añádela al cuaderno.`,
+          },
+          {
+            label: 'Ver índice del expediente',
+            command: `cat ${indexPath}`,
+            branch: 'data',
+            hint: 'Lista los 4 archivos reales del expediente actual.',
+          },
+        ],
+        monitor: [
+          {
+            label: `Leer ${monFact?.evidenceCode || 'MON'} (Perímetro)`,
+            command: `cat ${monFact?.subrootPath || indexPath}`,
+            branch: 'monitor',
+            hint: `Inspecciona la cinta horaria (${monFact?.originId || ''}) del laboratorio aislado.`,
+          },
+          {
+            label: `Hash ${monFact?.evidenceCode || 'MON'}`,
+            command: `sha256sum ${monFact?.subrootPath || indexPath}`,
+            branch: 'monitor',
+            hint: 'Comprobación criptográfica en solo lectura.',
+          },
+        ],
+        risk_analysis: [
+          {
+            label: `Inspeccionar eco ${riskFact?.evidenceCode || 'ECO'}`,
+            command: `cat ${riskFact?.subrootPath || indexPath}`,
+            branch: 'risk_analysis',
+            hint: `Muestra el eco mimético (${fg.echoOriginId}): rastrearlo no equivale a verificar el recibo real.`,
+          },
+          {
+            label: 'Neutralizar alias ls',
+            command: 'unalias ls',
+            branch: 'risk_analysis',
+            hint: 'Quita el filtro de Miniyo.v2 en /subroot.',
+          },
+        ],
+      },
+    };
+  }
+
   if (treeId === 'ntp-flood-embebido') {
     return {
       caseCode: 'Caso 02 · Update Git 2.9.2',
@@ -2763,9 +3041,29 @@ export function syncLabCommandIntoPhase2Session(
   input: LabCommandSyncInput,
   extraTrees: Record<string, StoryTreeSpec> = {},
 ): Phase2SessionState {
-  const tree = getTreeById(state.treeId, extraTrees);
-  const lower = input.command.trim().toLowerCase();
+  const mergedTrees = state.activeTreeSnapshot
+    ? { ...extraTrees, [state.activeTreeSnapshot.id]: state.activeTreeSnapshot }
+    : extraTrees;
+  const tree = getTreeById(state.treeId, mergedTrees);
+  const rawCmd = input.command.trim();
+  const lower = rawCmd.toLowerCase();
   const discovered: string[] = [];
+
+  // 0. Unified Expediente /subroot Virtual Filesystem Resolution (Original Seeded Dossiers)
+  const subrootRes = resolveExpedienteSubrootCommand({
+    command: rawCmd,
+    cwd: state.subrootCwd || input.cwd || '/subroot',
+    aliasActive: state.subrootAliasActive ?? true,
+    tree,
+  });
+
+  if (subrootRes.handled) {
+    for (const id of subrootRes.discoveredEvidenceIds) {
+      if (tree.evidences[id] && !state.seenEvidenceIds.includes(id)) {
+        discovered.push(id);
+      }
+    }
+  }
 
   // 1. Direct proof codes from /subroot (F31, A31, R31)
   for (const code of input.verifiedProofs) {
@@ -2866,14 +3164,37 @@ export function syncLabCommandIntoPhase2Session(
 
   const uniqueNew = Array.from(new Set(discovered));
   const nextSeen = Array.from(new Set([...state.seenEvidenceIds, ...uniqueNew]));
+  const nextDiscoveredInSubroot = Array.from(new Set([...(state.discoveredInSubrootIds || []), ...uniqueNew]));
+  const codesLabel = uniqueNew.map((id) => tree.evidences[id]?.code || id).join(', ');
+
+  const nextSubrootLog: UnifiedSubrootLogEntry[] = subrootRes.handled
+    ? [
+        ...(state.subrootLog || []),
+        {
+          id: `cmd_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+          type: 'command' as const,
+          text: `${state.subrootCwd || '/subroot'}$ ${rawCmd}`,
+        },
+        ...subrootRes.outputLines.map((line, idx) => ({
+          id: `out_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 5)}`,
+          type: line.type,
+          text: line.text,
+        })),
+      ].slice(-40)
+    : state.subrootLog || [];
+
   const notice =
     uniqueNew.length > 0
-      ? `Consola /subroot → Caso «${tree.title}»: hallazgo verificado [${uniqueNew.join(', ')}] añadido a tu cuaderno tras «${input.command.trim()}».`
-      : `Consola /subroot (${input.cwd}): orden «${input.command.trim()}» sincronizada con el caso activo.`;
+      ? `Laberinto /subroot → Cuaderno unificado: hallazgo verificado [${codesLabel}] descubierto tras «${rawCmd}».`
+      : `Consola /subroot (${subrootRes.handled ? subrootRes.nextCwd : input.cwd}): orden «${rawCmd}» sincronizada sin alterar el cuaderno.`;
 
   const updated: Phase2SessionState = {
     ...state,
     seenEvidenceIds: nextSeen,
+    discoveredInSubrootIds: nextDiscoveredInSubroot,
+    subrootCwd: subrootRes.handled ? subrootRes.nextCwd : state.subrootCwd,
+    subrootAliasActive: subrootRes.handled ? subrootRes.nextAliasActive : state.subrootAliasActive,
+    subrootLog: nextSubrootLog,
     lastNotice: notice,
     phase1Outcome: {
       ...state.phase1Outcome,
@@ -2881,17 +3202,95 @@ export function syncLabCommandIntoPhase2Session(
     },
   };
 
-  const scene = getSceneById(updated.currentSceneId, updated.treeId, extraTrees);
+  const scene = getSceneById(updated.currentSceneId, updated.treeId, mergedTrees);
   const afterMiniyo =
     uniqueNew.length > 0 || lower.includes('cat ') || lower.includes('unalias')
-      ? applyMiniyoMimeticReaction(updated, `/subroot: ${input.command.trim().slice(0, 48)}`, updated.activeBranch, scene.stage)
+      ? applyMiniyoMimeticReaction(updated, `/subroot: ${rawCmd.slice(0, 48)}`, updated.activeBranch, scene.stage)
       : updated;
 
   return appendMarianeStepIntervention(
     afterMiniyo,
-    `Consola /subroot: ${input.command.trim().slice(0, 52)}`,
-    extraTrees,
+    `Laberinto /subroot: ${rawCmd.slice(0, 52)}`,
+    mergedTrees,
   );
+}
+
+/**
+ * Extrae únicamente las DECISIONES previas del jugador (nunca pausas ni tiempos como sospecha,
+ * nunca información personal) para condicionar una nueva jornada con un expediente original.
+ */
+export function extractDecisionCarryover(
+  state: Phase2SessionState,
+  extraTrees: Record<string, StoryTreeSpec> = {},
+): DecisionCarryoverContext {
+  const tree = getTreeById(state.treeId, extraTrees);
+  const branchCounts: Record<InvariantBranch, number> = {
+    data: 0,
+    sys: 0,
+    monitor: 0,
+    risk_analysis: 0,
+  };
+  for (const dec of state.decisionsLog) {
+    branchCounts[dec.branch] = (branchCounts[dec.branch] || 0) + 1;
+  }
+  const prioritizedBranch =
+    (Object.entries(branchCounts).sort((a, b) => b[1] - a[1])[0]?.[0] as InvariantBranch) || state.activeBranch;
+  const auditedEchoBeforeClaim = state.claims.some(
+    (c) => c.mimetic && c.appliedLiberties.includes('audit_origin'),
+  );
+  const hadRectifiedFault = state.phase1Outcome.defenseFaults.some((f) => f.rectified);
+  const revisitedSteps = state.decisionsLog.some((d) => d.isRevisit);
+
+  return {
+    previousSeed: state.dossierSeed,
+    previousTitle: tree.title,
+    prioritizedBranch,
+    auditedEchoBeforeClaim,
+    hadRectifiedFault,
+    revisitedSteps,
+    journeyNumber: state.journeyNumber + 1,
+  };
+}
+
+/**
+ * Inicia una NUEVA JORNADA generando un expediente original completo (hechos primero → árbol después)
+ * con semilla propia, identificadores de origen estables y solución alcanzable dentro del presupuesto.
+ */
+export function startNewJourneyOriginalDossier(options?: {
+  previousSession?: Phase2SessionState;
+  seed?: string;
+  boardSize?: GoBoardSize;
+  playMode?: PlayMode;
+  roomCode?: string;
+  assignedBranch?: InvariantBranch;
+  extraTrees?: Record<string, StoryTreeSpec>;
+}): { dossier: GeneratedOriginalDossier; session: Phase2SessionState } {
+  const carryover = options?.previousSession
+    ? extractDecisionCarryover(options.previousSession, options.extraTrees)
+    : undefined;
+  const journeyNumber = carryover ? carryover.journeyNumber : 1;
+  const dossier = generateOriginalDossier({
+    seed: options?.seed,
+    journeyNumber,
+    boardSize: options?.boardSize,
+    carryover,
+  });
+
+  const nextExtraTrees = {
+    ...(options?.extraTrees || {}),
+    [dossier.tree.id]: dossier.tree,
+  };
+
+  const session = createPhase2Session({
+    treeId: dossier.tree.id,
+    boardSize: options?.boardSize ?? dossier.recommendedBoardSize,
+    playMode: options?.playMode ?? options?.previousSession?.playMode ?? 'solo_all_branches',
+    roomCode: options?.roomCode ?? options?.previousSession?.roomCode ?? 'SALA-EIGO1',
+    assignedBranch: options?.assignedBranch ?? options?.previousSession?.assignedBranch ?? 'sys',
+    extraTrees: nextExtraTrees,
+  });
+
+  return { dossier, session };
 }
 
 /**

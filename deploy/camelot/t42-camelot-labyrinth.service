@@ -1,0 +1,37 @@
+[Unit]
+Description=t42 / labyrinth.t42.pro Web & RAG Daemon (Camelot · OVH BHS · 127.0.10.1:3000)
+Documentation=https://github.com/1wise/labyrinth.t42.pro
+After=network-online.target wg-quick@wg0.service
+Wants=network-online.target wg-quick@wg0.service
+
+[Service]
+Type=simple
+User=t42
+Group=t42
+WorkingDirectory=/opt/labyrinth.t42.pro
+Environment=NODE_ENV=production
+Environment=T42_PLATFORM_MODE=excalibur_web
+Environment=T42_HOST_LABEL=camelot-ovh-bhs
+Environment=DISABLE_GEMINI_API=1
+Environment=LOCAL_LLM_TIMEOUT_MS=300000
+Environment=HOST=127.0.10.1
+Environment=PORT=3000
+EnvironmentFile=-/opt/labyrinth.t42.pro/.env
+ExecStart=/usr/bin/env npx tsx server.ts
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+
+# Endurecimiento systemd en Fedora 45 (compatible con SELinux Enforcing)
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectControlGroups=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+RestrictRealtime=true
+ReadWritePaths=/opt/labyrinth.t42.pro
+
+[Install]
+WantedBy=multi-user.target

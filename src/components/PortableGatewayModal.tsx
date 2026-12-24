@@ -32,7 +32,7 @@ interface PortableGatewayModalProps {
   extraTrees: Record<string, StoryTreeSpec>;
   insertCoin: InsertCoinConfig;
   onChangeInsertCoin: (next: InsertCoinConfig) => void;
-  onImportSession: (next: Phase2SessionState, notice: string) => void;
+  onImportSession: (next: Phase2SessionState, notice: string, restoredTree?: StoryTreeSpec) => void;
 }
 
 const INSERT_COIN_PROVIDERS: Array<{
@@ -85,11 +85,11 @@ export const PortableGatewayModal: React.FC<PortableGatewayModalProps> = ({
   };
 
   const handleExportJson = () => {
-    const json = exportPhase2SaveJson(session);
+    const json = exportPhase2SaveJson(session, extraTrees);
     triggerDownload(`labyrinth-${EI_GO_RELEASE.toLowerCase()}-partida.json`, json, 'application/json;charset=utf-8');
     setFeedback({
       kind: 'ok',
-      text: 'Partida JSON versionada exportada (sin claves, sin telemetría cruda).',
+      text: 'Partida JSON versionada exportada con el expediente íntegro (sin claves, sin datos personales).',
     });
   };
 
@@ -112,7 +112,7 @@ export const PortableGatewayModal: React.FC<PortableGatewayModalProps> = ({
       setFeedback({ kind: 'err', text: res.error || 'Formato JSON incompatible.' });
       return;
     }
-    onImportSession(res.state, res.notice || 'Partida importada correctamente.');
+    onImportSession(res.state, res.notice || 'Partida importada correctamente.', res.restoredTree);
     setFeedback({ kind: 'ok', text: res.notice || 'Partida importada.' });
   };
 

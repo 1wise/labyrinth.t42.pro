@@ -1,0 +1,32 @@
+# ==============================================================================
+# wireguard-excalibur-wg0.conf.example — Extremo EXCALIBUR (servidor local)
+#
+# Destino en Excalibur:
+#   /etc/wireguard/wg0.conf  (permisos obligatorios: chmod 600)
+#
+# Ventaja clave:
+#   Excalibur inicia la conexion saliente hacia Camelot (192.99.35.15:51820/udp)
+#   con PersistentKeepalive = 25. No necesitas abrir NINGUN puerto en tu router.
+#
+# Generar claves en Excalibur (NUNCA subir la clave privada a Git):
+#   sudo install -d -m 700 /etc/wireguard
+#   (umask 077 && wg genkey | sudo tee /etc/wireguard/excalibur.key | wg pubkey | sudo tee /etc/wireguard/excalibur.pub)
+#
+# Arrancar en Excalibur:
+#   sudo systemctl enable --now wg-quick@wg0
+#   ping -c 3 10.42.0.1
+# ==============================================================================
+
+[Interface]
+Address = 10.42.0.2/24
+# Sustituye por el contenido de /etc/wireguard/excalibur.key
+PrivateKey = <PEGAR_CLAVE_PRIVADA_DE_EXCALIBUR>
+MTU = 1420
+
+[Peer]
+# Camelot (OVH East Canada · 192.99.35.15)
+# Sustituye por el contenido de /etc/wireguard/camelot.pub
+PublicKey = <PEGAR_CLAVE_PUBLICA_DE_CAMELOT>
+Endpoint = 192.99.35.15:51820
+AllowedIPs = 10.42.0.1/32
+PersistentKeepalive = 25

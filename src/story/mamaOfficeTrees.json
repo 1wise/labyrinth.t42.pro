@@ -1,0 +1,5103 @@
+[
+  {
+    "schemaVersion": "t42-story-tree-v1",
+    "id": "exp-002-la-falta-de-ortografia",
+    "title": "Expediente 002 · La falta de ortografía",
+    "subtitle": "Una maestra ha pasado lista. Hay diecisiete alumnos y dieciocho ausencias.",
+    "caseBadge": "Mama Office · 002",
+    "opBudget": 12,
+    "journeyInitial": 1,
+    "despachoMeta": {
+      "authorEngine": "Mama Office · Primera colección",
+      "respondingModel": "guion_local",
+      "paidApiCalled": false,
+      "fallbackUsed": false,
+      "focusBranch": "data",
+      "createdAt": "2026-12-21T16:30:00.000Z",
+      "sourceContext": "El curso de las cosas perdidas · IA-less",
+      "publicJsonUrl": "/expedientes/exp-002-la-falta-de-ortografia.json",
+      "publicMdUrl": "/expedientes/exp-002-la-falta-de-ortografia.md"
+    },
+    "invariantBranches": [
+      "data",
+      "sys",
+      "monitor",
+      "risk_analysis"
+    ],
+    "entryOptions": [
+      {
+        "id": "D002",
+        "label": "Leer los nombres a contrapelo",
+        "sceneId": "papel",
+        "evidenceId": "D002"
+      },
+      {
+        "id": "S002",
+        "label": "Levantar la tapa del pupitre",
+        "sceneId": "taller",
+        "evidenceId": "S002"
+      }
+    ],
+    "evidences": {
+      "D002": {
+        "id": "D002",
+        "code": "D002",
+        "stage": "gentoo",
+        "branch": "data",
+        "originId": "acta_002_D",
+        "title": "Las dos violetas",
+        "excerpt": "En la matrícula, «Miniyo v.2» y «Miniyo.v2» llevan el mismo número 17. Hay una sola firma de ingreso.",
+        "mimetic": false
+      },
+      "S002": {
+        "id": "S002",
+        "code": "S002",
+        "stage": "gentoo",
+        "branch": "sys",
+        "originId": "acta_002_S",
+        "title": "El pupitre de nogal",
+        "excerpt": "El lector cuenta una vez por cara rotulada. La ficha 17 es la única escrita por delante y por detrás.",
+        "mimetic": false
+      },
+      "M002": {
+        "id": "M002",
+        "code": "M002",
+        "stage": "alpine",
+        "branch": "monitor",
+        "originId": "acta_002_M",
+        "title": "La campanilla del bedel",
+        "excerpt": "La tira del pase de lista tiene diecisiete perforaciones. La última deja una rebaba en forma de luna.",
+        "mimetic": false
+      },
+      "E002": {
+        "id": "E002",
+        "code": "E002",
+        "stage": "alpine",
+        "branch": "risk_analysis",
+        "originId": "acta_002_M",
+        "title": "La circular de la directora",
+        "excerpt": "La circular reproduce al revés las diecisiete marcas del bedel, incluida la rebaba.",
+        "mimetic": true
+      },
+      "X002": {
+        "id": "X002",
+        "code": "X002",
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "originId": "acta_002_X",
+        "title": "Un sombrero seco",
+        "excerpt": "La etiqueta dice «Depositado ayer». El encargado no ha visto a su dueño esta mañana.",
+        "mimetic": false
+      }
+    },
+    "initialClaims": [
+      {
+        "id": "tesis_D002",
+        "branch": "data",
+        "claimType": "false_fact",
+        "title": "Datos · Las dos violetas",
+        "statement": "El punto entre las dos palabras distingue a dos alumnos.",
+        "originId": "acta_002_D",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "D002"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Identidad por parecido",
+        "rectificationHint": "¿Qué columna sobreviviría a una mala letra?"
+      },
+      {
+        "id": "tesis_S002",
+        "branch": "sys",
+        "claimType": "hallucination",
+        "title": "Sistemas · El pupitre de nogal",
+        "statement": "El lector solo puede dar un aviso por ficha.",
+        "originId": "acta_002_S",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "S002"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Confianza en el mecanismo",
+        "rectificationHint": "Sujeta una ficha por el canto y hazla girar."
+      },
+      {
+        "id": "tesis_M002",
+        "branch": "monitor",
+        "claimType": "false_fact",
+        "title": "Monitorización · La campanilla del bedel",
+        "statement": "El bedel detectó dieciocho pasos por la ranura.",
+        "originId": "acta_002_M",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "M002"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Lectura selectiva",
+        "rectificationHint": "¿Cómo dejaría una ficha un segundo agujero?"
+      },
+      {
+        "id": "tesis_E002",
+        "branch": "risk_analysis",
+        "claimType": "mimetic_echo",
+        "title": "Análisis de riesgo · La circular de la directora",
+        "statement": "El recuento de dirección es independiente del del bedel.",
+        "originId": "acta_002_M",
+        "mimetic": true,
+        "depth": 1,
+        "libertiesRequired": [
+          "audit_origin"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Doble recuento",
+        "rectificationHint": "Prueba a doblar las dos tiras una contra otra."
+      },
+      {
+        "id": "tesis_X002",
+        "branch": "risk_analysis",
+        "claimType": "false_fact",
+        "title": "Análisis de riesgo · Un sombrero seco",
+        "statement": "El sombrero demuestra que Miniyo.v2 acudió hoy a clase.",
+        "originId": "acta_002_X",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "X002"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Conclusión sin testigo",
+        "rectificationHint": "¿Qué fecha tiene la cosa y qué fecha tiene el hecho?"
+      }
+    ],
+    "scenes": [
+      {
+        "id": "umbral",
+        "index": 1,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "Una maestra ha pasado lista. Hay diecisiete alumnos y dieciocho ausencias.",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. Una maestra ha pasado lista. Hay diecisiete alumnos y dieciocho ausencias.. En el colegio de la Finca se castiga a quien llega tarde obligándole a adelantar el reloj. A las ocho de la mañana ya es jueves. Puck espera junto al encerado con una nota de la directora. «Buscad al alumno que falta dos veces. Debo enviar a alguien a por él.»",
+        "revealsEvidenceIds": [],
+        "body": [
+          "En el colegio de la Finca se castiga a quien llega tarde obligándole a adelantar el reloj. A las ocho de la mañana ya es jueves. Puck espera junto al encerado con una nota de la directora. «Buscad al alumno que falta dos veces. Debo enviar a alguien a por él.»"
+        ],
+        "marianeNote": "Mariane se ha sentado en el último pupitre. «Si me pongo de pie, ¿cuántos sitios quedan ocupados?»",
+        "options": [
+          {
+            "id": "datos",
+            "label": "Leer los nombres a contrapelo",
+            "nextSceneId": "papel",
+            "branch": "data",
+            "opCost": 1
+          },
+          {
+            "id": "sistema",
+            "label": "Levantar la tapa del pupitre",
+            "nextSceneId": "taller",
+            "branch": "sys",
+            "opCost": 1
+          }
+        ]
+      },
+      {
+        "id": "papel",
+        "index": 2,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "Las dos violetas",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. Las dos violetas. La tinta ha pasado al secante. Al mirarlo al trasluz, dos nombres se besan por la inicial. Una mano pequeña ha dibujado una violeta debajo de cada uno.",
+        "revealsEvidenceIds": [
+          "D002"
+        ],
+        "body": [
+          "La tinta ha pasado al secante. Al mirarlo al trasluz, dos nombres se besan por la inicial. Una mano pequeña ha dibujado una violeta debajo de cada uno.",
+          "En la matrícula, «Miniyo v.2» y «Miniyo.v2» llevan el mismo número 17. Hay una sola firma de ingreso."
+        ],
+        "marianeNote": "¿Qué columna sobreviviría a una mala letra?",
+        "options": [
+          {
+            "id": "seguir_D",
+            "label": "Levantar la tapa del pupitre",
+            "nextSceneId": "taller_bis",
+            "branch": "sys",
+            "opCost": 1
+          },
+          {
+            "id": "umbral_D",
+            "label": "Regresar al umbral",
+            "nextSceneId": "umbral",
+            "branch": "data",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "papel_bis",
+        "index": 3,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "Las dos violetas",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. Las dos violetas. La tinta ha pasado al secante. Al mirarlo al trasluz, dos nombres se besan por la inicial. Una mano pequeña ha dibujado una violeta debajo de cada uno.",
+        "revealsEvidenceIds": [
+          "D002"
+        ],
+        "body": [
+          "La tinta ha pasado al secante. Al mirarlo al trasluz, dos nombres se besan por la inicial. Una mano pequeña ha dibujado una violeta debajo de cada uno.",
+          "En la matrícula, «Miniyo v.2» y «Miniyo.v2» llevan el mismo número 17. Hay una sola firma de ingreso."
+        ],
+        "marianeNote": "¿Qué columna sobreviviría a una mala letra?",
+        "options": [
+          {
+            "id": "mirar_D",
+            "label": "Abrir el parte de Alpine · La campanilla del bedel",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 1
+          },
+          {
+            "id": "volver_D",
+            "label": "Cotejar con «El pupitre de nogal»",
+            "nextSceneId": "taller",
+            "branch": "sys",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "taller",
+        "index": 4,
+        "stage": "gentoo",
+        "branch": "sys",
+        "title": "El pupitre de nogal",
+        "visualRef": "green_finca_sys",
+        "puckVisualAnchor": "Grabado en tinta y oro. El pupitre de nogal. En el cajón hay diecisiete fichas de hueso. La última tiene dos caras escritas. La Marmota había cobrado al carpintero por cada cara.",
+        "revealsEvidenceIds": [
+          "S002"
+        ],
+        "body": [
+          "En el cajón hay diecisiete fichas de hueso. La última tiene dos caras escritas. La Marmota había cobrado al carpintero por cada cara.",
+          "El lector cuenta una vez por cara rotulada. La ficha 17 es la única escrita por delante y por detrás."
+        ],
+        "marianeNote": "Sujeta una ficha por el canto y hazla girar.",
+        "options": [
+          {
+            "id": "seguir_S",
+            "label": "Leer los nombres a contrapelo",
+            "nextSceneId": "papel_bis",
+            "branch": "data",
+            "opCost": 1
+          },
+          {
+            "id": "umbral_S",
+            "label": "Regresar al umbral",
+            "nextSceneId": "umbral",
+            "branch": "data",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "taller_bis",
+        "index": 5,
+        "stage": "gentoo",
+        "branch": "sys",
+        "title": "El pupitre de nogal",
+        "visualRef": "green_finca_sys",
+        "puckVisualAnchor": "Grabado en tinta y oro. El pupitre de nogal. En el cajón hay diecisiete fichas de hueso. La última tiene dos caras escritas. La Marmota había cobrado al carpintero por cada cara.",
+        "revealsEvidenceIds": [
+          "S002"
+        ],
+        "body": [
+          "En el cajón hay diecisiete fichas de hueso. La última tiene dos caras escritas. La Marmota había cobrado al carpintero por cada cara.",
+          "El lector cuenta una vez por cara rotulada. La ficha 17 es la única escrita por delante y por detrás."
+        ],
+        "marianeNote": "Sujeta una ficha por el canto y hazla girar.",
+        "options": [
+          {
+            "id": "mirar_S",
+            "label": "Abrir el parte de Alpine · La campanilla del bedel",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 1
+          },
+          {
+            "id": "volver_S",
+            "label": "Cotejar con «Las dos violetas»",
+            "nextSceneId": "papel",
+            "branch": "data",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "registro",
+        "index": 6,
+        "stage": "alpine",
+        "branch": "monitor",
+        "title": "La campanilla del bedel",
+        "visualRef": "amber_linde_monitor",
+        "puckVisualAnchor": "Grabado en tinta y oro. La campanilla del bedel. Un resorte levanta la pluma al pasar una ficha. El bedel, sordo del oído izquierdo, conserva la tira de papel para poder oír con los dedos.",
+        "revealsEvidenceIds": [
+          "M002"
+        ],
+        "body": [
+          "Un resorte levanta la pluma al pasar una ficha. El bedel, sordo del oído izquierdo, conserva la tira de papel para poder oír con los dedos.",
+          "La tira del pase de lista tiene diecisiete perforaciones. La última deja una rebaba en forma de luna."
+        ],
+        "marianeNote": "¿Cómo dejaría una ficha un segundo agujero?",
+        "options": [
+          {
+            "id": "espejo",
+            "label": "Seguir a Miniyo.v2 · La circular de la directora",
+            "nextSceneId": "scene_cotejo_ecos",
+            "branch": "risk_analysis",
+            "opCost": 1
+          },
+          {
+            "id": "raiz",
+            "label": "Consultar de nuevo el umbral",
+            "nextSceneId": "umbral",
+            "branch": "data",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "scene_cotejo_ecos",
+        "index": 7,
+        "stage": "alpine",
+        "branch": "risk_analysis",
+        "title": "La circular de la directora",
+        "visualRef": "amber_linde_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. La circular de la directora. Miniyo.v2 cuelga otra tira en el espejo del vestíbulo. La luna menguante de la última muesca es ahora creciente.",
+        "revealsEvidenceIds": [
+          "E002"
+        ],
+        "body": [
+          "Miniyo.v2 cuelga otra tira en el espejo del vestíbulo. La luna menguante de la última muesca es ahora creciente.",
+          "La circular reproduce al revés las diecisiete marcas del bedel, incluida la rebaba."
+        ],
+        "marianeNote": "Prueba a doblar las dos tiras una contra otra.",
+        "options": [
+          {
+            "id": "doble",
+            "label": "Contar al bedel y a la directora como dos testigos",
+            "nextSceneId": "revision",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "triggersFault": "echo_double_count"
+          },
+          {
+            "id": "juntar",
+            "label": "Superponer las tiras por la muesca de luna",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "resolvesProofOriginId": "acta_002_M"
+          },
+          {
+            "id": "opt_cotejo_recheck_fw",
+            "label": "Volver al registro de Alpine",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "revision",
+        "index": 8,
+        "stage": "alpine",
+        "branch": "monitor",
+        "title": "La objeción de Puck",
+        "visualRef": "amber_linde_monitor",
+        "puckVisualAnchor": "Grabado en tinta y oro. La objeción de Puck. Las dos lunas encajan incluso donde tembló la mano del bedel. La directora ha leído una copia.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "Las dos lunas encajan incluso donde tembló la mano del bedel. La directora ha leído una copia."
+        ],
+        "marianeNote": "¿Cómo quedaría el acta con una sola fuente?",
+        "options": [
+          {
+            "id": "rectificar",
+            "label": "Rectificar el recuento en AlaWise",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "rectifiesLastFault": true,
+            "resolvesProofOriginId": "acta_002_M"
+          }
+        ]
+      },
+      {
+        "id": "despacho",
+        "index": 9,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "Un sombrero seco",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. Un sombrero seco. AlaWise encuentra el sombrero de Miniyo.v2 encima de la estufa. Afuera llueve desde anoche. En el forro asoma una etiqueta de guardarropa.",
+        "revealsEvidenceIds": [
+          "X002"
+        ],
+        "body": [
+          "AlaWise encuentra el sombrero de Miniyo.v2 encima de la estufa. Afuera llueve desde anoche. En el forro asoma una etiqueta de guardarropa.",
+          "La etiqueta dice «Depositado ayer». El encargado no ha visto a su dueño esta mañana.",
+          "¿A quién mandamos buscar?"
+        ],
+        "marianeNote": "¿Qué fecha tiene la cosa y qué fecha tiene el hecho?",
+        "options": [
+          {
+            "id": "fallo",
+            "label": "Anotar que Miniyo.v2 salió de la Finca después de clase",
+            "nextSceneId": "enmienda",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "triggersFault": "unbacked_escape_claim"
+          },
+          {
+            "id": "dictamen",
+            "label": "Enviar un aviso a una sola familia y dejar en blanco el paradero",
+            "nextSceneId": "final",
+            "branch": "data",
+            "opCost": 1
+          },
+          {
+            "id": "comprobar",
+            "label": "Releer la pieza del espejo",
+            "nextSceneId": "scene_cotejo_ecos",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "enmienda",
+        "index": 10,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "La línea que falta",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. La línea que falta. «¿Después de qué clase?», pregunta la maestra. La única hora que consta es la del pase de lista.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "«¿Después de qué clase?», pregunta la maestra. La única hora que consta es la del pase de lista."
+        ],
+        "marianeNote": "¿Qué parte de la frase firmarías ahora?",
+        "options": [
+          {
+            "id": "enmendar",
+            "label": "Enviar un aviso a una sola familia y dejar en blanco el paradero",
+            "nextSceneId": "final",
+            "branch": "data",
+            "opCost": 1,
+            "rectifiesLastFault": true
+          }
+        ]
+      },
+      {
+        "id": "final",
+        "index": 11,
+        "stage": "alawise",
+        "branch": "data",
+        "title": "El último renglón",
+        "visualRef": "red_bosque_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. El último renglón. La maestra borra la segunda falta. Debajo aparece una palabra escrita con tiza blanca sobre la pared blanca. Mariane le echa el aliento. «Mañana». En el camino a casa, Miniyo.v2 lleva un pupitre al hombro. Quiere averiguar hasta dónde se puede ir sin dejar de estar en clase.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "La maestra borra la segunda falta. Debajo aparece una palabra escrita con tiza blanca sobre la pared blanca. Mariane le echa el aliento. «Mañana». En el camino a casa, Miniyo.v2 lleva un pupitre al hombro. Quiere averiguar hasta dónde se puede ir sin dejar de estar en clase."
+        ],
+        "marianeNote": "¿Qué conservarías si mañana se borrase el espejo?",
+        "options": [
+          {
+            "id": "cerrar",
+            "label": "Cerrar el expediente",
+            "nextSceneId": "final",
+            "branch": "data",
+            "opCost": 1,
+            "completesTree": true
+          },
+          {
+            "id": "releer",
+            "label": "Volver a cotejar el dictamen",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "schemaVersion": "t42-story-tree-v1",
+    "id": "exp-003-el-domingo-de-61-minutos",
+    "title": "Expediente 003 · El domingo de sesenta y un minutos",
+    "subtitle": "La estación ha devuelto el precio de dos billetes por un solo retraso.",
+    "caseBadge": "Mama Office · 003",
+    "opBudget": 12,
+    "journeyInitial": 1,
+    "despachoMeta": {
+      "authorEngine": "Mama Office · Primera colección",
+      "respondingModel": "guion_local",
+      "paidApiCalled": false,
+      "fallbackUsed": false,
+      "focusBranch": "monitor",
+      "createdAt": "2026-12-21T16:30:00.000Z",
+      "sourceContext": "El curso de las cosas perdidas · IA-less",
+      "publicJsonUrl": "/expedientes/exp-003-el-domingo-de-61-minutos.json",
+      "publicMdUrl": "/expedientes/exp-003-el-domingo-de-61-minutos.md"
+    },
+    "invariantBranches": [
+      "data",
+      "sys",
+      "monitor",
+      "risk_analysis"
+    ],
+    "entryOptions": [
+      {
+        "id": "D003",
+        "label": "Pedir los talones al revisor",
+        "sceneId": "papel",
+        "evidenceId": "D003"
+      },
+      {
+        "id": "S003",
+        "label": "Subir hasta la rueda del reloj",
+        "sceneId": "taller",
+        "evidenceId": "S003"
+      }
+    ],
+    "evidences": {
+      "D003": {
+        "id": "D003",
+        "code": "D003",
+        "stage": "gentoo",
+        "branch": "data",
+        "originId": "acta_003_D",
+        "title": "Media tijera",
+        "excerpt": "Los talones de las dos reclamaciones encajan en un único billete del convoy C. El número de serie es 046.",
+        "mimetic": false
+      },
+      "S003": {
+        "id": "S003",
+        "code": "S003",
+        "stage": "gentoo",
+        "branch": "sys",
+        "originId": "acta_003_S",
+        "title": "La rueda de los domingos",
+        "excerpt": "A las 12.00 se atrasó un minuto la esfera de pared. El contador de los raíles siguió avanzando.",
+        "mimetic": false
+      },
+      "M003": {
+        "id": "M003",
+        "code": "M003",
+        "stage": "alpine",
+        "branch": "monitor",
+        "originId": "acta_003_M",
+        "title": "El diente de cobre",
+        "excerpt": "En toda la ventana discutida figura un solo grupo, en el tramo 810 a 813, con el tercer trazo partido.",
+        "mimetic": false
+      },
+      "E003": {
+        "id": "E003",
+        "code": "E003",
+        "stage": "alpine",
+        "branch": "risk_analysis",
+        "originId": "acta_003_M",
+        "title": "La edición de la tarde",
+        "excerpt": "Bajo el rótulo «Segundo tren» se leen los números 810 a 813 y la raya partida en el tercer lugar.",
+        "mimetic": true
+      },
+      "X003": {
+        "id": "X003",
+        "code": "X003",
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "originId": "acta_003_X",
+        "title": "Una mano en la ventanilla",
+        "excerpt": "El billete está sin picar. La pasajera pudo quedarse en el andén. Nadie la vio subir.",
+        "mimetic": false
+      }
+    },
+    "initialClaims": [
+      {
+        "id": "tesis_D003",
+        "branch": "data",
+        "claimType": "false_fact",
+        "title": "Datos · Media tijera",
+        "statement": "Cada reclamación tiene su propio billete de origen.",
+        "originId": "acta_003_D",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "D003"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Identidad por parecido",
+        "rectificationHint": "¿Podrías recomponer el papel antes de leerlo?"
+      },
+      {
+        "id": "tesis_S003",
+        "branch": "sys",
+        "claimType": "hallucination",
+        "title": "Sistemas · La rueda de los domingos",
+        "statement": "La corrección de hora rebobinó todos los contadores.",
+        "originId": "acta_003_S",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "S003"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Confianza en el mecanismo",
+        "rectificationHint": "¿A cuál de los dos instrumentos llega esta cuerda?"
+      },
+      {
+        "id": "tesis_M003",
+        "branch": "monitor",
+        "claimType": "false_fact",
+        "title": "Monitorización · El diente de cobre",
+        "statement": "El registro de ejes contiene dos convoyes completos.",
+        "originId": "acta_003_M",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "M003"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Lectura selectiva",
+        "rectificationHint": "¿Dónde empezaría el segundo grupo?"
+      },
+      {
+        "id": "tesis_E003",
+        "branch": "risk_analysis",
+        "claimType": "mimetic_echo",
+        "title": "Análisis de riesgo · La edición de la tarde",
+        "statement": "El grabado acredita otro paso de ejes.",
+        "originId": "acta_003_M",
+        "mimetic": true,
+        "depth": 1,
+        "libertiesRequired": [
+          "audit_origin"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Doble recuento",
+        "rectificationHint": "Tapa los titulares de las dos hojas."
+      },
+      {
+        "id": "tesis_X003",
+        "branch": "risk_analysis",
+        "claimType": "false_fact",
+        "title": "Análisis de riesgo · Una mano en la ventanilla",
+        "statement": "El billete comprado demuestra que la señora viajó.",
+        "originId": "acta_003_X",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "X003"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Conclusión sin testigo",
+        "rectificationHint": "¿Qué hace el revisor al subir alguien?"
+      }
+    ],
+    "scenes": [
+      {
+        "id": "umbral",
+        "index": 1,
+        "stage": "gentoo",
+        "branch": "monitor",
+        "title": "La estación ha devuelto el precio de dos billetes por un solo retraso.",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. La estación ha devuelto el precio de dos billetes por un solo retraso.. Puck guarda un minuto en una caja de cerillas. Cuando la abre junto al andén, una señora muy anciana dice que lo estaba esperando desde niña. En Alpine se ha anunciado dos veces la salida del último tren. La señora conserva un solo billete.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "Puck guarda un minuto en una caja de cerillas. Cuando la abre junto al andén, una señora muy anciana dice que lo estaba esperando desde niña. En Alpine se ha anunciado dos veces la salida del último tren. La señora conserva un solo billete."
+        ],
+        "marianeNote": "Mariane apoya la oreja en el raíl. «Uno de los relojes hace ruido hasta cuando lo paran.»",
+        "options": [
+          {
+            "id": "sistema",
+            "label": "Subir hasta la rueda del reloj",
+            "nextSceneId": "taller",
+            "branch": "sys",
+            "opCost": 1
+          },
+          {
+            "id": "datos",
+            "label": "Pedir los talones al revisor",
+            "nextSceneId": "papel",
+            "branch": "data",
+            "opCost": 1
+          }
+        ]
+      },
+      {
+        "id": "papel",
+        "index": 2,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "Media tijera",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. Media tijera. El revisor tiene una tijera de picar billetes que solo muerde por la izquierda. Sirve también para reconocer sus trabajos.",
+        "revealsEvidenceIds": [
+          "D003"
+        ],
+        "body": [
+          "El revisor tiene una tijera de picar billetes que solo muerde por la izquierda. Sirve también para reconocer sus trabajos.",
+          "Los talones de las dos reclamaciones encajan en un único billete del convoy C. El número de serie es 046."
+        ],
+        "marianeNote": "¿Podrías recomponer el papel antes de leerlo?",
+        "options": [
+          {
+            "id": "seguir_D",
+            "label": "Subir hasta la rueda del reloj",
+            "nextSceneId": "taller_bis",
+            "branch": "sys",
+            "opCost": 1
+          },
+          {
+            "id": "umbral_D",
+            "label": "Regresar al umbral",
+            "nextSceneId": "umbral",
+            "branch": "monitor",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "papel_bis",
+        "index": 3,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "Media tijera",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. Media tijera. El revisor tiene una tijera de picar billetes que solo muerde por la izquierda. Sirve también para reconocer sus trabajos.",
+        "revealsEvidenceIds": [
+          "D003"
+        ],
+        "body": [
+          "El revisor tiene una tijera de picar billetes que solo muerde por la izquierda. Sirve también para reconocer sus trabajos.",
+          "Los talones de las dos reclamaciones encajan en un único billete del convoy C. El número de serie es 046."
+        ],
+        "marianeNote": "¿Podrías recomponer el papel antes de leerlo?",
+        "options": [
+          {
+            "id": "mirar_D",
+            "label": "Abrir el parte de Alpine · El diente de cobre",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 1
+          },
+          {
+            "id": "volver_D",
+            "label": "Cotejar con «La rueda de los domingos»",
+            "nextSceneId": "taller",
+            "branch": "sys",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "taller",
+        "index": 4,
+        "stage": "gentoo",
+        "branch": "sys",
+        "title": "La rueda de los domingos",
+        "visualRef": "green_finca_sys",
+        "puckVisualAnchor": "Grabado en tinta y oro. La rueda de los domingos. En Gentoo dan cuerda al reloj de pared. En Alpine, un peso de plomo arrastra una cinta numerada debajo del carril. El jefe de estación odia ponerlos de acuerdo.",
+        "revealsEvidenceIds": [
+          "S003"
+        ],
+        "body": [
+          "En Gentoo dan cuerda al reloj de pared. En Alpine, un peso de plomo arrastra una cinta numerada debajo del carril. El jefe de estación odia ponerlos de acuerdo.",
+          "A las 12.00 se atrasó un minuto la esfera de pared. El contador de los raíles siguió avanzando."
+        ],
+        "marianeNote": "¿A cuál de los dos instrumentos llega esta cuerda?",
+        "options": [
+          {
+            "id": "seguir_S",
+            "label": "Pedir los talones al revisor",
+            "nextSceneId": "papel_bis",
+            "branch": "data",
+            "opCost": 1
+          },
+          {
+            "id": "umbral_S",
+            "label": "Regresar al umbral",
+            "nextSceneId": "umbral",
+            "branch": "monitor",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "taller_bis",
+        "index": 5,
+        "stage": "gentoo",
+        "branch": "sys",
+        "title": "La rueda de los domingos",
+        "visualRef": "green_finca_sys",
+        "puckVisualAnchor": "Grabado en tinta y oro. La rueda de los domingos. En Gentoo dan cuerda al reloj de pared. En Alpine, un peso de plomo arrastra una cinta numerada debajo del carril. El jefe de estación odia ponerlos de acuerdo.",
+        "revealsEvidenceIds": [
+          "S003"
+        ],
+        "body": [
+          "En Gentoo dan cuerda al reloj de pared. En Alpine, un peso de plomo arrastra una cinta numerada debajo del carril. El jefe de estación odia ponerlos de acuerdo.",
+          "A las 12.00 se atrasó un minuto la esfera de pared. El contador de los raíles siguió avanzando."
+        ],
+        "marianeNote": "¿A cuál de los dos instrumentos llega esta cuerda?",
+        "options": [
+          {
+            "id": "mirar_S",
+            "label": "Abrir el parte de Alpine · El diente de cobre",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 1
+          },
+          {
+            "id": "volver_S",
+            "label": "Cotejar con «Media tijera»",
+            "nextSceneId": "papel",
+            "branch": "data",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "registro",
+        "index": 6,
+        "stage": "alpine",
+        "branch": "monitor",
+        "title": "El diente de cobre",
+        "visualRef": "amber_linde_monitor",
+        "puckVisualAnchor": "Grabado en tinta y oro. El diente de cobre. Los ejes dejan grupos de cuatro rayas. Entre dos grupos hay siempre una franja ancha de papel limpio.",
+        "revealsEvidenceIds": [
+          "M003"
+        ],
+        "body": [
+          "Los ejes dejan grupos de cuatro rayas. Entre dos grupos hay siempre una franja ancha de papel limpio.",
+          "En toda la ventana discutida figura un solo grupo, en el tramo 810 a 813, con el tercer trazo partido."
+        ],
+        "marianeNote": "¿Dónde empezaría el segundo grupo?",
+        "options": [
+          {
+            "id": "espejo",
+            "label": "Seguir a Miniyo.v2 · La edición de la tarde",
+            "nextSceneId": "scene_cotejo_ecos",
+            "branch": "risk_analysis",
+            "opCost": 1
+          },
+          {
+            "id": "raiz",
+            "label": "Consultar de nuevo el umbral",
+            "nextSceneId": "umbral",
+            "branch": "monitor",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "scene_cotejo_ecos",
+        "index": 7,
+        "stage": "alpine",
+        "branch": "risk_analysis",
+        "title": "La edición de la tarde",
+        "visualRef": "amber_linde_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. La edición de la tarde. El redactor afirma que su grabado corresponde a la segunda salida. Miniyo.v2 le ha vendido el cliché por la mitad del precio.",
+        "revealsEvidenceIds": [
+          "E003"
+        ],
+        "body": [
+          "El redactor afirma que su grabado corresponde a la segunda salida. Miniyo.v2 le ha vendido el cliché por la mitad del precio.",
+          "Bajo el rótulo «Segundo tren» se leen los números 810 a 813 y la raya partida en el tercer lugar."
+        ],
+        "marianeNote": "Tapa los titulares de las dos hojas.",
+        "options": [
+          {
+            "id": "juntar",
+            "label": "Alinear los números de la cinta con los del grabado",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "resolvesProofOriginId": "acta_003_M"
+          },
+          {
+            "id": "doble",
+            "label": "Dar por buena la segunda salida que anuncia el periódico",
+            "nextSceneId": "revision",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "triggersFault": "echo_double_count"
+          },
+          {
+            "id": "opt_cotejo_recheck_fw",
+            "label": "Volver al registro de Alpine",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "revision",
+        "index": 8,
+        "stage": "alpine",
+        "branch": "monitor",
+        "title": "La objeción de Puck",
+        "visualRef": "amber_linde_monitor",
+        "puckVisualAnchor": "Grabado en tinta y oro. La objeción de Puck. El grabado acaba precisamente donde acaba el rollo de papel. No queda cobre para otro paso.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "El grabado acaba precisamente donde acaba el rollo de papel. No queda cobre para otro paso."
+        ],
+        "marianeNote": "¿Cómo quedaría el acta con una sola fuente?",
+        "options": [
+          {
+            "id": "rectificar",
+            "label": "Rectificar el recuento en AlaWise",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "rectifiesLastFault": true,
+            "resolvesProofOriginId": "acta_003_M"
+          }
+        ]
+      },
+      {
+        "id": "despacho",
+        "index": 9,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "Una mano en la ventanilla",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. Una mano en la ventanilla. AlaWise pide a la anciana que muestre el reverso de su billete. Hay una cuenta hecha a lápiz y la huella de una mano pequeña.",
+        "revealsEvidenceIds": [
+          "X003"
+        ],
+        "body": [
+          "AlaWise pide a la anciana que muestre el reverso de su billete. Hay una cuenta hecha a lápiz y la huella de una mano pequeña.",
+          "El billete está sin picar. La pasajera pudo quedarse en el andén. Nadie la vio subir.",
+          "¿Cuántos trenes hay que indemnizar?"
+        ],
+        "marianeNote": "¿Qué hace el revisor al subir alguien?",
+        "options": [
+          {
+            "id": "dictamen",
+            "label": "Registrar un tren y dejar abierta la suerte de la viajera",
+            "nextSceneId": "final",
+            "branch": "monitor",
+            "opCost": 1
+          },
+          {
+            "id": "fallo",
+            "label": "Certificar que la viajera salió en el segundo tren",
+            "nextSceneId": "enmienda",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "triggersFault": "unbacked_escape_claim"
+          },
+          {
+            "id": "comprobar",
+            "label": "Releer la pieza del espejo",
+            "nextSceneId": "scene_cotejo_ecos",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "enmienda",
+        "index": 10,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "La línea que falta",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. La línea que falta. El jefe ha escrito el nombre de la señora sobre el humo. Cuando se lo piden por escrito, solo queda la locomotora.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "El jefe ha escrito el nombre de la señora sobre el humo. Cuando se lo piden por escrito, solo queda la locomotora."
+        ],
+        "marianeNote": "¿Qué parte de la frase firmarías ahora?",
+        "options": [
+          {
+            "id": "enmendar",
+            "label": "Registrar un tren y dejar abierta la suerte de la viajera",
+            "nextSceneId": "final",
+            "branch": "monitor",
+            "opCost": 1,
+            "rectifiesLastFault": true
+          }
+        ]
+      },
+      {
+        "id": "final",
+        "index": 11,
+        "stage": "alawise",
+        "branch": "monitor",
+        "title": "El último renglón",
+        "visualRef": "red_bosque_monitor",
+        "puckVisualAnchor": "Grabado en tinta y oro. El último renglón. La señora cobra un retraso y compra otro minuto. «El suyo era el de despedirse», explica a Puck. En el banco del andén cabe ahora una niña con las piernas colgando. La señora le pide que se siente a su lado.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "La señora cobra un retraso y compra otro minuto. «El suyo era el de despedirse», explica a Puck. En el banco del andén cabe ahora una niña con las piernas colgando. La señora le pide que se siente a su lado."
+        ],
+        "marianeNote": "¿Qué conservarías si mañana se borrase el espejo?",
+        "options": [
+          {
+            "id": "cerrar",
+            "label": "Cerrar el expediente",
+            "nextSceneId": "final",
+            "branch": "monitor",
+            "opCost": 1,
+            "completesTree": true
+          },
+          {
+            "id": "releer",
+            "label": "Volver a cotejar el dictamen",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "schemaVersion": "t42-story-tree-v1",
+    "id": "exp-004-la-voz-del-queso",
+    "title": "Expediente 004 · La voz del queso",
+    "subtitle": "El cuervo niega haber cantado. Su voz acaba de venderse en el mercado.",
+    "caseBadge": "Mama Office · 004",
+    "opBudget": 16,
+    "journeyInitial": 1,
+    "despachoMeta": {
+      "authorEngine": "Mama Office · Primera colección",
+      "respondingModel": "guion_local",
+      "paidApiCalled": false,
+      "fallbackUsed": false,
+      "focusBranch": "risk_analysis",
+      "createdAt": "2026-12-21T16:30:00.000Z",
+      "sourceContext": "El curso de las cosas perdidas · IA-less",
+      "publicJsonUrl": "/expedientes/exp-004-la-voz-del-queso.json",
+      "publicMdUrl": "/expedientes/exp-004-la-voz-del-queso.md"
+    },
+    "invariantBranches": [
+      "data",
+      "sys",
+      "monitor",
+      "risk_analysis"
+    ],
+    "entryOptions": [
+      {
+        "id": "D004",
+        "label": "Pesar el envoltorio en la balanza",
+        "sceneId": "papel",
+        "evidenceId": "D004"
+      },
+      {
+        "id": "S004",
+        "label": "Dar cuerda al gramófono vacío",
+        "sceneId": "taller",
+        "evidenceId": "S004"
+      }
+    ],
+    "evidences": {
+      "D004": {
+        "id": "D004",
+        "code": "D004",
+        "stage": "gentoo",
+        "branch": "data",
+        "originId": "acta_004_D",
+        "title": "La factura doblada",
+        "excerpt": "El recibo vende un giro del cilindro número 6. La casilla de derechos de la voz está sin firmar.",
+        "mimetic": false
+      },
+      "S004": {
+        "id": "S004",
+        "code": "S004",
+        "stage": "gentoo",
+        "branch": "sys",
+        "originId": "acta_004_S",
+        "title": "La boquilla de plata",
+        "excerpt": "La palanca en posición «eco» reproduce el surco anterior con la aguja de lectura. La aguja de grabar está guardada.",
+        "mimetic": false
+      },
+      "M004": {
+        "id": "M004",
+        "code": "M004",
+        "stage": "alpine",
+        "branch": "monitor",
+        "originId": "acta_004_M",
+        "title": "El ataque de hipo",
+        "excerpt": "La grabación del puesto conserva un hipido y, a continuación, tres chasquidos separados por un surco vacío.",
+        "mimetic": false
+      },
+      "E004": {
+        "id": "E004",
+        "code": "E004",
+        "stage": "alpine",
+        "branch": "risk_analysis",
+        "originId": "acta_004_M",
+        "title": "La prueba del loro",
+        "excerpt": "La cinta del puesto vecino lleva el mismo hueco entre los tres chasquidos. Su etiqueta identifica el cilindro 6.",
+        "mimetic": true
+      },
+      "X004": {
+        "id": "X004",
+        "code": "X004",
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "originId": "acta_004_X",
+        "title": "La servilleta del cuervo",
+        "excerpt": "La nota autoriza escuchar una vuelta en privado. El permiso para el pregón público está tachado de puño y letra.",
+        "mimetic": false
+      }
+    },
+    "initialClaims": [
+      {
+        "id": "tesis_D004",
+        "branch": "data",
+        "claimType": "false_fact",
+        "title": "Datos · La factura doblada",
+        "statement": "La venta incluye permiso para reproducir la voz sin límite.",
+        "originId": "acta_004_D",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "D004"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Identidad por parecido",
+        "rectificationHint": "¿Quién ha firmado y para qué?"
+      },
+      {
+        "id": "tesis_S004",
+        "branch": "sys",
+        "claimType": "hallucination",
+        "title": "Sistemas · La boquilla de plata",
+        "statement": "Cada vuelta registra una nueva declaración.",
+        "originId": "acta_004_S",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "S004"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Confianza en el mecanismo",
+        "rectificationHint": "¿Cuál de las agujas tiene punta de corte?"
+      },
+      {
+        "id": "tesis_M004",
+        "branch": "monitor",
+        "claimType": "false_fact",
+        "title": "Monitorización · El ataque de hipo",
+        "statement": "La primera toma es una lectura continua sin cortes.",
+        "originId": "acta_004_M",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "M004"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Lectura selectiva",
+        "rectificationHint": "Cuenta con la pata, no con la vista."
+      },
+      {
+        "id": "tesis_E004",
+        "branch": "risk_analysis",
+        "claimType": "mimetic_echo",
+        "title": "Análisis de riesgo · La prueba del loro",
+        "statement": "El loro presenció una segunda autorización oral.",
+        "originId": "acta_004_M",
+        "mimetic": true,
+        "depth": 1,
+        "libertiesRequired": [
+          "audit_origin"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Doble recuento",
+        "rectificationHint": "¿Qué hace un pájaro con un silencio grabado?"
+      },
+      {
+        "id": "tesis_X004",
+        "branch": "risk_analysis",
+        "claimType": "false_fact",
+        "title": "Análisis de riesgo · La servilleta del cuervo",
+        "statement": "Una escucha privada permite vender el pregón a toda la plaza.",
+        "originId": "acta_004_X",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "X004"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Conclusión sin testigo",
+        "rectificationHint": "¿A quién va dirigida la frase bajo el bordado?"
+      }
+    ],
+    "scenes": [
+      {
+        "id": "umbral",
+        "index": 1,
+        "stage": "gentoo",
+        "branch": "risk_analysis",
+        "title": "El cuervo niega haber cantado. Su voz acaba de venderse en el mercado.",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. El cuervo niega haber cantado. Su voz acaba de venderse en el mercado.. De una rama del peral cuelga un gramófono. «Maître Corbeau, sur un arbre perché…» Cada vez que llega a fromage, el tendero corta una loncha. La Marmota ofrece una recompensa por el resto de la fábula. Puck se limita a preguntar a quién pertenecía la voz.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "De una rama del peral cuelga un gramófono. «Maître Corbeau, sur un arbre perché…» Cada vez que llega a fromage, el tendero corta una loncha. La Marmota ofrece una recompensa por el resto de la fábula. Puck se limita a preguntar a quién pertenecía la voz."
+        ],
+        "marianeNote": "Mariane mira el cuchillo. «Ha dicho que mi oído es exquisito. En cuanto se lo he agradecido, ha puesto en marcha la máquina.»",
+        "options": [
+          {
+            "id": "datos",
+            "label": "Pesar el envoltorio en la balanza",
+            "nextSceneId": "papel",
+            "branch": "data",
+            "opCost": 1
+          },
+          {
+            "id": "sistema",
+            "label": "Dar cuerda al gramófono vacío",
+            "nextSceneId": "taller",
+            "branch": "sys",
+            "opCost": 1
+          }
+        ]
+      },
+      {
+        "id": "papel",
+        "index": 2,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "La factura doblada",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. La factura doblada. Hay una mancha redonda de grasa en el papel. Debajo se distinguen las letras «una vuelta».",
+        "revealsEvidenceIds": [
+          "D004"
+        ],
+        "body": [
+          "Hay una mancha redonda de grasa en el papel. Debajo se distinguen las letras «una vuelta».",
+          "El recibo vende un giro del cilindro número 6. La casilla de derechos de la voz está sin firmar."
+        ],
+        "marianeNote": "¿Quién ha firmado y para qué?",
+        "options": [
+          {
+            "id": "seguir_D",
+            "label": "Dar cuerda al gramófono vacío",
+            "nextSceneId": "taller_bis",
+            "branch": "sys",
+            "opCost": 1
+          },
+          {
+            "id": "umbral_D",
+            "label": "Regresar al umbral",
+            "nextSceneId": "umbral",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "papel_bis",
+        "index": 3,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "La factura doblada",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. La factura doblada. Hay una mancha redonda de grasa en el papel. Debajo se distinguen las letras «una vuelta».",
+        "revealsEvidenceIds": [
+          "D004"
+        ],
+        "body": [
+          "Hay una mancha redonda de grasa en el papel. Debajo se distinguen las letras «una vuelta».",
+          "El recibo vende un giro del cilindro número 6. La casilla de derechos de la voz está sin firmar."
+        ],
+        "marianeNote": "¿Quién ha firmado y para qué?",
+        "options": [
+          {
+            "id": "mirar_D",
+            "label": "Abrir el parte de Alpine · El ataque de hipo",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 1
+          },
+          {
+            "id": "volver_D",
+            "label": "Cotejar con «La boquilla de plata»",
+            "nextSceneId": "taller",
+            "branch": "sys",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "taller",
+        "index": 4,
+        "stage": "gentoo",
+        "branch": "sys",
+        "title": "La boquilla de plata",
+        "visualRef": "green_finca_sys",
+        "puckVisualAnchor": "Grabado en tinta y oro. La boquilla de plata. Al quitar el disco de fieltro aparece una segunda bocina, muy pequeña. El sonido entra por el mismo sitio por el que parece salir.",
+        "revealsEvidenceIds": [
+          "S004"
+        ],
+        "body": [
+          "Al quitar el disco de fieltro aparece una segunda bocina, muy pequeña. El sonido entra por el mismo sitio por el que parece salir.",
+          "La palanca en posición «eco» reproduce el surco anterior con la aguja de lectura. La aguja de grabar está guardada."
+        ],
+        "marianeNote": "¿Cuál de las agujas tiene punta de corte?",
+        "options": [
+          {
+            "id": "seguir_S",
+            "label": "Pesar el envoltorio en la balanza",
+            "nextSceneId": "papel_bis",
+            "branch": "data",
+            "opCost": 1
+          },
+          {
+            "id": "umbral_S",
+            "label": "Regresar al umbral",
+            "nextSceneId": "umbral",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "taller_bis",
+        "index": 5,
+        "stage": "gentoo",
+        "branch": "sys",
+        "title": "La boquilla de plata",
+        "visualRef": "green_finca_sys",
+        "puckVisualAnchor": "Grabado en tinta y oro. La boquilla de plata. Al quitar el disco de fieltro aparece una segunda bocina, muy pequeña. El sonido entra por el mismo sitio por el que parece salir.",
+        "revealsEvidenceIds": [
+          "S004"
+        ],
+        "body": [
+          "Al quitar el disco de fieltro aparece una segunda bocina, muy pequeña. El sonido entra por el mismo sitio por el que parece salir.",
+          "La palanca en posición «eco» reproduce el surco anterior con la aguja de lectura. La aguja de grabar está guardada."
+        ],
+        "marianeNote": "¿Cuál de las agujas tiene punta de corte?",
+        "options": [
+          {
+            "id": "mirar_S",
+            "label": "Abrir el parte de Alpine · El ataque de hipo",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 1
+          },
+          {
+            "id": "volver_S",
+            "label": "Cotejar con «La factura doblada»",
+            "nextSceneId": "papel",
+            "branch": "data",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "registro",
+        "index": 6,
+        "stage": "alpine",
+        "branch": "monitor",
+        "title": "El ataque de hipo",
+        "visualRef": "amber_linde_monitor",
+        "puckVisualAnchor": "Grabado en tinta y oro. El ataque de hipo. Entre «arbre» y «perché» el cuervo tiene un hipido breve. Puck marca el punto con un alfiler y hace girar el cilindro a mano.",
+        "revealsEvidenceIds": [
+          "M004"
+        ],
+        "body": [
+          "Entre «arbre» y «perché» el cuervo tiene un hipido breve. Puck marca el punto con un alfiler y hace girar el cilindro a mano.",
+          "La grabación del puesto conserva un hipido y, a continuación, tres chasquidos separados por un surco vacío."
+        ],
+        "marianeNote": "Cuenta con la pata, no con la vista.",
+        "options": [
+          {
+            "id": "espejo",
+            "label": "Seguir a Miniyo.v2 · La prueba del loro",
+            "nextSceneId": "scene_cotejo_ecos",
+            "branch": "risk_analysis",
+            "opCost": 1
+          },
+          {
+            "id": "raiz",
+            "label": "Consultar de nuevo el umbral",
+            "nextSceneId": "umbral",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "scene_cotejo_ecos",
+        "index": 7,
+        "stage": "alpine",
+        "branch": "risk_analysis",
+        "title": "La prueba del loro",
+        "visualRef": "amber_linde_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. La prueba del loro. Miniyo.v2 pone el pregón del puesto vecino. Un loro le ha enseñado a alargar las erres. El hipido, en cambio, no se alarga.",
+        "revealsEvidenceIds": [
+          "E004"
+        ],
+        "body": [
+          "Miniyo.v2 pone el pregón del puesto vecino. Un loro le ha enseñado a alargar las erres. El hipido, en cambio, no se alarga.",
+          "La cinta del puesto vecino lleva el mismo hueco entre los tres chasquidos. Su etiqueta identifica el cilindro 6."
+        ],
+        "marianeNote": "¿Qué hace un pájaro con un silencio grabado?",
+        "options": [
+          {
+            "id": "juntar",
+            "label": "Buscar el surco vacío en ambos pregones",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "resolvesProofOriginId": "acta_004_M"
+          },
+          {
+            "id": "doble",
+            "label": "Aceptar al loro como segundo testigo del trato",
+            "nextSceneId": "revision",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "triggersFault": "echo_double_count"
+          },
+          {
+            "id": "opt_cotejo_recheck_fw",
+            "label": "Volver al registro de Alpine",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "revision",
+        "index": 8,
+        "stage": "alpine",
+        "branch": "monitor",
+        "title": "La objeción de Puck",
+        "visualRef": "amber_linde_monitor",
+        "puckVisualAnchor": "Grabado en tinta y oro. La objeción de Puck. Hasta el hueco del cilindro ha encontrado imitador. El loro llegó al mercado la semana siguiente.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "Hasta el hueco del cilindro ha encontrado imitador. El loro llegó al mercado la semana siguiente."
+        ],
+        "marianeNote": "¿Cómo quedaría el acta con una sola fuente?",
+        "options": [
+          {
+            "id": "rectificar",
+            "label": "Rectificar el recuento en AlaWise",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "rectifiesLastFault": true,
+            "resolvesProofOriginId": "acta_004_M"
+          }
+        ]
+      },
+      {
+        "id": "despacho",
+        "index": 9,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "La servilleta del cuervo",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. La servilleta del cuervo. AlaWise despliega una servilleta bordada. El cuervo, con el pico libre por fin, se sienta a escribir. Nadie le pide que cante.",
+        "revealsEvidenceIds": [
+          "X004"
+        ],
+        "body": [
+          "AlaWise despliega una servilleta bordada. El cuervo, con el pico libre por fin, se sienta a escribir. Nadie le pide que cante.",
+          "La nota autoriza escuchar una vuelta en privado. El permiso para el pregón público está tachado de puño y letra.",
+          "¿Qué compró en realidad el tendero?"
+        ],
+        "marianeNote": "¿A quién va dirigida la frase bajo el bordado?",
+        "options": [
+          {
+            "id": "dictamen",
+            "label": "Suspender el pregón y devolver el cilindro para consultar al cuervo",
+            "nextSceneId": "final",
+            "branch": "risk_analysis",
+            "opCost": 1
+          },
+          {
+            "id": "fallo",
+            "label": "Dar por probado que el cuervo salió a vender su voz al mercado",
+            "nextSceneId": "enmienda",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "triggersFault": "unbacked_escape_claim"
+          },
+          {
+            "id": "comprobar",
+            "label": "Releer la pieza del espejo",
+            "nextSceneId": "scene_cotejo_ecos",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "enmienda",
+        "index": 10,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "La línea que falta",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. La línea que falta. El tendero pide una firma. La Marmota enseña una mancha de grasa que se parece vagamente a una pluma.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "El tendero pide una firma. La Marmota enseña una mancha de grasa que se parece vagamente a una pluma."
+        ],
+        "marianeNote": "¿Qué parte de la frase firmarías ahora?",
+        "options": [
+          {
+            "id": "enmendar",
+            "label": "Suspender el pregón y devolver el cilindro para consultar al cuervo",
+            "nextSceneId": "final",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "rectifiesLastFault": true
+          }
+        ]
+      },
+      {
+        "id": "final",
+        "index": 11,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "El último renglón",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. El último renglón. El cuervo vuelve a su árbol con el queso entero. Mariane, que esperaba una moraleja, recibe una loncha y un cumplido. Esta vez sonríe sin abrir la boca. En el puesto de al lado el loro aprende a guardar silencio.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "El cuervo vuelve a su árbol con el queso entero. Mariane, que esperaba una moraleja, recibe una loncha y un cumplido. Esta vez sonríe sin abrir la boca. En el puesto de al lado el loro aprende a guardar silencio."
+        ],
+        "marianeNote": "¿Qué conservarías si mañana se borrase el espejo?",
+        "options": [
+          {
+            "id": "cerrar",
+            "label": "Cerrar el expediente",
+            "nextSceneId": "final",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "completesTree": true
+          },
+          {
+            "id": "releer",
+            "label": "Volver a cotejar el dictamen",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "schemaVersion": "t42-story-tree-v1",
+    "id": "exp-005-la-casa-de-los-timbres",
+    "title": "Expediente 005 · La casa de los timbres",
+    "subtitle": "El timbre del 4.3 suena debajo del agua. Mateo vive en un cuarto piso.",
+    "caseBadge": "Mama Office · 005",
+    "opBudget": 16,
+    "journeyInitial": 1,
+    "despachoMeta": {
+      "authorEngine": "Mama Office · Primera colección",
+      "respondingModel": "guion_local",
+      "paidApiCalled": false,
+      "fallbackUsed": false,
+      "focusBranch": "sys",
+      "createdAt": "2026-12-21T16:30:00.000Z",
+      "sourceContext": "El curso de las cosas perdidas · IA-less",
+      "publicJsonUrl": "/expedientes/exp-005-la-casa-de-los-timbres.json",
+      "publicMdUrl": "/expedientes/exp-005-la-casa-de-los-timbres.md"
+    },
+    "invariantBranches": [
+      "data",
+      "sys",
+      "monitor",
+      "risk_analysis"
+    ],
+    "entryOptions": [
+      {
+        "id": "D005",
+        "label": "Leer el plano de las viviendas",
+        "sceneId": "papel",
+        "evidenceId": "D005"
+      },
+      {
+        "id": "S005",
+        "label": "Girar la manivela del portero",
+        "sceneId": "taller",
+        "evidenceId": "S005"
+      }
+    ],
+    "evidences": {
+      "D005": {
+        "id": "D005",
+        "code": "D005",
+        "stage": "gentoo",
+        "branch": "data",
+        "originId": "acta_005_D",
+        "title": "La tinta del tercero",
+        "excerpt": "El plano enumera viviendas del 4.1 al 4.4. El número 43 sin punto identifica una caja de derivación en el patio.",
+        "mimetic": false
+      },
+      "S005": {
+        "id": "S005",
+        "code": "S005",
+        "stage": "gentoo",
+        "branch": "sys",
+        "originId": "acta_005_S",
+        "title": "El pasador",
+        "excerpt": "El tubo que baja al pozo termina en una campana sin pulsador. El pasador permite que suene desde el vestíbulo.",
+        "mimetic": false
+      },
+      "M005": {
+        "id": "M005",
+        "code": "M005",
+        "stage": "alpine",
+        "branch": "monitor",
+        "originId": "acta_005_M",
+        "title": "Un tirón de hilo",
+        "excerpt": "Se rompió el cabello del martillo del vestíbulo. El indicador de la vivienda 4.3 no se movió durante la prueba.",
+        "mimetic": false
+      },
+      "E005": {
+        "id": "E005",
+        "code": "E005",
+        "stage": "alpine",
+        "branch": "risk_analysis",
+        "originId": "acta_005_M",
+        "title": "El oído del sótano",
+        "excerpt": "El fontanero adjunta una calca del diagrama del relojero, incluida la huella del cabello roto.",
+        "mimetic": true
+      },
+      "X005": {
+        "id": "X005",
+        "code": "X005",
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "originId": "acta_005_X",
+        "title": "El cubo de zinc",
+        "excerpt": "Al cubrir la boca del tubo deja de oírse la segunda nota. En el vestíbulo sigue sonando la primera.",
+        "mimetic": false
+      }
+    },
+    "initialClaims": [
+      {
+        "id": "tesis_D005",
+        "branch": "data",
+        "claimType": "false_fact",
+        "title": "Datos · La tinta del tercero",
+        "statement": "El 43 del patio figura como la vivienda de Mateo.",
+        "originId": "acta_005_D",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "D005"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Identidad por parecido",
+        "rectificationHint": "¿Para qué sirve el punto en la leyenda?"
+      },
+      {
+        "id": "tesis_S005",
+        "branch": "sys",
+        "claimType": "hallucination",
+        "title": "Sistemas · El pasador",
+        "statement": "La campana del pozo dispone de pulsador propio.",
+        "originId": "acta_005_S",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "S005"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Confianza en el mecanismo",
+        "rectificationHint": "Empieza por el extremo que podrías apretar."
+      },
+      {
+        "id": "tesis_M005",
+        "branch": "monitor",
+        "claimType": "false_fact",
+        "title": "Monitorización · Un tirón de hilo",
+        "statement": "El indicador del 4.3 saltó al oír el timbre.",
+        "originId": "acta_005_M",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "M005"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Lectura selectiva",
+        "rectificationHint": "¿Qué pieza necesita moverse para romper un cabello?"
+      },
+      {
+        "id": "tesis_E005",
+        "branch": "risk_analysis",
+        "claimType": "mimetic_echo",
+        "title": "Análisis de riesgo · El oído del sótano",
+        "statement": "El fontanero hizo una segunda prueba con el aparato.",
+        "originId": "acta_005_M",
+        "mimetic": true,
+        "depth": 1,
+        "libertiesRequired": [
+          "audit_origin"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Doble recuento",
+        "rectificationHint": "Mira dónde empieza la línea del dibujo y dónde termina el pelo."
+      },
+      {
+        "id": "tesis_X005",
+        "branch": "risk_analysis",
+        "claimType": "false_fact",
+        "title": "Análisis de riesgo · El cubo de zinc",
+        "statement": "Para suprimir la segunda nota hubo que desconectar el timbre de Mateo.",
+        "originId": "acta_005_X",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "X005"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Conclusión sin testigo",
+        "rectificationHint": "¿Qué cambió la portera sin subir las escaleras?"
+      }
+    ],
+    "scenes": [
+      {
+        "id": "umbral",
+        "index": 1,
+        "stage": "gentoo",
+        "branch": "sys",
+        "title": "El timbre del 4.3 suena debajo del agua. Mateo vive en un cuarto piso.",
+        "visualRef": "green_finca_sys",
+        "puckVisualAnchor": "Grabado en tinta y oro. El timbre del 4.3 suena debajo del agua. Mateo vive en un cuarto piso.. A las seis, la portera de la Finca sube con un cubo y baja con una carta. «Han vuelto a llamar desde el pozo.» Puck asoma la nariz por la barandilla. La respuesta del pozo llega antes que la pregunta.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "A las seis, la portera de la Finca sube con un cubo y baja con una carta. «Han vuelto a llamar desde el pozo.» Puck asoma la nariz por la barandilla. La respuesta del pozo llega antes que la pregunta."
+        ],
+        "marianeNote": "Mariane conoce la escalera. «Si seguimos el sonido con los ojos cerrados, acabaremos donde más resuena.»",
+        "options": [
+          {
+            "id": "sistema",
+            "label": "Girar la manivela del portero",
+            "nextSceneId": "taller",
+            "branch": "sys",
+            "opCost": 1
+          },
+          {
+            "id": "datos",
+            "label": "Leer el plano de las viviendas",
+            "nextSceneId": "papel",
+            "branch": "data",
+            "opCost": 1
+          }
+        ]
+      },
+      {
+        "id": "papel",
+        "index": 2,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "La tinta del tercero",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. La tinta del tercero. Al cambiar de dueño, alguien rehízo la numeración de las puertas. Los vecinos antiguos siguen diciendo «la casa de las lilas».",
+        "revealsEvidenceIds": [
+          "D005"
+        ],
+        "body": [
+          "Al cambiar de dueño, alguien rehízo la numeración de las puertas. Los vecinos antiguos siguen diciendo «la casa de las lilas».",
+          "El plano enumera viviendas del 4.1 al 4.4. El número 43 sin punto identifica una caja de derivación en el patio."
+        ],
+        "marianeNote": "¿Para qué sirve el punto en la leyenda?",
+        "options": [
+          {
+            "id": "seguir_D",
+            "label": "Girar la manivela del portero",
+            "nextSceneId": "taller_bis",
+            "branch": "sys",
+            "opCost": 1
+          },
+          {
+            "id": "umbral_D",
+            "label": "Regresar al umbral",
+            "nextSceneId": "umbral",
+            "branch": "sys",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "papel_bis",
+        "index": 3,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "La tinta del tercero",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. La tinta del tercero. Al cambiar de dueño, alguien rehízo la numeración de las puertas. Los vecinos antiguos siguen diciendo «la casa de las lilas».",
+        "revealsEvidenceIds": [
+          "D005"
+        ],
+        "body": [
+          "Al cambiar de dueño, alguien rehízo la numeración de las puertas. Los vecinos antiguos siguen diciendo «la casa de las lilas».",
+          "El plano enumera viviendas del 4.1 al 4.4. El número 43 sin punto identifica una caja de derivación en el patio."
+        ],
+        "marianeNote": "¿Para qué sirve el punto en la leyenda?",
+        "options": [
+          {
+            "id": "mirar_D",
+            "label": "Abrir el parte de Alpine · Un tirón de hilo",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 1
+          },
+          {
+            "id": "volver_D",
+            "label": "Cotejar con «El pasador»",
+            "nextSceneId": "taller",
+            "branch": "sys",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "taller",
+        "index": 4,
+        "stage": "gentoo",
+        "branch": "sys",
+        "title": "El pasador",
+        "visualRef": "green_finca_sys",
+        "puckVisualAnchor": "Grabado en tinta y oro. El pasador. El aprendiz ha unido dos tubos acústicos con un pasador de paraguas. En uno se lee «oír», en el otro «llamar».",
+        "revealsEvidenceIds": [
+          "S005"
+        ],
+        "body": [
+          "El aprendiz ha unido dos tubos acústicos con un pasador de paraguas. En uno se lee «oír», en el otro «llamar».",
+          "El tubo que baja al pozo termina en una campana sin pulsador. El pasador permite que suene desde el vestíbulo."
+        ],
+        "marianeNote": "Empieza por el extremo que podrías apretar.",
+        "options": [
+          {
+            "id": "seguir_S",
+            "label": "Leer el plano de las viviendas",
+            "nextSceneId": "papel_bis",
+            "branch": "data",
+            "opCost": 1
+          },
+          {
+            "id": "umbral_S",
+            "label": "Regresar al umbral",
+            "nextSceneId": "umbral",
+            "branch": "sys",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "taller_bis",
+        "index": 5,
+        "stage": "gentoo",
+        "branch": "sys",
+        "title": "El pasador",
+        "visualRef": "green_finca_sys",
+        "puckVisualAnchor": "Grabado en tinta y oro. El pasador. El aprendiz ha unido dos tubos acústicos con un pasador de paraguas. En uno se lee «oír», en el otro «llamar».",
+        "revealsEvidenceIds": [
+          "S005"
+        ],
+        "body": [
+          "El aprendiz ha unido dos tubos acústicos con un pasador de paraguas. En uno se lee «oír», en el otro «llamar».",
+          "El tubo que baja al pozo termina en una campana sin pulsador. El pasador permite que suene desde el vestíbulo."
+        ],
+        "marianeNote": "Empieza por el extremo que podrías apretar.",
+        "options": [
+          {
+            "id": "mirar_S",
+            "label": "Abrir el parte de Alpine · Un tirón de hilo",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 1
+          },
+          {
+            "id": "volver_S",
+            "label": "Cotejar con «La tinta del tercero»",
+            "nextSceneId": "papel",
+            "branch": "data",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "registro",
+        "index": 6,
+        "stage": "alpine",
+        "branch": "monitor",
+        "title": "Un tirón de hilo",
+        "visualRef": "amber_linde_monitor",
+        "puckVisualAnchor": "Grabado en tinta y oro. Un tirón de hilo. El relojero de Alpine ata un cabello a cada martillo. Después de la llamada recoge solo uno roto.",
+        "revealsEvidenceIds": [
+          "M005"
+        ],
+        "body": [
+          "El relojero de Alpine ata un cabello a cada martillo. Después de la llamada recoge solo uno roto.",
+          "Se rompió el cabello del martillo del vestíbulo. El indicador de la vivienda 4.3 no se movió durante la prueba."
+        ],
+        "marianeNote": "¿Qué pieza necesita moverse para romper un cabello?",
+        "options": [
+          {
+            "id": "espejo",
+            "label": "Seguir a Miniyo.v2 · El oído del sótano",
+            "nextSceneId": "scene_cotejo_ecos",
+            "branch": "risk_analysis",
+            "opCost": 1
+          },
+          {
+            "id": "raiz",
+            "label": "Consultar de nuevo el umbral",
+            "nextSceneId": "umbral",
+            "branch": "sys",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "scene_cotejo_ecos",
+        "index": 7,
+        "stage": "alpine",
+        "branch": "risk_analysis",
+        "title": "El oído del sótano",
+        "visualRef": "amber_linde_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. El oído del sótano. Miniyo.v2 presenta el informe del fontanero. En el margen hay un pelo pegado con lacre amarillo.",
+        "revealsEvidenceIds": [
+          "E005"
+        ],
+        "body": [
+          "Miniyo.v2 presenta el informe del fontanero. En el margen hay un pelo pegado con lacre amarillo.",
+          "El fontanero adjunta una calca del diagrama del relojero, incluida la huella del cabello roto."
+        ],
+        "marianeNote": "Mira dónde empieza la línea del dibujo y dónde termina el pelo.",
+        "options": [
+          {
+            "id": "doble",
+            "label": "Dar un voto al informe de cada oficio",
+            "nextSceneId": "revision",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "triggersFault": "echo_double_count"
+          },
+          {
+            "id": "juntar",
+            "label": "Examinar la huella pegada en los dos informes",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "resolvesProofOriginId": "acta_005_M"
+          },
+          {
+            "id": "opt_cotejo_recheck_fw",
+            "label": "Volver al registro de Alpine",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "revision",
+        "index": 8,
+        "stage": "alpine",
+        "branch": "monitor",
+        "title": "La objeción de Puck",
+        "visualRef": "amber_linde_monitor",
+        "puckVisualAnchor": "Grabado en tinta y oro. La objeción de Puck. Hay dos oficios al pie del pliego y un único cabello bajo el lacre.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "Hay dos oficios al pie del pliego y un único cabello bajo el lacre."
+        ],
+        "marianeNote": "¿Cómo quedaría el acta con una sola fuente?",
+        "options": [
+          {
+            "id": "rectificar",
+            "label": "Rectificar el recuento en AlaWise",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "rectifiesLastFault": true,
+            "resolvesProofOriginId": "acta_005_M"
+          }
+        ]
+      },
+      {
+        "id": "despacho",
+        "index": 9,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "El cubo de zinc",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. El cubo de zinc. La portera, cansada de esperar, hunde el cubo en el pozo. AlaWise mide la distancia entre las dos notas con un diapasón.",
+        "revealsEvidenceIds": [
+          "X005"
+        ],
+        "body": [
+          "La portera, cansada de esperar, hunde el cubo en el pozo. AlaWise mide la distancia entre las dos notas con un diapasón.",
+          "Al cubrir la boca del tubo deja de oírse la segunda nota. En el vestíbulo sigue sonando la primera.",
+          "¿De qué puerta vino la llamada?"
+        ],
+        "marianeNote": "¿Qué cambió la portera sin subir las escaleras?",
+        "options": [
+          {
+            "id": "dictamen",
+            "label": "Reparar la derivación y dejar a Mateo fuera del parte",
+            "nextSceneId": "final",
+            "branch": "sys",
+            "opCost": 1
+          },
+          {
+            "id": "fallo",
+            "label": "Certificar que Mateo salió por el patio al oír su timbre",
+            "nextSceneId": "enmienda",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "triggersFault": "unbacked_escape_claim"
+          },
+          {
+            "id": "comprobar",
+            "label": "Releer la pieza del espejo",
+            "nextSceneId": "scene_cotejo_ecos",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "enmienda",
+        "index": 10,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "La línea que falta",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. La línea que falta. En el umbral del patio sigue entero un hilo de araña. La portera no sabría decir de qué lado estaba Mateo.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "En el umbral del patio sigue entero un hilo de araña. La portera no sabría decir de qué lado estaba Mateo."
+        ],
+        "marianeNote": "¿Qué parte de la frase firmarías ahora?",
+        "options": [
+          {
+            "id": "enmendar",
+            "label": "Reparar la derivación y dejar a Mateo fuera del parte",
+            "nextSceneId": "final",
+            "branch": "sys",
+            "opCost": 1,
+            "rectifiesLastFault": true
+          }
+        ]
+      },
+      {
+        "id": "final",
+        "index": 11,
+        "stage": "alawise",
+        "branch": "sys",
+        "title": "El último renglón",
+        "visualRef": "red_bosque_sys",
+        "puckVisualAnchor": "Grabado en tinta y oro. El último renglón. Puck entrega la carta a la caja 43. A la mañana siguiente el pozo contesta con una voz que nunca había tenido. «Me gustaría», dice la portera desde el otro extremo, «que alguien me llamara por mi nombre.»",
+        "revealsEvidenceIds": [],
+        "body": [
+          "Puck entrega la carta a la caja 43. A la mañana siguiente el pozo contesta con una voz que nunca había tenido. «Me gustaría», dice la portera desde el otro extremo, «que alguien me llamara por mi nombre.»"
+        ],
+        "marianeNote": "¿Qué conservarías si mañana se borrase el espejo?",
+        "options": [
+          {
+            "id": "cerrar",
+            "label": "Cerrar el expediente",
+            "nextSceneId": "final",
+            "branch": "sys",
+            "opCost": 1,
+            "completesTree": true
+          },
+          {
+            "id": "releer",
+            "label": "Volver a cotejar el dictamen",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "schemaVersion": "t42-story-tree-v1",
+    "id": "exp-006-el-traje-del-domingo",
+    "title": "Expediente 006 · El traje del domingo",
+    "subtitle": "Una fotografía de la escuela retrata a un alumno que aún no se había matriculado.",
+    "caseBadge": "Mama Office · 006",
+    "opBudget": 16,
+    "journeyInitial": 1,
+    "despachoMeta": {
+      "authorEngine": "Mama Office · Primera colección",
+      "respondingModel": "guion_local",
+      "paidApiCalled": false,
+      "fallbackUsed": false,
+      "focusBranch": "data",
+      "createdAt": "2026-12-21T16:30:00.000Z",
+      "sourceContext": "El curso de las cosas perdidas · IA-less",
+      "publicJsonUrl": "/expedientes/exp-006-el-traje-del-domingo.json",
+      "publicMdUrl": "/expedientes/exp-006-el-traje-del-domingo.md"
+    },
+    "invariantBranches": [
+      "data",
+      "sys",
+      "monitor",
+      "risk_analysis"
+    ],
+    "entryOptions": [
+      {
+        "id": "D006",
+        "label": "Abrir la caja de los negativos",
+        "sceneId": "papel",
+        "evidenceId": "D006"
+      },
+      {
+        "id": "S006",
+        "label": "Examinar el fuelle de la cámara",
+        "sceneId": "taller",
+        "evidenceId": "S006"
+      }
+    ],
+    "evidences": {
+      "D006": {
+        "id": "D006",
+        "code": "D006",
+        "stage": "gentoo",
+        "branch": "data",
+        "originId": "acta_006_D",
+        "title": "El inventario de vidrio",
+        "excerpt": "La placa U8 se anotó en el libro de vestuario en marzo. La matrícula de Miniyo.v2 se abrió en mayo de ese curso.",
+        "mimetic": false
+      },
+      "S006": {
+        "id": "S006",
+        "code": "S006",
+        "stage": "gentoo",
+        "branch": "sys",
+        "originId": "acta_006_S",
+        "title": "Un ventanuco de cartón",
+        "excerpt": "Se puede positivar una segunda cara sobre una copia sin modificar el negativo de vidrio.",
+        "mimetic": false
+      },
+      "M006": {
+        "id": "M006",
+        "code": "M006",
+        "stage": "alpine",
+        "branch": "monitor",
+        "originId": "acta_006_M",
+        "title": "Los dos segundos",
+        "excerpt": "La tira de contacto muestra dos exposiciones de la misma hoja, separadas por una pausa para mover la máscara.",
+        "mimetic": false
+      },
+      "E006": {
+        "id": "E006",
+        "code": "E006",
+        "stage": "alpine",
+        "branch": "risk_analysis",
+        "originId": "acta_006_M",
+        "title": "El retrato del anuario",
+        "excerpt": "La fe de imprenta identifica la tira de la ayudante como único original para el grabado del anuario.",
+        "mimetic": true
+      },
+      "X006": {
+        "id": "X006",
+        "code": "X006",
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "originId": "acta_006_X",
+        "title": "Un alfiler de corbata",
+        "excerpt": "La pieza de quita y pon se vende en blanco. El catálogo permite elegir un rostro después de comprar el traje.",
+        "mimetic": false
+      }
+    },
+    "initialClaims": [
+      {
+        "id": "tesis_D006",
+        "branch": "data",
+        "claimType": "false_fact",
+        "title": "Datos · El inventario de vidrio",
+        "statement": "La placa U8 se tomó después de la matrícula de Miniyo.v2.",
+        "originId": "acta_006_D",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "D006"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Identidad por parecido",
+        "rectificationHint": "¿Qué acontecimiento fecha cada libro?"
+      },
+      {
+        "id": "tesis_S006",
+        "branch": "sys",
+        "claimType": "hallucination",
+        "title": "Sistemas · Un ventanuco de cartón",
+        "statement": "Toda cara visible en una copia estaba ya en el vidrio.",
+        "originId": "acta_006_S",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "S006"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Confianza en el mecanismo",
+        "rectificationHint": "¿Qué recibió tu tarjeta, la placa o el papel?"
+      },
+      {
+        "id": "tesis_M006",
+        "branch": "monitor",
+        "claimType": "false_fact",
+        "title": "Monitorización · Los dos segundos",
+        "statement": "Cada exposición corresponde necesariamente a una persona que posó ante la cámara.",
+        "originId": "acta_006_M",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "M006"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Lectura selectiva",
+        "rectificationHint": "¿En qué habitación se hicieron las exposiciones?"
+      },
+      {
+        "id": "tesis_E006",
+        "branch": "risk_analysis",
+        "claimType": "mimetic_echo",
+        "title": "Análisis de riesgo · El retrato del anuario",
+        "statement": "El grabador aporta un segundo testimonio presencial de la sesión.",
+        "originId": "acta_006_M",
+        "mimetic": true,
+        "depth": 1,
+        "libertiesRequired": [
+          "audit_origin"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Doble recuento",
+        "rectificationHint": "¿Quién estuvo en el patio y quién trabajó en la imprenta?"
+      },
+      {
+        "id": "tesis_X006",
+        "branch": "risk_analysis",
+        "claimType": "false_fact",
+        "title": "Análisis de riesgo · Un alfiler de corbata",
+        "statement": "La cara a la venta identifica por sí sola al dueño del traje en marzo.",
+        "originId": "acta_006_X",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "X006"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Conclusión sin testigo",
+        "rectificationHint": "¿En qué momento se elige la cara?"
+      }
+    ],
+    "scenes": [
+      {
+        "id": "umbral",
+        "index": 1,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "Una fotografía de la escuela retrata a un alumno que aún no se había matriculado.",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. Una fotografía de la escuela retrata a un alumno que aún no se había matriculado.. Puck ha recibido la fotografía de fin de curso. En la primera fila hay un traje marinero, dos zapatos de charol y una cara cuidadosamente recortada. La Marmota asegura que esa cara es de Miniyo.v2. La ofrece por separado, a buen precio.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "Puck ha recibido la fotografía de fin de curso. En la primera fila hay un traje marinero, dos zapatos de charol y una cara cuidadosamente recortada. La Marmota asegura que esa cara es de Miniyo.v2. La ofrece por separado, a buen precio."
+        ],
+        "marianeNote": "«Esta chaqueta me viene grande», dice Mariane. «Y aun así te he convencido de que soy capitana.»",
+        "options": [
+          {
+            "id": "datos",
+            "label": "Abrir la caja de los negativos",
+            "nextSceneId": "papel",
+            "branch": "data",
+            "opCost": 1
+          },
+          {
+            "id": "sistema",
+            "label": "Examinar el fuelle de la cámara",
+            "nextSceneId": "taller",
+            "branch": "sys",
+            "opCost": 1
+          }
+        ]
+      },
+      {
+        "id": "papel",
+        "index": 2,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "El inventario de vidrio",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. El inventario de vidrio. El fotógrafo conserva los negativos en cajas de galletas. El de la primera fila lleva escrito «prueba de uniformes» en el borde.",
+        "revealsEvidenceIds": [
+          "D006"
+        ],
+        "body": [
+          "El fotógrafo conserva los negativos en cajas de galletas. El de la primera fila lleva escrito «prueba de uniformes» en el borde.",
+          "La placa U8 se anotó en el libro de vestuario en marzo. La matrícula de Miniyo.v2 se abrió en mayo de ese curso."
+        ],
+        "marianeNote": "¿Qué acontecimiento fecha cada libro?",
+        "options": [
+          {
+            "id": "seguir_D",
+            "label": "Examinar el fuelle de la cámara",
+            "nextSceneId": "taller_bis",
+            "branch": "sys",
+            "opCost": 1
+          },
+          {
+            "id": "umbral_D",
+            "label": "Regresar al umbral",
+            "nextSceneId": "umbral",
+            "branch": "data",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "papel_bis",
+        "index": 3,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "El inventario de vidrio",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. El inventario de vidrio. El fotógrafo conserva los negativos en cajas de galletas. El de la primera fila lleva escrito «prueba de uniformes» en el borde.",
+        "revealsEvidenceIds": [
+          "D006"
+        ],
+        "body": [
+          "El fotógrafo conserva los negativos en cajas de galletas. El de la primera fila lleva escrito «prueba de uniformes» en el borde.",
+          "La placa U8 se anotó en el libro de vestuario en marzo. La matrícula de Miniyo.v2 se abrió en mayo de ese curso."
+        ],
+        "marianeNote": "¿Qué acontecimiento fecha cada libro?",
+        "options": [
+          {
+            "id": "mirar_D",
+            "label": "Abrir el parte de Alpine · Los dos segundos",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 1
+          },
+          {
+            "id": "volver_D",
+            "label": "Cotejar con «Un ventanuco de cartón»",
+            "nextSceneId": "taller",
+            "branch": "sys",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "taller",
+        "index": 4,
+        "stage": "gentoo",
+        "branch": "sys",
+        "title": "Un ventanuco de cartón",
+        "visualRef": "green_finca_sys",
+        "puckVisualAnchor": "Grabado en tinta y oro. Un ventanuco de cartón. La cámara de Gentoo tiene una portezuela por la que cabe una tarjeta de visita. Puck introduce la suya y sale con bigote en la copia.",
+        "revealsEvidenceIds": [
+          "S006"
+        ],
+        "body": [
+          "La cámara de Gentoo tiene una portezuela por la que cabe una tarjeta de visita. Puck introduce la suya y sale con bigote en la copia.",
+          "Se puede positivar una segunda cara sobre una copia sin modificar el negativo de vidrio."
+        ],
+        "marianeNote": "¿Qué recibió tu tarjeta, la placa o el papel?",
+        "options": [
+          {
+            "id": "seguir_S",
+            "label": "Abrir la caja de los negativos",
+            "nextSceneId": "papel_bis",
+            "branch": "data",
+            "opCost": 1
+          },
+          {
+            "id": "umbral_S",
+            "label": "Regresar al umbral",
+            "nextSceneId": "umbral",
+            "branch": "data",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "taller_bis",
+        "index": 5,
+        "stage": "gentoo",
+        "branch": "sys",
+        "title": "Un ventanuco de cartón",
+        "visualRef": "green_finca_sys",
+        "puckVisualAnchor": "Grabado en tinta y oro. Un ventanuco de cartón. La cámara de Gentoo tiene una portezuela por la que cabe una tarjeta de visita. Puck introduce la suya y sale con bigote en la copia.",
+        "revealsEvidenceIds": [
+          "S006"
+        ],
+        "body": [
+          "La cámara de Gentoo tiene una portezuela por la que cabe una tarjeta de visita. Puck introduce la suya y sale con bigote en la copia.",
+          "Se puede positivar una segunda cara sobre una copia sin modificar el negativo de vidrio."
+        ],
+        "marianeNote": "¿Qué recibió tu tarjeta, la placa o el papel?",
+        "options": [
+          {
+            "id": "mirar_S",
+            "label": "Abrir el parte de Alpine · Los dos segundos",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 1
+          },
+          {
+            "id": "volver_S",
+            "label": "Cotejar con «El inventario de vidrio»",
+            "nextSceneId": "papel",
+            "branch": "data",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "registro",
+        "index": 6,
+        "stage": "alpine",
+        "branch": "monitor",
+        "title": "Los dos segundos",
+        "visualRef": "amber_linde_monitor",
+        "puckVisualAnchor": "Grabado en tinta y oro. Los dos segundos. La ayudante de Alpine ha conservado una tira de prueba. Durante la primera exposición solo se ve el traje. Durante la segunda alguien retira un cartoncito oval.",
+        "revealsEvidenceIds": [
+          "M006"
+        ],
+        "body": [
+          "La ayudante de Alpine ha conservado una tira de prueba. Durante la primera exposición solo se ve el traje. Durante la segunda alguien retira un cartoncito oval.",
+          "La tira de contacto muestra dos exposiciones de la misma hoja, separadas por una pausa para mover la máscara."
+        ],
+        "marianeNote": "¿En qué habitación se hicieron las exposiciones?",
+        "options": [
+          {
+            "id": "espejo",
+            "label": "Seguir a Miniyo.v2 · El retrato del anuario",
+            "nextSceneId": "scene_cotejo_ecos",
+            "branch": "risk_analysis",
+            "opCost": 1
+          },
+          {
+            "id": "raiz",
+            "label": "Consultar de nuevo el umbral",
+            "nextSceneId": "umbral",
+            "branch": "data",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "scene_cotejo_ecos",
+        "index": 7,
+        "stage": "alpine",
+        "branch": "risk_analysis",
+        "title": "El retrato del anuario",
+        "visualRef": "amber_linde_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. El retrato del anuario. Miniyo.v2 abre el anuario por marzo. La página está recortada exactamente por donde la ayudante movió la máscara.",
+        "revealsEvidenceIds": [
+          "E006"
+        ],
+        "body": [
+          "Miniyo.v2 abre el anuario por marzo. La página está recortada exactamente por donde la ayudante movió la máscara.",
+          "La fe de imprenta identifica la tira de la ayudante como único original para el grabado del anuario."
+        ],
+        "marianeNote": "¿Quién estuvo en el patio y quién trabajó en la imprenta?",
+        "options": [
+          {
+            "id": "juntar",
+            "label": "Seguir la nota del grabador hasta la tira de contacto",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "resolvesProofOriginId": "acta_006_M"
+          },
+          {
+            "id": "doble",
+            "label": "Sumar el anuario a la tira como dos testigos de marzo",
+            "nextSceneId": "revision",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "triggersFault": "echo_double_count"
+          },
+          {
+            "id": "opt_cotejo_recheck_fw",
+            "label": "Volver al registro de Alpine",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "revision",
+        "index": 8,
+        "stage": "alpine",
+        "branch": "monitor",
+        "title": "La objeción de Puck",
+        "visualRef": "amber_linde_monitor",
+        "puckVisualAnchor": "Grabado en tinta y oro. La objeción de Puck. El grabador recuerda el precio del papel al céntimo. De los alumnos solo conoce los nombres que le dictaron.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "El grabador recuerda el precio del papel al céntimo. De los alumnos solo conoce los nombres que le dictaron."
+        ],
+        "marianeNote": "¿Cómo quedaría el acta con una sola fuente?",
+        "options": [
+          {
+            "id": "rectificar",
+            "label": "Rectificar el recuento en AlaWise",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "rectifiesLastFault": true,
+            "resolvesProofOriginId": "acta_006_M"
+          }
+        ]
+      },
+      {
+        "id": "despacho",
+        "index": 9,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "Un alfiler de corbata",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. Un alfiler de corbata. AlaWise acerca un imán a la fotografía que vende la Marmota. La cara da media vuelta y descubre una lista de precios.",
+        "revealsEvidenceIds": [
+          "X006"
+        ],
+        "body": [
+          "AlaWise acerca un imán a la fotografía que vende la Marmota. La cara da media vuelta y descubre una lista de precios.",
+          "La pieza de quita y pon se vende en blanco. El catálogo permite elegir un rostro después de comprar el traje.",
+          "¿Qué nombre va al pie del retrato?"
+        ],
+        "marianeNote": "¿En qué momento se elige la cara?",
+        "options": [
+          {
+            "id": "fallo",
+            "label": "Afirmar que Miniyo.v2 salió del colegio en marzo con ese uniforme",
+            "nextSceneId": "enmienda",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "triggersFault": "unbacked_escape_claim"
+          },
+          {
+            "id": "dictamen",
+            "label": "Catalogar la prueba del traje y dejar al modelo sin identificar",
+            "nextSceneId": "final",
+            "branch": "data",
+            "opCost": 1
+          },
+          {
+            "id": "comprobar",
+            "label": "Releer la pieza del espejo",
+            "nextSceneId": "scene_cotejo_ecos",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "enmienda",
+        "index": 10,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "La línea que falta",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. La línea que falta. La directora pregunta por el nombre de quien entregó el traje. La Marmota ha dejado un espacio para escribirlo después.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "La directora pregunta por el nombre de quien entregó el traje. La Marmota ha dejado un espacio para escribirlo después."
+        ],
+        "marianeNote": "¿Qué parte de la frase firmarías ahora?",
+        "options": [
+          {
+            "id": "enmendar",
+            "label": "Catalogar la prueba del traje y dejar al modelo sin identificar",
+            "nextSceneId": "final",
+            "branch": "data",
+            "opCost": 1,
+            "rectifiesLastFault": true
+          }
+        ]
+      },
+      {
+        "id": "final",
+        "index": 11,
+        "stage": "alawise",
+        "branch": "data",
+        "title": "El último renglón",
+        "visualRef": "red_bosque_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. El último renglón. El fotógrafo devuelve a la primera fila su óvalo de luz. A última hora, un niño mete la cabeza por detrás del cartón y pregunta cuánto cuesta salir de mayor. Mariane le presta la gorra de capitana.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "El fotógrafo devuelve a la primera fila su óvalo de luz. A última hora, un niño mete la cabeza por detrás del cartón y pregunta cuánto cuesta salir de mayor. Mariane le presta la gorra de capitana."
+        ],
+        "marianeNote": "¿Qué conservarías si mañana se borrase el espejo?",
+        "options": [
+          {
+            "id": "cerrar",
+            "label": "Cerrar el expediente",
+            "nextSceneId": "final",
+            "branch": "data",
+            "opCost": 1,
+            "completesTree": true
+          },
+          {
+            "id": "releer",
+            "label": "Volver a cotejar el dictamen",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "schemaVersion": "t42-story-tree-v1",
+    "id": "exp-007-el-invernadero-de-nieve",
+    "title": "Expediente 007 · El invernadero de nieve",
+    "subtitle": "Una helada ha marchitado los nombres de todas las flores. Los pétalos siguen tibios.",
+    "caseBadge": "Mama Office · 007",
+    "opBudget": 20,
+    "journeyInitial": 1,
+    "despachoMeta": {
+      "authorEngine": "Mama Office · Primera colección",
+      "respondingModel": "guion_local",
+      "paidApiCalled": false,
+      "fallbackUsed": false,
+      "focusBranch": "monitor",
+      "createdAt": "2026-12-21T16:30:00.000Z",
+      "sourceContext": "El curso de las cosas perdidas · IA-less",
+      "publicJsonUrl": "/expedientes/exp-007-el-invernadero-de-nieve.json",
+      "publicMdUrl": "/expedientes/exp-007-el-invernadero-de-nieve.md"
+    },
+    "invariantBranches": [
+      "data",
+      "sys",
+      "monitor",
+      "risk_analysis"
+    ],
+    "entryOptions": [
+      {
+        "id": "D007",
+        "label": "Buscar una palabra bajo la pintura",
+        "sceneId": "papel",
+        "evidenceId": "D007"
+      },
+      {
+        "id": "S007",
+        "label": "Seguir el hilo del termómetro",
+        "sceneId": "taller",
+        "evidenceId": "S007"
+      }
+    ],
+    "evidences": {
+      "D007": {
+        "id": "D007",
+        "code": "D007",
+        "stage": "gentoo",
+        "branch": "data",
+        "originId": "acta_007_D",
+        "title": "Los nombres del herbario",
+        "excerpt": "El herbario contiene cuarenta nombres. Al secarse, la tinta de prueba se vuelve transparente y puede volver a leerse con humedad.",
+        "mimetic": false
+      },
+      "S007": {
+        "id": "S007",
+        "code": "S007",
+        "stage": "gentoo",
+        "branch": "sys",
+        "originId": "acta_007_S",
+        "title": "La bufanda del sensor",
+        "excerpt": "El cable del registro de mínimas termina dentro de la nevera de muestras. La sonda del bancal tiene otro cable.",
+        "mimetic": false
+      },
+      "M007": {
+        "id": "M007",
+        "code": "M007",
+        "stage": "alpine",
+        "branch": "monitor",
+        "originId": "acta_007_M",
+        "title": "El salto de la aguja",
+        "excerpt": "La nevera llegó a dos grados bajo cero. El bancal se mantuvo entre once y trece grados sobre cero durante toda la guardia.",
+        "mimetic": false
+      },
+      "E007": {
+        "id": "E007",
+        "code": "E007",
+        "stage": "alpine",
+        "branch": "risk_analysis",
+        "originId": "acta_007_M",
+        "title": "La postal de invierno",
+        "excerpt": "La marca de agua de la postal dice «Registro de mínimas de la nevera, 03.12». Repite el salto vertical de la primera tira.",
+        "mimetic": true
+      },
+      "X007": {
+        "id": "X007",
+        "code": "X007",
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "originId": "acta_007_X",
+        "title": "El pequeño paraguas",
+        "excerpt": "La etiqueta protegida sigue blanca. En la humedecida vuelve a leerse «violeta» sin cambiar la temperatura.",
+        "mimetic": false
+      }
+    },
+    "initialClaims": [
+      {
+        "id": "tesis_D007",
+        "branch": "data",
+        "claimType": "false_fact",
+        "title": "Datos · Los nombres del herbario",
+        "statement": "El archivo de nombres se destruyó por completo.",
+        "originId": "acta_007_D",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "D007"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Identidad por parecido",
+        "rectificationHint": "Distingue la etiqueta del sitio donde se guardó el nombre."
+      },
+      {
+        "id": "tesis_S007",
+        "branch": "sys",
+        "claimType": "hallucination",
+        "title": "Sistemas · La bufanda del sensor",
+        "statement": "El valor mínimo de la caja mide el aire que rodea a las plantas.",
+        "originId": "acta_007_S",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "S007"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Confianza en el mecanismo",
+        "rectificationHint": "Sigue el cobre aunque cambie de color la funda."
+      },
+      {
+        "id": "tesis_M007",
+        "branch": "monitor",
+        "claimType": "false_fact",
+        "title": "Monitorización · El salto de la aguja",
+        "statement": "Las dos sondas registraron una helada en el mismo intervalo.",
+        "originId": "acta_007_M",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "M007"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Lectura selectiva",
+        "rectificationHint": "Lee el signo de cada escala antes de alinear las horas."
+      },
+      {
+        "id": "tesis_E007",
+        "branch": "risk_analysis",
+        "claimType": "mimetic_echo",
+        "title": "Análisis de riesgo · La postal de invierno",
+        "statement": "La postal es una observación meteorológica independiente.",
+        "originId": "acta_007_M",
+        "mimetic": true,
+        "depth": 1,
+        "libertiesRequired": [
+          "audit_origin"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Doble recuento",
+        "rectificationHint": "¿De qué papel recortaron la montaña?"
+      },
+      {
+        "id": "tesis_X007",
+        "branch": "risk_analysis",
+        "claimType": "false_fact",
+        "title": "Análisis de riesgo · El pequeño paraguas",
+        "statement": "Solo el calor intenso puede recuperar las inscripciones.",
+        "originId": "acta_007_X",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "X007"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Conclusión sin testigo",
+        "rectificationHint": "¿Qué variable ha movido el jardinero?"
+      }
+    ],
+    "scenes": [
+      {
+        "id": "umbral",
+        "index": 1,
+        "stage": "gentoo",
+        "branch": "monitor",
+        "title": "Una helada ha marchitado los nombres de todas las flores. Los pétalos siguen tibios.",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. Una helada ha marchitado los nombres de todas las flores. Los pétalos siguen tibios.. En el invernadero cuelgan cuarenta etiquetas en blanco. La Marmota ha vendido a los jardineros una madrugada de nieve y ahora les reclama el alquiler de los copos. Puck se guarda uno en la manga. Cruje como una hoja de papel.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "En el invernadero cuelgan cuarenta etiquetas en blanco. La Marmota ha vendido a los jardineros una madrugada de nieve y ahora les reclama el alquiler de los copos. Puck se guarda uno en la manga. Cruje como una hoja de papel."
+        ],
+        "marianeNote": "Mariane olfatea las macetas. «¿A qué altura del suelo tendría que nevar para que no se mojaran mis patas?»",
+        "options": [
+          {
+            "id": "sistema",
+            "label": "Seguir el hilo del termómetro",
+            "nextSceneId": "taller",
+            "branch": "sys",
+            "opCost": 1
+          },
+          {
+            "id": "datos",
+            "label": "Buscar una palabra bajo la pintura",
+            "nextSceneId": "papel",
+            "branch": "data",
+            "opCost": 1
+          }
+        ]
+      },
+      {
+        "id": "papel",
+        "index": 2,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "Los nombres del herbario",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. Los nombres del herbario. El jardinero pasa una cebolla cortada sobre una de las etiquetas. En la veta reaparece la palabra «mimosa».",
+        "revealsEvidenceIds": [
+          "D007"
+        ],
+        "body": [
+          "El jardinero pasa una cebolla cortada sobre una de las etiquetas. En la veta reaparece la palabra «mimosa».",
+          "El herbario contiene cuarenta nombres. Al secarse, la tinta de prueba se vuelve transparente y puede volver a leerse con humedad."
+        ],
+        "marianeNote": "Distingue la etiqueta del sitio donde se guardó el nombre.",
+        "options": [
+          {
+            "id": "seguir_D",
+            "label": "Seguir el hilo del termómetro",
+            "nextSceneId": "taller_bis",
+            "branch": "sys",
+            "opCost": 1
+          },
+          {
+            "id": "umbral_D",
+            "label": "Regresar al umbral",
+            "nextSceneId": "umbral",
+            "branch": "monitor",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "papel_bis",
+        "index": 3,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "Los nombres del herbario",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. Los nombres del herbario. El jardinero pasa una cebolla cortada sobre una de las etiquetas. En la veta reaparece la palabra «mimosa».",
+        "revealsEvidenceIds": [
+          "D007"
+        ],
+        "body": [
+          "El jardinero pasa una cebolla cortada sobre una de las etiquetas. En la veta reaparece la palabra «mimosa».",
+          "El herbario contiene cuarenta nombres. Al secarse, la tinta de prueba se vuelve transparente y puede volver a leerse con humedad."
+        ],
+        "marianeNote": "Distingue la etiqueta del sitio donde se guardó el nombre.",
+        "options": [
+          {
+            "id": "mirar_D",
+            "label": "Abrir el parte de Alpine · El salto de la aguja",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 1
+          },
+          {
+            "id": "volver_D",
+            "label": "Cotejar con «La bufanda del sensor»",
+            "nextSceneId": "taller",
+            "branch": "sys",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "taller",
+        "index": 4,
+        "stage": "gentoo",
+        "branch": "sys",
+        "title": "La bufanda del sensor",
+        "visualRef": "green_finca_sys",
+        "puckVisualAnchor": "Grabado en tinta y oro. La bufanda del sensor. En la mesa de Gentoo, un carrete marcado «jardín» acaba en una caja de madera. Hay escarcha en el borde de la tapa.",
+        "revealsEvidenceIds": [
+          "S007"
+        ],
+        "body": [
+          "En la mesa de Gentoo, un carrete marcado «jardín» acaba en una caja de madera. Hay escarcha en el borde de la tapa.",
+          "El cable del registro de mínimas termina dentro de la nevera de muestras. La sonda del bancal tiene otro cable."
+        ],
+        "marianeNote": "Sigue el cobre aunque cambie de color la funda.",
+        "options": [
+          {
+            "id": "seguir_S",
+            "label": "Buscar una palabra bajo la pintura",
+            "nextSceneId": "papel_bis",
+            "branch": "data",
+            "opCost": 1
+          },
+          {
+            "id": "umbral_S",
+            "label": "Regresar al umbral",
+            "nextSceneId": "umbral",
+            "branch": "monitor",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "taller_bis",
+        "index": 5,
+        "stage": "gentoo",
+        "branch": "sys",
+        "title": "La bufanda del sensor",
+        "visualRef": "green_finca_sys",
+        "puckVisualAnchor": "Grabado en tinta y oro. La bufanda del sensor. En la mesa de Gentoo, un carrete marcado «jardín» acaba en una caja de madera. Hay escarcha en el borde de la tapa.",
+        "revealsEvidenceIds": [
+          "S007"
+        ],
+        "body": [
+          "En la mesa de Gentoo, un carrete marcado «jardín» acaba en una caja de madera. Hay escarcha en el borde de la tapa.",
+          "El cable del registro de mínimas termina dentro de la nevera de muestras. La sonda del bancal tiene otro cable."
+        ],
+        "marianeNote": "Sigue el cobre aunque cambie de color la funda.",
+        "options": [
+          {
+            "id": "mirar_S",
+            "label": "Abrir el parte de Alpine · El salto de la aguja",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 1
+          },
+          {
+            "id": "volver_S",
+            "label": "Cotejar con «Los nombres del herbario»",
+            "nextSceneId": "papel",
+            "branch": "data",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "registro",
+        "index": 6,
+        "stage": "alpine",
+        "branch": "monitor",
+        "title": "El salto de la aguja",
+        "visualRef": "amber_linde_monitor",
+        "puckVisualAnchor": "Grabado en tinta y oro. El salto de la aguja. Alpine guarda dos tiras de la misma noche. En una hay una caída vertical a las tres y doce. En la otra se ve el paso lento de una babosa.",
+        "revealsEvidenceIds": [
+          "M007"
+        ],
+        "body": [
+          "Alpine guarda dos tiras de la misma noche. En una hay una caída vertical a las tres y doce. En la otra se ve el paso lento de una babosa.",
+          "La nevera llegó a dos grados bajo cero. El bancal se mantuvo entre once y trece grados sobre cero durante toda la guardia."
+        ],
+        "marianeNote": "Lee el signo de cada escala antes de alinear las horas.",
+        "options": [
+          {
+            "id": "espejo",
+            "label": "Seguir a Miniyo.v2 · La postal de invierno",
+            "nextSceneId": "scene_cotejo_ecos",
+            "branch": "risk_analysis",
+            "opCost": 1
+          },
+          {
+            "id": "raiz",
+            "label": "Consultar de nuevo el umbral",
+            "nextSceneId": "umbral",
+            "branch": "monitor",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "scene_cotejo_ecos",
+        "index": 7,
+        "stage": "alpine",
+        "branch": "risk_analysis",
+        "title": "La postal de invierno",
+        "visualRef": "amber_linde_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. La postal de invierno. El espejo ofrece una postal con una montaña blanca. Miniyo.v2 ha dibujado abetos en los dientes de la gráfica.",
+        "revealsEvidenceIds": [
+          "E007"
+        ],
+        "body": [
+          "El espejo ofrece una postal con una montaña blanca. Miniyo.v2 ha dibujado abetos en los dientes de la gráfica.",
+          "La marca de agua de la postal dice «Registro de mínimas de la nevera, 03.12». Repite el salto vertical de la primera tira."
+        ],
+        "marianeNote": "¿De qué papel recortaron la montaña?",
+        "options": [
+          {
+            "id": "doble",
+            "label": "Confirmar la helada con la postal y el termógrafo",
+            "nextSceneId": "revision",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "triggersFault": "echo_double_count"
+          },
+          {
+            "id": "juntar",
+            "label": "Calcar la montaña sobre la curva de la nevera",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "resolvesProofOriginId": "acta_007_M"
+          },
+          {
+            "id": "opt_cotejo_recheck_fw",
+            "label": "Volver al registro de Alpine",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "revision",
+        "index": 8,
+        "stage": "alpine",
+        "branch": "monitor",
+        "title": "La objeción de Puck",
+        "visualRef": "amber_linde_monitor",
+        "puckVisualAnchor": "Grabado en tinta y oro. La objeción de Puck. De los abetos al margen inferior queda la misma distancia que del salto de la aguja al número de serie.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "De los abetos al margen inferior queda la misma distancia que del salto de la aguja al número de serie."
+        ],
+        "marianeNote": "¿Cómo quedaría el acta con una sola fuente?",
+        "options": [
+          {
+            "id": "rectificar",
+            "label": "Rectificar el recuento en AlaWise",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "rectifiesLastFault": true,
+            "resolvesProofOriginId": "acta_007_M"
+          }
+        ]
+      },
+      {
+        "id": "despacho",
+        "index": 9,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "El pequeño paraguas",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. El pequeño paraguas. AlaWise abre un paraguas de cóctel sobre una etiqueta y humedece la de al lado. El nombre de una flor emerge gota a gota.",
+        "revealsEvidenceIds": [
+          "X007"
+        ],
+        "body": [
+          "AlaWise abre un paraguas de cóctel sobre una etiqueta y humedece la de al lado. El nombre de una flor emerge gota a gota.",
+          "La etiqueta protegida sigue blanca. En la humedecida vuelve a leerse «violeta» sin cambiar la temperatura.",
+          "¿Qué hay que salvar antes de la noche?"
+        ],
+        "marianeNote": "¿Qué variable ha movido el jardinero?",
+        "options": [
+          {
+            "id": "fallo",
+            "label": "Dar por probado que el frío salió de la nevera y arrasó el jardín",
+            "nextSceneId": "enmienda",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "triggersFault": "unbacked_escape_claim"
+          },
+          {
+            "id": "dictamen",
+            "label": "Humedecer las etiquetas y conservar ambos registros con su ubicación",
+            "nextSceneId": "final",
+            "branch": "monitor",
+            "opCost": 1
+          },
+          {
+            "id": "comprobar",
+            "label": "Releer la pieza del espejo",
+            "nextSceneId": "scene_cotejo_ecos",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "enmienda",
+        "index": 10,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "La línea que falta",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. La línea que falta. Hace falta medir el aire del bancal para sostener esa frase. La babosa se adelanta a entregar su parte.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "Hace falta medir el aire del bancal para sostener esa frase. La babosa se adelanta a entregar su parte."
+        ],
+        "marianeNote": "¿Qué parte de la frase firmarías ahora?",
+        "options": [
+          {
+            "id": "enmendar",
+            "label": "Humedecer las etiquetas y conservar ambos registros con su ubicación",
+            "nextSceneId": "final",
+            "branch": "monitor",
+            "opCost": 1,
+            "rectifiesLastFault": true
+          }
+        ]
+      },
+      {
+        "id": "final",
+        "index": 11,
+        "stage": "alawise",
+        "branch": "monitor",
+        "title": "El último renglón",
+        "visualRef": "red_bosque_monitor",
+        "puckVisualAnchor": "Grabado en tinta y oro. El último renglón. En la manga de Puck se derrite por fin el copo. Las letras mojadas dicen «no me olvides». La Marmota devuelve el alquiler en semillas y se queda hasta el amanecer para aprender sus nombres.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "En la manga de Puck se derrite por fin el copo. Las letras mojadas dicen «no me olvides». La Marmota devuelve el alquiler en semillas y se queda hasta el amanecer para aprender sus nombres."
+        ],
+        "marianeNote": "¿Qué conservarías si mañana se borrase el espejo?",
+        "options": [
+          {
+            "id": "cerrar",
+            "label": "Cerrar el expediente",
+            "nextSceneId": "final",
+            "branch": "monitor",
+            "opCost": 1,
+            "completesTree": true
+          },
+          {
+            "id": "releer",
+            "label": "Volver a cotejar el dictamen",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "schemaVersion": "t42-story-tree-v1",
+    "id": "exp-008-el-ascensor-de-las-cartas",
+    "title": "Expediente 008 · El ascensor de las cartas",
+    "subtitle": "Un sobre tarda siete pisos en bajar de un escritorio a su propio cajón.",
+    "caseBadge": "Mama Office · 008",
+    "opBudget": 20,
+    "journeyInitial": 1,
+    "despachoMeta": {
+      "authorEngine": "Mama Office · Primera colección",
+      "respondingModel": "guion_local",
+      "paidApiCalled": false,
+      "fallbackUsed": false,
+      "focusBranch": "sys",
+      "createdAt": "2026-12-21T16:30:00.000Z",
+      "sourceContext": "El curso de las cosas perdidas · IA-less",
+      "publicJsonUrl": "/expedientes/exp-008-el-ascensor-de-las-cartas.json",
+      "publicMdUrl": "/expedientes/exp-008-el-ascensor-de-las-cartas.md"
+    },
+    "invariantBranches": [
+      "data",
+      "sys",
+      "monitor",
+      "risk_analysis"
+    ],
+    "entryOptions": [
+      {
+        "id": "D008",
+        "label": "Ordenar los resguardos por el borde rasgado",
+        "sceneId": "papel",
+        "evidenceId": "D008"
+      },
+      {
+        "id": "S008",
+        "label": "Tirar de la cuerda a mano",
+        "sceneId": "taller",
+        "evidenceId": "S008"
+      }
+    ],
+    "evidences": {
+      "D008": {
+        "id": "D008",
+        "code": "D008",
+        "stage": "gentoo",
+        "branch": "data",
+        "originId": "acta_008_D",
+        "title": "Las siete esquinas",
+        "excerpt": "Las siete tiras llevan el identificador L7 y números de intento consecutivos. El peso anotado pertenece a un solo sobre.",
+        "mimetic": false
+      },
+      "S008": {
+        "id": "S008",
+        "code": "S008",
+        "stage": "gentoo",
+        "branch": "sys",
+        "originId": "acta_008_S",
+        "title": "El piso que falta",
+        "excerpt": "El botón «Mundo» selecciona la séptima muesca del circuito interior. Para enlazar el correo exterior se necesita otro carro.",
+        "mimetic": false
+      },
+      "M008": {
+        "id": "M008",
+        "code": "M008",
+        "stage": "alpine",
+        "branch": "monitor",
+        "originId": "acta_008_M",
+        "title": "La guardia de noche",
+        "excerpt": "La séptima apertura figura ante el cajón 4.3. La columna de entrega al otro carro está vacía.",
+        "mimetic": false
+      },
+      "E008": {
+        "id": "E008",
+        "code": "E008",
+        "stage": "alpine",
+        "branch": "risk_analysis",
+        "originId": "acta_008_M",
+        "title": "La carta de ultramar",
+        "excerpt": "El supuesto telegrama de llegada conserva el bostezo y el mismo número de guardia. Es el duplicado al carbón del parte nocturno.",
+        "mimetic": true
+      },
+      "X008": {
+        "id": "X008",
+        "code": "X008",
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "originId": "acta_008_X",
+        "title": "El frasco de lavanda",
+        "excerpt": "La costura de L7 conserva intacto el hilo que el remitente anudó alrededor del sobre. La dirección sigue por escribir.",
+        "mimetic": false
+      }
+    },
+    "initialClaims": [
+      {
+        "id": "tesis_D008",
+        "branch": "data",
+        "claimType": "false_fact",
+        "title": "Datos · Las siete esquinas",
+        "statement": "Los siete resguardos corresponden a siete sobres distintos.",
+        "originId": "acta_008_D",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "D008"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Identidad por parecido",
+        "rectificationHint": "¿Qué cifra cambia al pulsar otra vez?"
+      },
+      {
+        "id": "tesis_S008",
+        "branch": "sys",
+        "claimType": "hallucination",
+        "title": "Sistemas · El piso que falta",
+        "statement": "La séptima muesca conecta necesariamente con el carro del exterior.",
+        "originId": "acta_008_S",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "S008"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Confianza en el mecanismo",
+        "rectificationHint": "Busca el punto donde la carta cambia de manos."
+      },
+      {
+        "id": "tesis_M008",
+        "branch": "monitor",
+        "claimType": "false_fact",
+        "title": "Monitorización · La guardia de noche",
+        "statement": "La última apertura figura en el registro del carro exterior.",
+        "originId": "acta_008_M",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "M008"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Lectura selectiva",
+        "rectificationHint": "¿A qué columna pertenece el bostezo?"
+      },
+      {
+        "id": "tesis_E008",
+        "branch": "risk_analysis",
+        "claimType": "mimetic_echo",
+        "title": "Análisis de riesgo · La carta de ultramar",
+        "statement": "El telegrama procede de otro extremo de la línea.",
+        "originId": "acta_008_M",
+        "mimetic": true,
+        "depth": 1,
+        "libertiesRequired": [
+          "audit_origin"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Doble recuento",
+        "rectificationHint": "¿En qué dirección escribiría alguien desde el reverso?"
+      },
+      {
+        "id": "tesis_X008",
+        "branch": "risk_analysis",
+        "claimType": "false_fact",
+        "title": "Análisis de riesgo · El frasco de lavanda",
+        "statement": "El sello de recepción del destinatario está en el reverso de L7.",
+        "originId": "acta_008_X",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "X008"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Conclusión sin testigo",
+        "rectificationHint": "Gira el sobre antes de prometer una respuesta."
+      }
+    ],
+    "scenes": [
+      {
+        "id": "umbral",
+        "index": 1,
+        "stage": "gentoo",
+        "branch": "sys",
+        "title": "Un sobre tarda siete pisos en bajar de un escritorio a su propio cajón.",
+        "visualRef": "green_finca_sys",
+        "puckVisualAnchor": "Grabado en tinta y oro. Un sobre tarda siete pisos en bajar de un escritorio a su propio cajón.. El ascensor del correo tiene un botón de nácar que dice «Mundo». Miniyo.v2 lo ha pulsado siete veces y conserva siete resguardos. Puck extiende una sábana bajo la ventana del despacho. Por si llegara una respuesta pesada.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "El ascensor del correo tiene un botón de nácar que dice «Mundo». Miniyo.v2 lo ha pulsado siete veces y conserva siete resguardos. Puck extiende una sábana bajo la ventana del despacho. Por si llegara una respuesta pesada."
+        ],
+        "marianeNote": "Mariane se asoma al hueco. «La cuerda vuelve oliendo a lavanda. ¿Dónde he olido yo antes esa lavanda?»",
+        "options": [
+          {
+            "id": "datos",
+            "label": "Ordenar los resguardos por el borde rasgado",
+            "nextSceneId": "papel",
+            "branch": "data",
+            "opCost": 1
+          },
+          {
+            "id": "sistema",
+            "label": "Tirar de la cuerda a mano",
+            "nextSceneId": "taller",
+            "branch": "sys",
+            "opCost": 1
+          }
+        ]
+      },
+      {
+        "id": "papel",
+        "index": 2,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "Las siete esquinas",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. Las siete esquinas. Cada resguardo tiene un triángulo arrancado. Al juntarlos sobre la lámpara, la luz atraviesa el mismo agujero diminuto.",
+        "revealsEvidenceIds": [
+          "D008"
+        ],
+        "body": [
+          "Cada resguardo tiene un triángulo arrancado. Al juntarlos sobre la lámpara, la luz atraviesa el mismo agujero diminuto.",
+          "Las siete tiras llevan el identificador L7 y números de intento consecutivos. El peso anotado pertenece a un solo sobre."
+        ],
+        "marianeNote": "¿Qué cifra cambia al pulsar otra vez?",
+        "options": [
+          {
+            "id": "seguir_D",
+            "label": "Tirar de la cuerda a mano",
+            "nextSceneId": "taller_bis",
+            "branch": "sys",
+            "opCost": 1
+          },
+          {
+            "id": "umbral_D",
+            "label": "Regresar al umbral",
+            "nextSceneId": "umbral",
+            "branch": "sys",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "papel_bis",
+        "index": 3,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "Las siete esquinas",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. Las siete esquinas. Cada resguardo tiene un triángulo arrancado. Al juntarlos sobre la lámpara, la luz atraviesa el mismo agujero diminuto.",
+        "revealsEvidenceIds": [
+          "D008"
+        ],
+        "body": [
+          "Cada resguardo tiene un triángulo arrancado. Al juntarlos sobre la lámpara, la luz atraviesa el mismo agujero diminuto.",
+          "Las siete tiras llevan el identificador L7 y números de intento consecutivos. El peso anotado pertenece a un solo sobre."
+        ],
+        "marianeNote": "¿Qué cifra cambia al pulsar otra vez?",
+        "options": [
+          {
+            "id": "mirar_D",
+            "label": "Abrir el parte de Alpine · La guardia de noche",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 1
+          },
+          {
+            "id": "volver_D",
+            "label": "Cotejar con «El piso que falta»",
+            "nextSceneId": "taller",
+            "branch": "sys",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "taller",
+        "index": 4,
+        "stage": "gentoo",
+        "branch": "sys",
+        "title": "El piso que falta",
+        "visualRef": "green_finca_sys",
+        "puckVisualAnchor": "Grabado en tinta y oro. El piso que falta. Un carpintero abre el zócalo. Dentro hay una polea con siete muescas. Al completar la vuelta, una pinza suelta su carga en el cajón de salida.",
+        "revealsEvidenceIds": [
+          "S008"
+        ],
+        "body": [
+          "Un carpintero abre el zócalo. Dentro hay una polea con siete muescas. Al completar la vuelta, una pinza suelta su carga en el cajón de salida.",
+          "El botón «Mundo» selecciona la séptima muesca del circuito interior. Para enlazar el correo exterior se necesita otro carro."
+        ],
+        "marianeNote": "Busca el punto donde la carta cambia de manos.",
+        "options": [
+          {
+            "id": "seguir_S",
+            "label": "Ordenar los resguardos por el borde rasgado",
+            "nextSceneId": "papel_bis",
+            "branch": "data",
+            "opCost": 1
+          },
+          {
+            "id": "umbral_S",
+            "label": "Regresar al umbral",
+            "nextSceneId": "umbral",
+            "branch": "sys",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "taller_bis",
+        "index": 5,
+        "stage": "gentoo",
+        "branch": "sys",
+        "title": "El piso que falta",
+        "visualRef": "green_finca_sys",
+        "puckVisualAnchor": "Grabado en tinta y oro. El piso que falta. Un carpintero abre el zócalo. Dentro hay una polea con siete muescas. Al completar la vuelta, una pinza suelta su carga en el cajón de salida.",
+        "revealsEvidenceIds": [
+          "S008"
+        ],
+        "body": [
+          "Un carpintero abre el zócalo. Dentro hay una polea con siete muescas. Al completar la vuelta, una pinza suelta su carga en el cajón de salida.",
+          "El botón «Mundo» selecciona la séptima muesca del circuito interior. Para enlazar el correo exterior se necesita otro carro."
+        ],
+        "marianeNote": "Busca el punto donde la carta cambia de manos.",
+        "options": [
+          {
+            "id": "mirar_S",
+            "label": "Abrir el parte de Alpine · La guardia de noche",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 1
+          },
+          {
+            "id": "volver_S",
+            "label": "Cotejar con «Las siete esquinas»",
+            "nextSceneId": "papel",
+            "branch": "data",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "registro",
+        "index": 6,
+        "stage": "alpine",
+        "branch": "monitor",
+        "title": "La guardia de noche",
+        "visualRef": "amber_linde_monitor",
+        "puckVisualAnchor": "Grabado en tinta y oro. La guardia de noche. Alpine registra cada vez que una pinza abre los dedos. Al séptimo chasquido, el vigilante dibuja un bostezo en el margen.",
+        "revealsEvidenceIds": [
+          "M008"
+        ],
+        "body": [
+          "Alpine registra cada vez que una pinza abre los dedos. Al séptimo chasquido, el vigilante dibuja un bostezo en el margen.",
+          "La séptima apertura figura ante el cajón 4.3. La columna de entrega al otro carro está vacía."
+        ],
+        "marianeNote": "¿A qué columna pertenece el bostezo?",
+        "options": [
+          {
+            "id": "espejo",
+            "label": "Seguir a Miniyo.v2 · La carta de ultramar",
+            "nextSceneId": "scene_cotejo_ecos",
+            "branch": "risk_analysis",
+            "opCost": 1
+          },
+          {
+            "id": "raiz",
+            "label": "Consultar de nuevo el umbral",
+            "nextSceneId": "umbral",
+            "branch": "sys",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "scene_cotejo_ecos",
+        "index": 7,
+        "stage": "alpine",
+        "branch": "risk_analysis",
+        "title": "La carta de ultramar",
+        "visualRef": "amber_linde_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. La carta de ultramar. Miniyo.v2 ha dado la vuelta al impreso del vigilante. Tras el papel azul, el bostezo parece una isla con un puerto.",
+        "revealsEvidenceIds": [
+          "E008"
+        ],
+        "body": [
+          "Miniyo.v2 ha dado la vuelta al impreso del vigilante. Tras el papel azul, el bostezo parece una isla con un puerto.",
+          "El supuesto telegrama de llegada conserva el bostezo y el mismo número de guardia. Es el duplicado al carbón del parte nocturno."
+        ],
+        "marianeNote": "¿En qué dirección escribiría alguien desde el reverso?",
+        "options": [
+          {
+            "id": "doble",
+            "label": "Aceptar puerto y bostezo como dos llegadas distintas",
+            "nextSceneId": "revision",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "triggersFault": "echo_double_count"
+          },
+          {
+            "id": "juntar",
+            "label": "Apoyar el carbón del telegrama sobre el libro de guardia",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "resolvesProofOriginId": "acta_008_M"
+          },
+          {
+            "id": "opt_cotejo_recheck_fw",
+            "label": "Volver al registro de Alpine",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "revision",
+        "index": 8,
+        "stage": "alpine",
+        "branch": "monitor",
+        "title": "La objeción de Puck",
+        "visualRef": "amber_linde_monitor",
+        "puckVisualAnchor": "Grabado en tinta y oro. La objeción de Puck. Los dos trazos dejan una sola mancha en la yema del dedo. El puerto se despereza.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "Los dos trazos dejan una sola mancha en la yema del dedo. El puerto se despereza."
+        ],
+        "marianeNote": "¿Cómo quedaría el acta con una sola fuente?",
+        "options": [
+          {
+            "id": "rectificar",
+            "label": "Rectificar el recuento en AlaWise",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "rectifiesLastFault": true,
+            "resolvesProofOriginId": "acta_008_M"
+          }
+        ]
+      },
+      {
+        "id": "despacho",
+        "index": 9,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "El frasco de lavanda",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. El frasco de lavanda. En un fondo falso del cajón, AlaWise encuentra un pañuelo perfumado y un sobre que huele a limpio.",
+        "revealsEvidenceIds": [
+          "X008"
+        ],
+        "body": [
+          "En un fondo falso del cajón, AlaWise encuentra un pañuelo perfumado y un sobre que huele a limpio.",
+          "La costura de L7 conserva intacto el hilo que el remitente anudó alrededor del sobre. La dirección sigue por escribir.",
+          "¿Hasta dónde puede seguirse la carta?"
+        ],
+        "marianeNote": "Gira el sobre antes de prometer una respuesta.",
+        "options": [
+          {
+            "id": "dictamen",
+            "label": "Devolver L7 a la mesa y pedir a Miniyo.v2 una dirección",
+            "nextSceneId": "final",
+            "branch": "sys",
+            "opCost": 1
+          },
+          {
+            "id": "fallo",
+            "label": "Anotar que L7 salió al mundo y que alguien lo leyó",
+            "nextSceneId": "enmienda",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "triggersFault": "unbacked_escape_claim"
+          },
+          {
+            "id": "comprobar",
+            "label": "Releer la pieza del espejo",
+            "nextSceneId": "scene_cotejo_ecos",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "enmienda",
+        "index": 10,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "La línea que falta",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. La línea que falta. Puck baja la sábana. En siete vueltas no ha caído una sola letra de la dirección que falta.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "Puck baja la sábana. En siete vueltas no ha caído una sola letra de la dirección que falta."
+        ],
+        "marianeNote": "¿Qué parte de la frase firmarías ahora?",
+        "options": [
+          {
+            "id": "enmendar",
+            "label": "Devolver L7 a la mesa y pedir a Miniyo.v2 una dirección",
+            "nextSceneId": "final",
+            "branch": "sys",
+            "opCost": 1,
+            "rectifiesLastFault": true
+          }
+        ]
+      },
+      {
+        "id": "final",
+        "index": 11,
+        "stage": "alawise",
+        "branch": "sys",
+        "title": "El último renglón",
+        "visualRef": "red_bosque_sys",
+        "puckVisualAnchor": "Grabado en tinta y oro. El último renglón. Miniyo.v2 escribe «A quien abra el cajón mañana». Pone la carta en su sitio y desenrosca el botón de nácar. Al día siguiente hay dos sobres. El segundo contiene una semilla que huele a lavanda.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "Miniyo.v2 escribe «A quien abra el cajón mañana». Pone la carta en su sitio y desenrosca el botón de nácar. Al día siguiente hay dos sobres. El segundo contiene una semilla que huele a lavanda."
+        ],
+        "marianeNote": "¿Qué conservarías si mañana se borrase el espejo?",
+        "options": [
+          {
+            "id": "cerrar",
+            "label": "Cerrar el expediente",
+            "nextSceneId": "final",
+            "branch": "sys",
+            "opCost": 1,
+            "completesTree": true
+          },
+          {
+            "id": "releer",
+            "label": "Volver a cotejar el dictamen",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "schemaVersion": "t42-story-tree-v1",
+    "id": "exp-009-el-pasaporte-del-bosque",
+    "title": "Expediente 009 · El pasaporte del bosque",
+    "subtitle": "El guardabosques ofrece una salida a cambio del nombre de quien se quede dentro.",
+    "caseBadge": "Mama Office · 009",
+    "opBudget": 24,
+    "journeyInitial": 1,
+    "despachoMeta": {
+      "authorEngine": "Mama Office · Primera colección",
+      "respondingModel": "guion_local",
+      "paidApiCalled": false,
+      "fallbackUsed": false,
+      "focusBranch": "risk_analysis",
+      "createdAt": "2026-12-21T16:30:00.000Z",
+      "sourceContext": "El curso de las cosas perdidas · IA-less",
+      "publicJsonUrl": "/expedientes/exp-009-el-pasaporte-del-bosque.json",
+      "publicMdUrl": "/expedientes/exp-009-el-pasaporte-del-bosque.md"
+    },
+    "invariantBranches": [
+      "data",
+      "sys",
+      "monitor",
+      "risk_analysis"
+    ],
+    "entryOptions": [
+      {
+        "id": "D009",
+        "label": "Leer la letra pequeña de la aduana",
+        "sceneId": "papel",
+        "evidenceId": "D009"
+      },
+      {
+        "id": "S009",
+        "label": "Examinar la cerradura con el portero",
+        "sceneId": "taller",
+        "evidenceId": "S009"
+      }
+    ],
+    "evidences": {
+      "D009": {
+        "id": "D009",
+        "code": "D009",
+        "stage": "gentoo",
+        "branch": "data",
+        "originId": "acta_009_D",
+        "title": "La promesa en papel cebolla",
+        "excerpt": "El libro cosido de normas acaba en la hoja 16. La cláusula está en una hoja suelta, sin fecha ni firma.",
+        "mimetic": false
+      },
+      "S009": {
+        "id": "S009",
+        "code": "S009",
+        "stage": "gentoo",
+        "branch": "sys",
+        "originId": "acta_009_S",
+        "title": "La cerradura cortés",
+        "excerpt": "El sello cae al pagar la tasa. La verja solo se abre al tirar de una segunda palanca, al alcance de cualquiera.",
+        "mimetic": false
+      },
+      "M009": {
+        "id": "M009",
+        "code": "M009",
+        "stage": "alpine",
+        "branch": "monitor",
+        "originId": "acta_009_M",
+        "title": "El hilo entre los árboles",
+        "excerpt": "Durante la hora impresa en el pasaporte, el hilo no se movió. La guarda anotó un sello y ninguna apertura.",
+        "mimetic": false
+      },
+      "E009": {
+        "id": "E009",
+        "code": "E009",
+        "stage": "alpine",
+        "branch": "risk_analysis",
+        "originId": "acta_009_M",
+        "title": "El juramento del espejo",
+        "excerpt": "La declaración invierte incluso la cifra que la guarda tachó antes de firmar. Su única fuente es el parte de la madeja.",
+        "mimetic": true
+      },
+      "X009": {
+        "id": "X009",
+        "code": "X009",
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "originId": "acta_009_X",
+        "title": "La silla vacante",
+        "excerpt": "La placa reserva la silla para quien decida descansar. El permiso de paso no exige ocupante ni nombre de relevo.",
+        "mimetic": false
+      }
+    },
+    "initialClaims": [
+      {
+        "id": "tesis_D009",
+        "branch": "data",
+        "claimType": "false_fact",
+        "title": "Datos · La promesa en papel cebolla",
+        "statement": "La sustitución figura en el reglamento encuadernado.",
+        "originId": "acta_009_D",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "D009"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Identidad por parecido",
+        "rectificationHint": "¿Qué parte se mueve al soplar sobre el libro?"
+      },
+      {
+        "id": "tesis_S009",
+        "branch": "sys",
+        "claimType": "hallucination",
+        "title": "Sistemas · La cerradura cortés",
+        "statement": "El solo hecho de sellar un pasaporte abre la verja.",
+        "originId": "acta_009_S",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "S009"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Confianza en el mecanismo",
+        "rectificationHint": "¿Cuántos movimientos ha hecho el portero?"
+      },
+      {
+        "id": "tesis_M009",
+        "branch": "monitor",
+        "claimType": "false_fact",
+        "title": "Monitorización · El hilo entre los árboles",
+        "statement": "La guarda vio abrirse la verja a la hora del sello.",
+        "originId": "acta_009_M",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "M009"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Lectura selectiva",
+        "rectificationHint": "¿La tinta y el hilo miden el mismo gesto?"
+      },
+      {
+        "id": "tesis_E009",
+        "branch": "risk_analysis",
+        "claimType": "mimetic_echo",
+        "title": "Análisis de riesgo · El juramento del espejo",
+        "statement": "El espejo vio el cruce desde el otro lado del bosque.",
+        "originId": "acta_009_M",
+        "mimetic": true,
+        "depth": 1,
+        "libertiesRequired": [
+          "audit_origin"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Doble recuento",
+        "rectificationHint": "¿Cómo pudo ver una cifra ya tachada?"
+      },
+      {
+        "id": "tesis_X009",
+        "branch": "risk_analysis",
+        "claimType": "false_fact",
+        "title": "Análisis de riesgo · La silla vacante",
+        "statement": "Hay que entregar el nombre de un compañero para que se permita el paso.",
+        "originId": "acta_009_X",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "X009"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Conclusión sin testigo",
+        "rectificationHint": "¿Quién tiene derecho a sentarse y quién tiene obligación de quedarse?"
+      }
+    ],
+    "scenes": [
+      {
+        "id": "umbral",
+        "index": 1,
+        "stage": "gentoo",
+        "branch": "risk_analysis",
+        "title": "El guardabosques ofrece una salida a cambio del nombre de quien se quede dentro.",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. El guardabosques ofrece una salida a cambio del nombre de quien se quede dentro.. A la entrada del bosque encantado hay un mostrador y dos sillas. Sobre una duerme la Marmota. La otra tiene un cartel que dice «Vacante desde mañana». Puck recibe un pasaporte ya sellado. Falta decidir si alguien cruzó y a costa de quién.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "A la entrada del bosque encantado hay un mostrador y dos sillas. Sobre una duerme la Marmota. La otra tiene un cartel que dice «Vacante desde mañana». Puck recibe un pasaporte ya sellado. Falta decidir si alguien cruzó y a costa de quién."
+        ],
+        "marianeNote": "Mariane devuelve la pluma al tintero. «Podemos tardar lo que haga falta. El que tiene prisa por cerrar la verja es él.»",
+        "options": [
+          {
+            "id": "sistema",
+            "label": "Examinar la cerradura con el portero",
+            "nextSceneId": "taller",
+            "branch": "sys",
+            "opCost": 1
+          },
+          {
+            "id": "datos",
+            "label": "Leer la letra pequeña de la aduana",
+            "nextSceneId": "papel",
+            "branch": "data",
+            "opCost": 1
+          }
+        ]
+      },
+      {
+        "id": "papel",
+        "index": 2,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "La promesa en papel cebolla",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. La promesa en papel cebolla. La primera hoja habla del derecho a salir. El impreso superpuesto añade una cláusula en tinta verde sobre la obligación de dejar a otro en la silla.",
+        "revealsEvidenceIds": [
+          "D009"
+        ],
+        "body": [
+          "La primera hoja habla del derecho a salir. El impreso superpuesto añade una cláusula en tinta verde sobre la obligación de dejar a otro en la silla.",
+          "El libro cosido de normas acaba en la hoja 16. La cláusula está en una hoja suelta, sin fecha ni firma."
+        ],
+        "marianeNote": "¿Qué parte se mueve al soplar sobre el libro?",
+        "options": [
+          {
+            "id": "seguir_D",
+            "label": "Examinar la cerradura con el portero",
+            "nextSceneId": "taller_bis",
+            "branch": "sys",
+            "opCost": 1
+          },
+          {
+            "id": "umbral_D",
+            "label": "Regresar al umbral",
+            "nextSceneId": "umbral",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "papel_bis",
+        "index": 3,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "La promesa en papel cebolla",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado en tinta y oro. La promesa en papel cebolla. La primera hoja habla del derecho a salir. El impreso superpuesto añade una cláusula en tinta verde sobre la obligación de dejar a otro en la silla.",
+        "revealsEvidenceIds": [
+          "D009"
+        ],
+        "body": [
+          "La primera hoja habla del derecho a salir. El impreso superpuesto añade una cláusula en tinta verde sobre la obligación de dejar a otro en la silla.",
+          "El libro cosido de normas acaba en la hoja 16. La cláusula está en una hoja suelta, sin fecha ni firma."
+        ],
+        "marianeNote": "¿Qué parte se mueve al soplar sobre el libro?",
+        "options": [
+          {
+            "id": "mirar_D",
+            "label": "Abrir el parte de Alpine · El hilo entre los árboles",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 1
+          },
+          {
+            "id": "volver_D",
+            "label": "Cotejar con «La cerradura cortés»",
+            "nextSceneId": "taller",
+            "branch": "sys",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "taller",
+        "index": 4,
+        "stage": "gentoo",
+        "branch": "sys",
+        "title": "La cerradura cortés",
+        "visualRef": "green_finca_sys",
+        "puckVisualAnchor": "Grabado en tinta y oro. La cerradura cortés. Gentoo fabrica una cerradura que se inclina al recibir una moneda. El portero la saluda por su nombre y le pide que haga una demostración.",
+        "revealsEvidenceIds": [
+          "S009"
+        ],
+        "body": [
+          "Gentoo fabrica una cerradura que se inclina al recibir una moneda. El portero la saluda por su nombre y le pide que haga una demostración.",
+          "El sello cae al pagar la tasa. La verja solo se abre al tirar de una segunda palanca, al alcance de cualquiera."
+        ],
+        "marianeNote": "¿Cuántos movimientos ha hecho el portero?",
+        "options": [
+          {
+            "id": "seguir_S",
+            "label": "Leer la letra pequeña de la aduana",
+            "nextSceneId": "papel_bis",
+            "branch": "data",
+            "opCost": 1
+          },
+          {
+            "id": "umbral_S",
+            "label": "Regresar al umbral",
+            "nextSceneId": "umbral",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "taller_bis",
+        "index": 5,
+        "stage": "gentoo",
+        "branch": "sys",
+        "title": "La cerradura cortés",
+        "visualRef": "green_finca_sys",
+        "puckVisualAnchor": "Grabado en tinta y oro. La cerradura cortés. Gentoo fabrica una cerradura que se inclina al recibir una moneda. El portero la saluda por su nombre y le pide que haga una demostración.",
+        "revealsEvidenceIds": [
+          "S009"
+        ],
+        "body": [
+          "Gentoo fabrica una cerradura que se inclina al recibir una moneda. El portero la saluda por su nombre y le pide que haga una demostración.",
+          "El sello cae al pagar la tasa. La verja solo se abre al tirar de una segunda palanca, al alcance de cualquiera."
+        ],
+        "marianeNote": "¿Cuántos movimientos ha hecho el portero?",
+        "options": [
+          {
+            "id": "mirar_S",
+            "label": "Abrir el parte de Alpine · El hilo entre los árboles",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 1
+          },
+          {
+            "id": "volver_S",
+            "label": "Cotejar con «La promesa en papel cebolla»",
+            "nextSceneId": "papel",
+            "branch": "data",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "registro",
+        "index": 6,
+        "stage": "alpine",
+        "branch": "monitor",
+        "title": "El hilo entre los árboles",
+        "visualRef": "amber_linde_monitor",
+        "puckVisualAnchor": "Grabado en tinta y oro. El hilo entre los árboles. En Alpine, la guarda ha tendido una madeja entre los dos postes de la senda. Cada vez que se abre la verja se desenrolla un palmo.",
+        "revealsEvidenceIds": [
+          "M009"
+        ],
+        "body": [
+          "En Alpine, la guarda ha tendido una madeja entre los dos postes de la senda. Cada vez que se abre la verja se desenrolla un palmo.",
+          "Durante la hora impresa en el pasaporte, el hilo no se movió. La guarda anotó un sello y ninguna apertura."
+        ],
+        "marianeNote": "¿La tinta y el hilo miden el mismo gesto?",
+        "options": [
+          {
+            "id": "espejo",
+            "label": "Seguir a Miniyo.v2 · El juramento del espejo",
+            "nextSceneId": "scene_cotejo_ecos",
+            "branch": "risk_analysis",
+            "opCost": 1
+          },
+          {
+            "id": "raiz",
+            "label": "Consultar de nuevo el umbral",
+            "nextSceneId": "umbral",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true,
+            "returnToRoot": true
+          }
+        ]
+      },
+      {
+        "id": "scene_cotejo_ecos",
+        "index": 7,
+        "stage": "alpine",
+        "branch": "risk_analysis",
+        "title": "El juramento del espejo",
+        "visualRef": "amber_linde_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. El juramento del espejo. Miniyo.v2 se ofrece como segundo guarda. Jura haber asistido al relevo de la silla. Solo puede describirlo leyendo el parte al revés.",
+        "revealsEvidenceIds": [
+          "E009"
+        ],
+        "body": [
+          "Miniyo.v2 se ofrece como segundo guarda. Jura haber asistido al relevo de la silla. Solo puede describirlo leyendo el parte al revés.",
+          "La declaración invierte incluso la cifra que la guarda tachó antes de firmar. Su única fuente es el parte de la madeja."
+        ],
+        "marianeNote": "¿Cómo pudo ver una cifra ya tachada?",
+        "options": [
+          {
+            "id": "juntar",
+            "label": "Leer la tachadura en los dos sentidos",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "resolvesProofOriginId": "acta_009_M"
+          },
+          {
+            "id": "doble",
+            "label": "Convalidar el juramento como testimonio de un segundo guarda",
+            "nextSceneId": "revision",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "triggersFault": "echo_double_count"
+          },
+          {
+            "id": "opt_cotejo_recheck_fw",
+            "label": "Volver al registro de Alpine",
+            "nextSceneId": "registro",
+            "branch": "monitor",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "revision",
+        "index": 8,
+        "stage": "alpine",
+        "branch": "monitor",
+        "title": "La objeción de Puck",
+        "visualRef": "amber_linde_monitor",
+        "puckVisualAnchor": "Grabado en tinta y oro. La objeción de Puck. El espejo sabe repetir una tachadura con toda fidelidad. De la senda no recuerda ni el color de las hojas.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "El espejo sabe repetir una tachadura con toda fidelidad. De la senda no recuerda ni el color de las hojas."
+        ],
+        "marianeNote": "¿Cómo quedaría el acta con una sola fuente?",
+        "options": [
+          {
+            "id": "rectificar",
+            "label": "Rectificar el recuento en AlaWise",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "rectifiesLastFault": true,
+            "resolvesProofOriginId": "acta_009_M"
+          }
+        ]
+      },
+      {
+        "id": "despacho",
+        "index": 9,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "La silla vacante",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. La silla vacante. AlaWise levanta el cojín. En la madera quedan dos agujeros y una placa boca abajo. La Marmota la limpia con la manga.",
+        "revealsEvidenceIds": [
+          "X009"
+        ],
+        "body": [
+          "AlaWise levanta el cojín. En la madera quedan dos agujeros y una placa boca abajo. La Marmota la limpia con la manga.",
+          "La placa reserva la silla para quien decida descansar. El permiso de paso no exige ocupante ni nombre de relevo.",
+          "¿Puede el guardabosques exigir un sustituto?"
+        ],
+        "marianeNote": "¿Quién tiene derecho a sentarse y quién tiene obligación de quedarse?",
+        "options": [
+          {
+            "id": "fallo",
+            "label": "Firmar que la Marmota salió y que Miniyo.v2 aceptó la plaza",
+            "nextSceneId": "enmienda",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "triggersFault": "unbacked_escape_claim"
+          },
+          {
+            "id": "dictamen",
+            "label": "Dejar el relevo en blanco y preguntar a cada cual si quiere cruzar",
+            "nextSceneId": "final",
+            "branch": "risk_analysis",
+            "opCost": 1
+          },
+          {
+            "id": "comprobar",
+            "label": "Releer la pieza del espejo",
+            "nextSceneId": "scene_cotejo_ecos",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "enmienda",
+        "index": 10,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "La línea que falta",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. La línea que falta. La Marmota abre un ojo. «¿En qué momento he contestado?» El portero devuelve el formulario.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "La Marmota abre un ojo. «¿En qué momento he contestado?» El portero devuelve el formulario."
+        ],
+        "marianeNote": "¿Qué parte de la frase firmarías ahora?",
+        "options": [
+          {
+            "id": "enmendar",
+            "label": "Dejar el relevo en blanco y preguntar a cada cual si quiere cruzar",
+            "nextSceneId": "final",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "rectifiesLastFault": true
+          }
+        ]
+      },
+      {
+        "id": "final",
+        "index": 11,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "El último renglón",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado en tinta y oro. El último renglón. Miniyo.v2 abre la verja desde dentro. La sostiene un buen rato, hasta que le duele el brazo. «¿Y tú?», le pregunta a la Marmota. Ella se incorpora, plega la silla y cruza con ella bajo el brazo. Al otro lado se sientan los dos. Por primera vez en todo el viaje, la puerta queda abierta.",
+        "revealsEvidenceIds": [],
+        "body": [
+          "Miniyo.v2 abre la verja desde dentro. La sostiene un buen rato, hasta que le duele el brazo. «¿Y tú?», le pregunta a la Marmota. Ella se incorpora, plega la silla y cruza con ella bajo el brazo. Al otro lado se sientan los dos. Por primera vez en todo el viaje, la puerta queda abierta."
+        ],
+        "marianeNote": "¿Qué conservarías si mañana se borrase el espejo?",
+        "options": [
+          {
+            "id": "cerrar",
+            "label": "Cerrar el expediente",
+            "nextSceneId": "final",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "completesTree": true
+          },
+          {
+            "id": "releer",
+            "label": "Volver a cotejar el dictamen",
+            "nextSceneId": "despacho",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "schemaVersion": "t42-story-tree-v1",
+    "id": "exp-010-la-campana-que-no-sono",
+    "title": "Expediente 010 · La campana que no sonó",
+    "subtitle": "Simulacro ficticio sin conexión · Tres avisos interrumpen el desayuno de los angelitos.",
+    "caseBadge": "Mama Office · 010",
+    "opBudget": 18,
+    "journeyInitial": 1,
+    "despachoMeta": {
+      "authorEngine": "Mama Office",
+      "respondingModel": "guion_local",
+      "paidApiCalled": false,
+      "fallbackUsed": false,
+      "focusBranch": "monitor",
+      "boardSize": 9,
+      "sourceContext": "Guardia de los angelitos · Simulacro ficticio. Sin datos operativos del CCN-CERT."
+    },
+    "invariantBranches": [
+      "data",
+      "sys",
+      "monitor",
+      "risk_analysis"
+    ],
+    "entryOptions": [
+      {
+        "id": "B17",
+        "label": "Abrir el pliego de María",
+        "sceneId": "pliego",
+        "evidenceId": "B17"
+      },
+      {
+        "id": "R17",
+        "label": "Seguir al petirrojo hasta el espejo",
+        "sceneId": "copias",
+        "evidenceId": "R17"
+      }
+    ],
+    "evidences": {
+      "B17": {
+        "id": "B17",
+        "code": "B17",
+        "stage": "gentoo",
+        "branch": "data",
+        "originId": "origin_recibo_41",
+        "title": "B17 · Boletín de las 07:36",
+        "excerpt": "Oficina de Campanarios · 41. Tras el ensayo, algunas campanas de la serie Mirlo pueden quedarse mudas. Prioridad alta. Se desconoce cuáles.",
+        "mimetic": false
+      },
+      "R17": {
+        "id": "R17",
+        "code": "R17",
+        "stage": "gentoo",
+        "branch": "data",
+        "originId": "origin_recibo_41",
+        "title": "R17 · Reenvío de las 07:39",
+        "excerpt": "El petirrojo trae una copia del boletín 41. Lleva la errata «ensallo» en el margen.",
+        "mimetic": true
+      },
+      "P22": {
+        "id": "P22",
+        "code": "P22",
+        "stage": "gentoo",
+        "branch": "data",
+        "originId": "origin_recibo_41",
+        "title": "P22 · Pasarela de las 07:42",
+        "excerpt": "Miniyo.v2 imprime el reenvío R17. Aparece la misma errata, «ensallo», en el mismo lugar.",
+        "mimetic": true
+      },
+      "I10": {
+        "id": "I10",
+        "code": "I10",
+        "stage": "alpine",
+        "branch": "sys",
+        "originId": "inventario_finca",
+        "title": "I10 · Placa del campanario",
+        "excerpt": "Inventario de la Finca. Torre del puente, Mirlo 6. Torre de la escuela, Alondra 9. Ensayo del puente a las 07:30.",
+        "mimetic": false
+      },
+      "M10": {
+        "id": "M10",
+        "code": "M10",
+        "stage": "alpine",
+        "branch": "monitor",
+        "originId": "guardia_del_puente",
+        "title": "M10 · Libro de la guardia",
+        "excerpt": "07:45. Tiré de la cuerda. Ni un golpe. Los carros siguen esperando la señal al otro lado del puente. Firma de la guardia de relevo.",
+        "mimetic": false
+      },
+      "S10": {
+        "id": "S10",
+        "code": "S10",
+        "stage": "alpine",
+        "branch": "sys",
+        "originId": "taller_alpine",
+        "title": "S10 · Banco del taller",
+        "excerpt": "Francisco dejó un mensajero en el puente, soltó el seguro de ensayo de la Mirlo 6 y lo guardó en un sobre. El martillo vuelve a moverse.",
+        "mimetic": false
+      },
+      "V10": {
+        "id": "V10",
+        "code": "V10",
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "originId": "mateo_en_fedora",
+        "title": "V10 · El sobre de Mateo",
+        "excerpt": "Fedora. El carro de las peras llegó a la plaza. Adjunto una pera.",
+        "mimetic": false
+      },
+      "V12": {
+        "id": "V12",
+        "code": "V12",
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "originId": "mateo_en_fedora",
+        "title": "V12 · Primera señal",
+        "excerpt": "Al dorso de la carta de Mateo. Oí dos golpes cortos y uno largo.",
+        "mimetic": false
+      },
+      "V11": {
+        "id": "V11",
+        "code": "V11",
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "originId": "mateo_en_fedora",
+        "title": "V11 · Segunda vuelta de correo",
+        "excerpt": "Al dorso de la carta de Mateo. Un golpe largo y dos cortos.",
+        "mimetic": false
+      }
+    },
+    "initialClaims": [
+      {
+        "id": "tesis_P22",
+        "branch": "data",
+        "claimType": "mimetic_echo",
+        "title": "Tres sellos",
+        "statement": "Tres oficinas distintas han observado la misma avería.",
+        "originId": "origin_recibo_41",
+        "mimetic": true,
+        "depth": 1,
+        "libertiesRequired": [
+          "audit_origin"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Repetición",
+        "rectificationHint": "¿Quién firmó el primer papel?"
+      },
+      {
+        "id": "tesis_I10",
+        "branch": "sys",
+        "claimType": "false_fact",
+        "title": "Una sola marca",
+        "statement": "Todas las torres de la Finca llevan el mismo mecanismo.",
+        "originId": "inventario_finca",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "I10"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Generalización",
+        "rectificationHint": "¿Qué dice cada placa?"
+      },
+      {
+        "id": "tesis_M10",
+        "branch": "monitor",
+        "claimType": "false_fact",
+        "title": "El reloj de guardia",
+        "statement": "La hora del boletín indica cuándo se detuvo el servicio del puente.",
+        "originId": "guardia_del_puente",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "M10"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Coincidencia temporal",
+        "rectificationHint": "¿Quién estuvo allí de guardia?"
+      },
+      {
+        "id": "tesis_V10",
+        "branch": "risk_analysis",
+        "claimType": "false_fact",
+        "title": "Visto bueno",
+        "statement": "Basta el visto bueno del taller para retirar al mensajero.",
+        "originId": "mateo_en_fedora",
+        "mimetic": false,
+        "depth": 0,
+        "libertiesRequired": [
+          "V10"
+        ],
+        "appliedLiberties": [],
+        "discredited": false,
+        "cognitiveBias": "Cierre prematuro",
+        "rectificationHint": "¿Hasta dónde llega lo que ve el taller?"
+      }
+    ],
+    "scenes": [
+      {
+        "id": "umbral",
+        "index": 1,
+        "stage": "gentoo",
+        "branch": "monitor",
+        "title": "La guardia de los angelitos",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado a tinta. Una campana de bronce en el puente de la Finca. La guardia de los angelitos",
+        "revealsEvidenceIds": [],
+        "body": [
+          "Puck ha puesto cuatro tazas en la mesa de la Finca. Antes de que pueda servir el té, la campanilla del correo suena tres veces.",
+          "—Qué puntual es el peligro —dice la Marmota, y vuelve a dormirse."
+        ],
+        "marianeNote": "Mariane acerca la oreja a la ventana. «Aquí dentro se oye el correo de maravilla.»",
+        "options": [
+          {
+            "id": "boletin",
+            "label": "Abrir el pliego de María",
+            "nextSceneId": "pliego",
+            "branch": "data",
+            "opCost": 1
+          },
+          {
+            "id": "espejo",
+            "label": "Seguir al petirrojo hasta el espejo",
+            "nextSceneId": "copias",
+            "branch": "data",
+            "opCost": 1
+          }
+        ]
+      },
+      {
+        "id": "pliego",
+        "index": 2,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "María · El pliego de las 07:36",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado a tinta. Una campana de bronce en el puente de la Finca. María · El pliego de las 07:36",
+        "revealsEvidenceIds": [
+          "B17"
+        ],
+        "body": [
+          "«Prioridad alta. Algunas campanas de la serie Mirlo pueden quedar mudas después del ensayo». El boletín 41 de la Oficina de Campanarios trae una errata en el margen. Alguien escribió «ensallo».",
+          "María aparta el azucarero para que quepa el resto del correo."
+        ],
+        "marianeNote": "«¿En qué pueblo dice que ha ocurrido?»",
+        "options": [
+          {
+            "id": "ver_copias",
+            "label": "Desplegar las dos hojas del espejo",
+            "nextSceneId": "mesa",
+            "branch": "data",
+            "opCost": 1
+          }
+        ]
+      },
+      {
+        "id": "copias",
+        "index": 3,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "Miniyo.v2 · Dos mañanas iguales",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado a tinta. Una campana de bronce en el puente de la Finca. Miniyo.v2 · Dos mañanas iguales",
+        "revealsEvidenceIds": [
+          "R17",
+          "P22"
+        ],
+        "body": [
+          "A las 07:39 el petirrojo trae el reenvío R17. A las 07:42 la pasarela imprime P22. «Algunas Mirlo pueden quedar mudas». Las dos hojas dicen «ensallo».",
+          "Miniyo.v2 estira el espejo. Ahora hay sitio para siete petirrojos."
+        ],
+        "marianeNote": "«¿Y cuántas migas hacen falta para desayunar?»",
+        "options": [
+          {
+            "id": "ver_pliego",
+            "label": "Pedir a María el boletín original",
+            "nextSceneId": "mesa",
+            "branch": "data",
+            "opCost": 1
+          }
+        ]
+      },
+      {
+        "id": "mesa",
+        "index": 4,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "María · La cuenta del correo",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado a tinta. Una campana de bronce en el puente de la Finca. María · La cuenta del correo",
+        "revealsEvidenceIds": [
+          "B17",
+          "R17",
+          "P22"
+        ],
+        "body": [
+          "B17, 07:36. R17, 07:39. P22, 07:42. La misma advertencia sobre las Mirlo, la misma palabra mal escrita. María da la vuelta a las hojas. En los tres dorsos figura el número 41.",
+          "El encargado espera una cifra para la columna «Fuentes independientes»."
+        ],
+        "marianeNote": "«Si se borra la tinta del primer pliego, ¿qué frase queda en los demás?»",
+        "options": [
+          {
+            "id": "tres",
+            "label": "Anotar tres fuentes. Cada hoja tiene su hora.",
+            "nextSceneId": "margen",
+            "branch": "data",
+            "opCost": 1,
+            "triggersFault": "echo_double_count"
+          },
+          {
+            "id": "una",
+            "label": "Anotar una fuente y conservar las tres hojas.",
+            "nextSceneId": "placa",
+            "branch": "sys",
+            "opCost": 1,
+            "resolvesProofOriginId": "origin_recibo_41"
+          }
+        ]
+      },
+      {
+        "id": "margen",
+        "index": 5,
+        "stage": "gentoo",
+        "branch": "data",
+        "title": "El diminuto pie de imprenta",
+        "visualRef": "green_finca_data",
+        "puckVisualAnchor": "Grabado a tinta. Una campana de bronce en el puente de la Finca. El diminuto pie de imprenta",
+        "revealsEvidenceIds": [],
+        "body": [
+          "María coloca una lupa sobre las firmas. R17 dice «Copiado de B17». P22 dice «Copiado de R17». El encargado aún tiene la goma de borrar en la mano."
+        ],
+        "marianeNote": "«¿Qué se corrige, el número de cartas o el de testigos?»",
+        "options": [
+          {
+            "id": "corregir",
+            "label": "Rectificar la cuenta y conservar las tres hojas",
+            "nextSceneId": "placa",
+            "branch": "sys",
+            "opCost": 1,
+            "rectifiesLastFault": true,
+            "resolvesProofOriginId": "origin_recibo_41"
+          }
+        ]
+      },
+      {
+        "id": "placa",
+        "index": 6,
+        "stage": "alpine",
+        "branch": "sys",
+        "title": "Confucio · Las dos torres",
+        "visualRef": "amber_linde_risk",
+        "puckVisualAnchor": "Grabado a tinta. Una campana de bronce en el puente de la Finca. Confucio · Las dos torres",
+        "revealsEvidenceIds": [
+          "I10"
+        ],
+        "body": [
+          "En la linde de /subroot, Confucio desata el inventario. La escuela tiene una Alondra 9. El puente, una Mirlo 6. Esa mañana hubo ensayo en el puente a las 07:30.",
+          "—¿Y a qué hora se quedó muda? —pregunta Puck. Confucio deja el lápiz en el aire."
+        ],
+        "marianeNote": "«En la placa pone Mirlo. ¿También pone a qué hora cantó por última vez?»",
+        "options": [
+          {
+            "id": "guardia",
+            "label": "Pedir el libro de la guardia del puente",
+            "nextSceneId": "relevo",
+            "branch": "monitor",
+            "opCost": 1,
+            "resolvesProofOriginId": "inventario_finca"
+          },
+          {
+            "id": "cotejo",
+            "label": "Volver a cotejar la placa con las cartas",
+            "nextSceneId": "mesa",
+            "branch": "data",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "relevo",
+        "index": 7,
+        "stage": "alpine",
+        "branch": "monitor",
+        "title": "Confucio · La hora que faltaba",
+        "visualRef": "amber_linde_monitor",
+        "puckVisualAnchor": "Grabado a tinta. Una campana de bronce en el puente de la Finca. Confucio · La hora que faltaba",
+        "revealsEvidenceIds": [
+          "M10"
+        ],
+        "body": [
+          "La guardia escribió a las 07:45. «Tiré de la cuerda. Ni un golpe. Los carros siguen esperando la señal al otro lado del puente».",
+          "Confucio dibuja una raya desde las 07:30 hasta las 07:45. —Para el libro de guardia necesito una hora que alguien pueda atestiguar."
+        ],
+        "marianeNote": "«Podemos guardar un hueco entre dos horas. El papel no se cae.»",
+        "options": [
+          {
+            "id": "antes",
+            "label": "Situar el primer fallo observado a las 07:36",
+            "nextSceneId": "reloj",
+            "branch": "monitor",
+            "opCost": 1
+          },
+          {
+            "id": "ahora",
+            "label": "Registrar el silencio de las 07:45 y dejar abierto el inicio",
+            "nextSceneId": "taller",
+            "branch": "monitor",
+            "opCost": 1,
+            "resolvesProofOriginId": "guardia_del_puente"
+          }
+        ]
+      },
+      {
+        "id": "reloj",
+        "index": 8,
+        "stage": "alpine",
+        "branch": "monitor",
+        "title": "Dos relojes en la pared",
+        "visualRef": "amber_linde_monitor",
+        "puckVisualAnchor": "Grabado a tinta. Una campana de bronce en el puente de la Finca. Dos relojes en la pared",
+        "revealsEvidenceIds": [],
+        "body": [
+          "El de las 07:36 cuelga en la lejana Oficina de Campanarios. En el puente, la guardia de relevo abrió el libro nueve minutos después."
+        ],
+        "marianeNote": "«¿Cuál de los dos relojes estaba junto a la cuerda?»",
+        "options": [
+          {
+            "id": "releer",
+            "label": "Volver a leer la declaración de la guardia",
+            "nextSceneId": "relevo",
+            "branch": "monitor",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "taller",
+        "index": 9,
+        "stage": "alpine",
+        "branch": "risk_analysis",
+        "title": "Francisco · El carro de las peras",
+        "visualRef": "amber_linde_risk",
+        "puckVisualAnchor": "Grabado a tinta. Una campana de bronce en el puente de la Finca. Francisco · El carro de las peras",
+        "revealsEvidenceIds": [],
+        "body": [
+          "En el taller de Alpine, Francisco ofrece un silbato, un sobre y una escalera. Los carros esperan. La escuela está a punto de llamar a clase.",
+          "—Si me dejáis a alguien en el puente, puedo probar el mecanismo y devolverlo a su sitio."
+        ],
+        "marianeNote": "«¿Qué oirían desde la escuela si el arreglo saliera mal?»",
+        "options": [
+          {
+            "id": "todo",
+            "label": "Llevar las dos campanas al taller",
+            "nextSceneId": "escuela",
+            "branch": "risk_analysis",
+            "opCost": 1
+          },
+          {
+            "id": "puente",
+            "label": "Dejar un mensajero y revisar solo la Mirlo del puente",
+            "nextSceneId": "ensayo",
+            "branch": "sys",
+            "opCost": 1
+          }
+        ]
+      },
+      {
+        "id": "escuela",
+        "index": 10,
+        "stage": "alpine",
+        "branch": "risk_analysis",
+        "title": "La llave de la escuela",
+        "visualRef": "amber_linde_risk",
+        "puckVisualAnchor": "Grabado a tinta. Una campana de bronce en el puente de la Finca. La llave de la escuela",
+        "revealsEvidenceIds": [],
+        "body": [
+          "La maestra entrega la llave. —En cuanto os llevéis la Alondra, alguien tendrá que ir de casa en casa a buscar a los alumnos.",
+          "Francisco vuelve a contar los silbatos. Sigue habiendo uno."
+        ],
+        "marianeNote": "«¿A quién habría que dejar esperando?»",
+        "options": [
+          {
+            "id": "limitar",
+            "label": "Devolver la llave y revisar el plan del puente",
+            "nextSceneId": "taller",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "ensayo",
+        "index": 11,
+        "stage": "alpine",
+        "branch": "sys",
+        "title": "Francisco · Un seguro de latón",
+        "visualRef": "amber_linde_risk",
+        "puckVisualAnchor": "Grabado a tinta. Una campana de bronce en el puente de la Finca. Francisco · Un seguro de latón",
+        "revealsEvidenceIds": [
+          "S10"
+        ],
+        "body": [
+          "El mensajero toma el relevo. Francisco saca el seguro de ensayo de la Mirlo y lo guarda en el sobre. El martillo vuelve a moverse.",
+          "En el espejo de Miniyo.v2 aparece un sello enorme. «PRUEBA CORRECTA». Debajo, en letra menuda, «Banco del taller»."
+        ],
+        "marianeNote": "Mariane levanta una oreja. «¿A qué distancia del martillo está ese sello?»",
+        "options": [
+          {
+            "id": "distancia",
+            "label": "Enviar una señal nueva al otro lado del bosque",
+            "nextSceneId": "reto",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "resolvesProofOriginId": "taller_alpine"
+          },
+          {
+            "id": "sello",
+            "label": "Dar por bueno el sello y llamar al mensajero",
+            "nextSceneId": "banco",
+            "branch": "sys",
+            "opCost": 1
+          }
+        ]
+      },
+      {
+        "id": "banco",
+        "index": 12,
+        "stage": "alpine",
+        "branch": "sys",
+        "title": "La otra cara del sello",
+        "visualRef": "amber_linde_risk",
+        "puckVisualAnchor": "Grabado a tinta. Una campana de bronce en el puente de la Finca. La otra cara del sello",
+        "revealsEvidenceIds": [],
+        "body": [
+          "El mensajero contesta desde el puente. —¿Me voy ya? Desde aquí sigo sin ver el carro de las peras.",
+          "Francisco señala el espejo. El sello de Miniyo.v2 lleva las iniciales del propio Francisco."
+        ],
+        "marianeNote": "«¿Quién queda al otro lado?»",
+        "options": [
+          {
+            "id": "volver",
+            "label": "Mantener el relevo y cotejar el recibo del taller",
+            "nextSceneId": "ensayo",
+            "branch": "sys",
+            "opCost": 0,
+            "isRevisit": true
+          }
+        ]
+      },
+      {
+        "id": "reto",
+        "index": 13,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "Cyrano · El otro extremo",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado a tinta. Una campana de bronce en el puente de la Finca. Cyrano · El otro extremo",
+        "revealsEvidenceIds": [],
+        "body": [
+          "«Te estás metiendo en un bosque encantado». Las palabras están talladas en la última tabla del puente.",
+          "Puck saca tres notas de un sombrero. Dos golpes cortos y uno largo. Solo la guardia ve el papel. Cyrano abre la correspondencia con Mateo, al otro lado, en Fedora."
+        ],
+        "marianeNote": "«¿Qué pregunta dejaría a Mateo contar lo que oyó con sus propias palabras?»",
+        "options": [
+          {
+            "id": "dictar",
+            "label": "Preguntar si oyó dos golpes cortos y uno largo",
+            "nextSceneId": "rima",
+            "branch": "risk_analysis",
+            "opCost": 1
+          },
+          {
+            "id": "libre",
+            "label": "Preguntar qué oyó y qué pasó después en la plaza",
+            "nextSceneId": "pera",
+            "branch": "risk_analysis",
+            "opCost": 1
+          }
+        ]
+      },
+      {
+        "id": "rima",
+        "index": 14,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "La respuesta más corta",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado a tinta. Una campana de bronce en el puente de la Finca. La respuesta más corta",
+        "revealsEvidenceIds": [],
+        "body": [
+          "«Sí», contesta una voz idéntica a la de Mateo. En el espejo otras cinco voces dicen «sí». Puck deshace el papel y sortea una señal nueva. Esta vez toca un golpe largo y dos cortos."
+        ],
+        "marianeNote": "«¿Cómo sabremos si alguien ha escuchado hasta el final?»",
+        "options": [
+          {
+            "id": "otra",
+            "label": "Pedir a Mateo que describa la señal nueva y la plaza",
+            "nextSceneId": "pera_b",
+            "branch": "risk_analysis",
+            "opCost": 1
+          }
+        ]
+      },
+      {
+        "id": "pera",
+        "index": 15,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "Cyrano · Una carta con peso",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado a tinta. Una campana de bronce en el puente de la Finca. Cyrano · Una carta con peso",
+        "revealsEvidenceIds": [
+          "V10",
+          "V12"
+        ],
+        "body": [
+          "Mateo escribe desde Fedora. «Dos golpes cortos y uno largo. Acaba de llegar el carro de las peras a la plaza». El sobre pesa un cuarto de kilo.",
+          "Al abrirlo, una pera rueda por la mesa y despierta a la Marmota."
+        ],
+        "marianeNote": "«¿Qué ha llegado hasta aquí que el espejo no podía imprimir?»",
+        "options": [
+          {
+            "id": "acuse",
+            "label": "Archivar el recibo de Mateo y retirar al mensajero",
+            "nextSceneId": "cierre",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "resolvesProofOriginId": "mateo_en_fedora"
+          }
+        ]
+      },
+      {
+        "id": "pera_b",
+        "index": 16,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "Cyrano · La segunda vuelta",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado a tinta. Una campana de bronce en el puente de la Finca. Cyrano · La segunda vuelta",
+        "revealsEvidenceIds": [
+          "V10",
+          "V11"
+        ],
+        "body": [
+          "La carta de Mateo llega desde Fedora. «Un golpe largo y dos cortos. El carro de las peras acaba de entrar en la plaza». Dentro del sobre viene una pera.",
+          "La Marmota abre un ojo. Luego abre el otro."
+        ],
+        "marianeNote": "«¿Coincide con la primera señal o con la segunda?»",
+        "options": [
+          {
+            "id": "acuse_b",
+            "label": "Archivar la segunda señal y retirar al mensajero",
+            "nextSceneId": "cierre",
+            "branch": "risk_analysis",
+            "opCost": 1,
+            "resolvesProofOriginId": "mateo_en_fedora"
+          }
+        ]
+      },
+      {
+        "id": "cierre",
+        "index": 17,
+        "stage": "alawise",
+        "branch": "risk_analysis",
+        "title": "La cuarta taza",
+        "visualRef": "red_bosque_risk",
+        "puckVisualAnchor": "Grabado a tinta. Una campana de bronce en el puente de la Finca. La cuarta taza",
+        "revealsEvidenceIds": [],
+        "body": [
+          "La guardia vuelve a tirar de la cuerda. Esta vez hasta la escuela oye la campana del puente.",
+          "—Había cuatro tazas —dice la Marmota—. ¿Para quién era la última?",
+          "—Para quien se quedara de guardia mientras los demás tomábamos el té.",
+          "El mensajero entra, se sienta y parte la pera en cinco. En la última rodaja hay una semilla que parece una campana diminuta."
+        ],
+        "marianeNote": "Mariane empuja la quinta rodaja hacia la mano que pasó las páginas.",
+        "options": [
+          {
+            "id": "cerrar",
+            "label": "Cerrar el expediente y guardar la crónica",
+            "nextSceneId": "cierre",
+            "branch": "risk_analysis",
+            "opCost": 0,
+            "completesTree": true
+          }
+        ]
+      }
+    ]
+  }
+]

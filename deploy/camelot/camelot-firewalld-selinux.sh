@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# camelot-firewalld-selinux.sh(8) — Reglas firewalld + SELinux Enforcing
+#                                   para Camelot (192.99.35.15 · Fedora 45)
+#
+# Filosofia de seguridad bare-metal:
+#   - Zona publica: permitir SOLO ssh (22/tcp), http (80/tcp), https (443/tcp)
+#     y WireGuard (51820/udp).
+#   - Zona publica: rechazar explicitamente 3000/tcp (Node), 7860/tcp (SD) y
+#     17001-17006/tcp (LLMs).
+#   - SELinux SIEMPRE en Enforcing: activa httpd_can_network_connect=1 para
+#     Nginx -> 127.0.10.1:3000 y etiqueta /srv/fox.malapina.es como
+#     httpd_sys_content_t.
+#
+# Uso:
+#   sudo bash deploy/camelot/camelot-firewalld-selinux.sh           # dry-run seguro
+#   sudo bash deploy/camelot/camelot-firewalld-selinux.sh --apply   # aplica cambios
+# ==============================================================================
+set -euo pipefail
+
+APPLY=0
+if [[ "${1:-}" == "--apply" ]]; then
+  APPLY=1
+elif [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  sed -n '2,20p' "$0"
+  exit 0
+elif [[ -n "${1:-}" ]]; then
+  echo "[ERROR] Argumento no reconocido: $1 (usa --apply o sin argumentos para dry-run)" >&2
+  exit 1
+fi
+
+run_cmd() {
+  if [[ "${APPLY}" -eq 1 ]]; then
+    "$@"
+  else
+    echo "[DRY-RUN] $*"
+  fi
+}
+
+if [[ "${APPLY}" -eq 1 && "${EUID:-$(id -u)}" -ne 0 ]]; then
+  echo "[ERROR] Usa sudo junto con --apply." >&2
+  exit 1
+fi
+
+echo "=============================================================================="
+echo "  CAMELOT(8) · firewalld + SELinux Enforcing (APPLY=${APPLY})"
+echo "=============================================================================="
+
+# 1. firewalld
+if command -v firewall-cmd >/dev/null 2>&1; then
+  run_cmd systemctl enable --now firewalld
+  ZONE="$(firewall-cmd --get-default-zone 2>/dev/null || echo public)"
+  echo "[INFO] Zona por defecto de firewalld: ${ZONE}"
+
+  run_cmd firewall-cmd --permanent --zone="${ZONE}" --add-service=ssh
+  run_cmd firewall-cmd --permanent --zone="${ZONE}" --add-service=http
+  run_cmd firewall-cmd --permanent --zone="${ZONE}" --add-service=https
+  run_cmd firewall-cmd --permanent --zone="${ZONE}" --add-port=51820/udp
+
+  # Retirar puertos internos si se abrieron durante pruebas
+  run_cmd firewall-cmd --permanent --zone="${ZONE}" --remove-port=3000/tcp
+  run_cmd firewall-cmd --permanent --zone="${ZONE}" --remove-port=7860/tcp
+  run_cmd firewall-cmd --permanent --zone="${ZONE}" --remove-port=17001-17006/tcp
+
+  # Cinturon y tirantes: rechazo explicito entrante en zona publica
+  run_cmd firewall-cmd --permanent --zone="${ZONE}" --add-rich-rule='rule family="ipv4" port port="3000" protocol="tcp" reject'
+  run_cmd firewall-cmd --permanent --zone="${ZONE}" --add-rich-rule='rule family="ipv4" port port="7860" protocol="tcp" reject'
+  run_cmd firewall-cmd --permanent --zone="${ZONE}" --add-rich-rule='rule family="ipv4" port port="17001-17006" protocol="tcp" reject'
+
+  run_cmd firewall-cmd --reload
+else
+  echo "[AVISO] firewall-cmd no instalado. Instala primero con provision-camelot.sh --packages." >&2
+fi
+
+# 2. SELinux (nunca desactivar)
+if command -v getenforce >/dev/null 2>&1; then
+  echo "[INFO] Estado actual SELinux: $(getenforce)"
+  run_cmd setsebool -P httpd_can_network_connect 1
+
+  if command -v semanage >/dev/null 2>&1; then
+    if [[ "${APPLY}" -eq 1 ]]; then
+      semanage fcontext -a -t httpd_sys_content_t '/srv/fox\.malapina\.es(/.*)?' 2>/dev/null || \
+        semanage fcontext -m -t httpd_sys_content_t '/srv/fox\.malapina\.es(/.*)?'
+    else
+      echo "[DRY-RUN] semanage fcontext -a -t httpd_sys_content_t '/srv/fox\\.malapina\\.es(/.*)?'"
+    fi
+  else
+    echo "[AVISO] semanage no encontrado (instala policycoreutils-python-utils)." >&2
+  fi
+
+  if [[ -d /srv/fox.malapina.es ]]; then
+    run_cmd restorecon -Rv /srv/fox.malapina.es
+  else
+    echo "[INFO] /srv/fox.malapina.es aun no existe; ejecuta restorecon tras clonar fox.malapina.es."
+  fi
+else
+  echo "[AVISO] Utilidades SELinux no detectadas en este host." >&2
+fi
+
+echo ""
+if [[ "${APPLY}" -eq 0 ]]; then
+  echo "Simulacion completada. Para aplicar de verdad ejecuta:"
+  echo "  sudo bash deploy/camelot/camelot-firewalld-selinux.sh --apply"
+else
+  firewall-cmd --list-all || true
+  echo "[OK] firewalld y SELinux configurados en Camelot."
+fi

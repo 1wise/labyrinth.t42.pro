@@ -1,0 +1,431 @@
+# CAMELOT(8) — Manual de Operaciones Bare-Metal (`192.99.35.15` · OVH East Canada)
+
+```text
+CAMELOT(8)          Manual de Sysadmin t42.pro · Hierro Puro          CAMELOT(8)
+```
+
+## NOMBRE
+
+**camelot** — fortaleza bare-metal de **OVH East Canada (Beauharnois, BHS)** en **`192.99.35.15`**, migrada de **Fedora 44 → Fedora 45 (`testing`)**, que sirve sobre hierro puro (cero Docker) a **`labyrinth.t42.pro`** y **`fox.malapina.es`** detrás de **Nginx + Certbot**, con **SELinux en `Enforcing`** y un túnel cifrado **WireGuard (`wg0`)** hacia **Excalibur**.
+
+> *"Si un servidor en Canadá y otro en Andorra no pueden tomarse un té juntos por UDP 51820 sin despertar al cortafuegos, no merece llamarse Camelot."*
+> — Nota al margen del libro de guardia de La Finca.
+
+---
+
+## SINOPSIS
+
+```bash
+# 0. FASE CERO (obligatoria en OVH): subir de Fedora 44 a Fedora 45 (testing)
+sudo bash deploy/camelot/upgrade-f44-to-f45.sh --precheck     # diagnóstico seguro (solo lectura)
+sudo bash deploy/camelot/upgrade-f44-to-f45.sh --download     # baja F45 testing, NO reinicia solo
+# (Abre antes la consola IPMI/KVM de OVH y lanza el reboot offline cuando estés mirando)
+sudo dnf system-upgrade reboot
+sudo bash deploy/camelot/upgrade-f44-to-f45.sh --post-check   # valida F45, updates-testing y SELinux
+
+# 1. Aprovisionamiento completo en Fedora 45 testing (Nginx + systemd + sysctl + directorio Fox)
+sudo bash deploy/camelot/provision-camelot.sh --all
+
+# 2. Cortafuegos firewalld + SELinux Enforcing (primero dry-run, luego --apply)
+sudo bash deploy/camelot/camelot-firewalld-selinux.sh
+sudo bash deploy/camelot/camelot-firewalld-selinux.sh --apply
+
+# 3. Emitir certificados Let's Encrypt para ambos dominios
+sudo certbot --nginx -d labyrinth.t42.pro -d fox.malapina.es -m jeeves@t42.pro --agree-tos --redirect
+
+# 4. Generar claves WireGuard in situ (umask 077, jamás en Git)
+sudo bash deploy/camelot/provision-camelot.sh --wireguard-keys
+
+# 5. Actualización live desde Git (en Camelot y en Excalibur por separado)
+sudo bash deploy/camelot/update-camelot.sh
+```
+
+---
+
+## DESCRIPCIÓN
+
+**Camelot (`192.99.35.15`)** es el bastión público en el Atlántico Norte (OVH BHS, East Canada) y **Excalibur** es el taller de calderas IA donde rugen los modelos locales (`llama-server` + `sd-server`).
+
+### Las 5 leyes de la casa (si rompes alguna, la Marmota te cobra una ronda)
+
+1. **Cero Docker en Camelot**: Node 20+, Nginx, Certbot, `firewalld`, SELinux y WireGuard corren nativamente sobre Fedora 45 (`testing`) gestionados por `systemd`. Menos capas, menos drama, arranque en segundos.
+2. **Primero Fedora 45 `testing`, luego los servicios**: OVH entrega la máquina con **Fedora 44**, pero el proyecto corre en **Fedora 45 `testing`**. Se sube de versión el sistema **limpio** antes de compilar nada.
+3. **SELinux siempre en `Enforcing`**: Desactivar SELinux por pereza en un bare-metal público de OVH es como dejar las llaves puestas en la puerta del castillo porque el cerrojo chirría. Aquí se configura bien en 2 comandos.
+4. **Separación sagrada entre `labyrinth.t42.pro` y `fox.malapina.es`**:
+   - `labyrinth.t42.pro` vive en `/opt/labyrinth.t42.pro` (repo `1wise/labyrinth.t42.pro`) y corre como servicio `systemd` en `127.0.10.1:3000`.
+   - `fox.malapina.es` vive en `/srv/fox.malapina.es` (clonado desde su propio repo `1wise/fox.t42.pro`) con su propio *vhost* Nginx. Jamás se mezclan archivos ni despliegues.
+5. **Degradación elegante a 100 % IA-less**: Si Excalibur duerme o el túnel WireGuard (`10.42.0.2`) cae, **Camelot nunca se rompe**: `labyrinth.t42.pro` (Fase 2, Central de Alertas ANC-AD / CCN-CERT y Mama Office Tomo I) y `fox.malapina.es` siguen operando al 100 % sin IA.
+
+---
+
+## TOPOLOGÍA DE RED Y MAPA DE PUERTOS
+
+```text
+                       INTERNET (IPv4: 192.99.35.15)
+                                     │
+                 ┌───────────────────┴───────────────────┐
+                 │  DNS A: labyrinth.t42.pro ──► 192.99.35.15
+                 │  DNS A: fox.malapina.es   ──► 192.99.35.15
+                 └───────────────────┬───────────────────┘
+                                     ▼
+┌────────────────────────────────────────────────────────────────────────────┐
+│  CAMELOT · 192.99.35.15 · OVH BHS (East Canada) · Fedora 45 (testing)      │
+│  firewalld (public): 22/tcp, 80/tcp, 443/tcp, 51820/udp                    │
+│  SELinux: Enforcing + httpd_can_network_connect=1                          │
+│                                                                            │
+│  Nginx (/etc/nginx/conf.d/) + Certbot (Let's Encrypt)                      │
+│   ├── labyrinth.t42.pro  ──► http://127.0.10.1:3000                        │
+│   │                          (t42-camelot-labyrinth.service · User=t42)    │
+│   └── fox.malapina.es    ──► /srv/fox.malapina.es                          │
+│                              (repo independiente 1wise/fox.t42.pro)        │
+│                                                                            │
+│  WireGuard wg0: 10.42.0.1/24  (ListenPort 51820/udp)                       │
+└────────────────────────────────────┬───────────────────────────────────────┘
+                                     │ Túnel cifrado UDP/51820
+                                     │ (Excalibur inicia con Keepalive=25s)
+                                     ▼
+┌────────────────────────────────────────────────────────────────────────────┐
+│  EXCALIBUR · Bare-Metal Local · WireGuard wg0: 10.42.0.2/24                │
+│  Cero puertos abiertos en router doméstico/oficina                         │
+│   ├── 10.42.0.2:17001 ──► Gemma 3 12B    (Mariane · RAG completo)          │
+│   ├── 10.42.0.2:17003 ──► DeepSeek R1 7B (Miniyo.v2 · Espejo y poda)       │
+│   ├── 10.42.0.2:17005 ──► GPT-OSS 20B    (Puck · Despacho y pruebas)       │
+│   └── 10.42.0.2:7860  ──► sd-server      (Grabados Belle Époque SD 1.5)    │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Tabla de puertos en Camelot (`192.99.35.15`)
+
+| Puerto / Proto | Interfaz / Zona | Servicio | Quién puede entrar |
+| -------------- | --------------- | -------- | ------------------ |
+| `22/tcp`       | Pública (`eth0`/`eno1`) | `sshd` (solo clave pública + Fail2Ban) | Solo sysadmin |
+| `80/tcp`       | Pública | `nginx` (ACME Certbot + redirección 301 → 443) | Público |
+| `443/tcp`      | Pública | `nginx` (`labyrinth.t42.pro` + `fox.malapina.es`) | Público |
+| `51820/udp`    | Pública | `wg-quick@wg0` (WireGuard hacia Excalibur) | Solo peer con clave pública de Excalibur |
+| `3000/tcp`     | **SOLO `127.0.10.1`** | `t42-camelot-labyrinth.service` (Express/Vite) | **RECHAZADO** en zona pública |
+| `17001-17006`  | **NO existen en pública** | Remotos en `10.42.0.2` (Excalibur vía `wg0`) | **RECHAZADO** en zona pública |
+| `7860/tcp`     | **NO existe en pública** | Remoto en `10.42.0.2` (Excalibur vía `wg0`) | **RECHAZADO** en zona pública |
+
+---
+
+## DNS PREVIO (ANTES DE LANZAR CERTBOT)
+
+Antes de pedir certificados a Let's Encrypt, confirma que los registros DNS apuntan a **`192.99.35.15`**:
+
+```text
+Tipo  Nombre               Valor          TTL
+A     labyrinth.t42.pro    192.99.35.15   300
+A     fox.malapina.es      192.99.35.15   300
+```
+
+*(Opcional pero muy elegante en el Panel de OVH → Bare Metal → IP → Reverse DNS: apunta el rDNS de `192.99.35.15` a `camelot.t42.pro` o `labyrinth.t42.pro`.)*
+
+Comprueba la propagación desde tu terminal antes de lanzar Certbot:
+
+```bash
+dig +short A labyrinth.t42.pro
+dig +short A fox.malapina.es
+# Ambos deben devolver: 192.99.35.15
+```
+
+---
+
+## FASE 0 — SALTO DE FEDORA 44 A FEDORA 45 (`testing`) EN OVH BARE-METAL
+
+> **¡Atención, comandante!** OVH te ha servido un bare-metal con **Fedora 44**, pero nosotros jugamos en **Fedora 45 (`testing`)**. Haz esto **antes** de instalar Nginx o clonar repositorios, con la consola **IPMI / KVM-over-IP de OVH abierta en otra pestaña** por si el reinicio *offline* pide cariño.
+
+### 0.1. La trampa clásica de OVH: ¿kernel de disco local o kernel netboot OVH?
+
+Algunos servidores bare-metal de OVH arrancan por defecto con un kernel propietario de OVH por red (`uname -r` acaba en `-grs-ipv6-64` o `-xxxx-std-ipv6-64`). Con un kernel netboot OVH, `dnf system-upgrade` **no cargará el kernel Fedora 45 del disco**.
+
+```bash
+uname -r
+cat /etc/fedora-release
+sudo grubby --info=ALL | grep -E '^(index|kernel|title)='
+```
+
+- **Si `uname -r` contiene `.fc44.`**: ¡Perfecto! Arrancas con kernel estándar de Fedora en disco local. Sigue adelante.
+- **Si `uname -r` NO contiene `.fc44.` (ej. `-xxxx-std-ipv6-64`)**:
+  1. Instala el kernel de Fedora si falta: `sudo dnf install -y kernel kernel-core kernel-modules`
+  2. Entra en **OVHcloud Manager → Bare Metal → Camelot → Boot** y selecciona **"Boot from the hard disk"**.
+  3. Reinicia (`sudo reboot`) y vuelve a verificar `uname -r` antes del salto a 45.
+
+### 0.2. Pre-vuelo automático (modo solo lectura)
+
+```bash
+# Clona primero el repo (o copia el script) para tener la caja de herramientas a mano
+sudo dnf install -y git
+sudo mkdir -p /opt && sudo git clone https://github.com/1wise/labyrinth.t42.pro.git /opt/labyrinth.t42.pro
+cd /opt/labyrinth.t42.pro
+
+# Diagnóstico de seguridad previo al salto (espacio /boot, /var, kernel, SELinux)
+sudo bash deploy/camelot/upgrade-f44-to-f45.sh --precheck
+```
+
+### 0.3. Actualizar Fedora 44 al día y preparar llaves GPG de Fedora 45
+
+```bash
+# Respaldo rápido de /etc por si las moscas (ocupa pocos MB)
+sudo tar -czf "/root/etc-backup-f44-$(date -u +%Y%m%d).tar.gz" /etc
+
+# Subir Fedora 44 al último estado (trae fedora-gpg-keys actualizadas y dnf5 al día)
+sudo dnf upgrade --refresh -y
+sudo dnf install -y dnf5-plugin-system-upgrade rpmconf
+
+# Si entró kernel nuevo en F44, reinicia una vez en limpio antes de saltar a F45:
+# sudo reboot
+```
+
+### 0.4. Descargar Fedora 45 (`testing`) y verificar la transacción *offline*
+
+Puedes ejecutar el asistente o los comandos directos de `dnf5`:
+
+```bash
+# Con el asistente (baja todo y verifica, NUNCA reinicia sin ti):
+sudo bash deploy/camelot/upgrade-f44-to-f45.sh --download
+
+# Equivalente manual exacto en dnf5:
+# sudo dnf system-upgrade download --releasever=45 --enablerepo=updates-testing --allowerasing
+# sudo dnf system-upgrade status
+```
+
+> **Truco de guardia**: Si algún paquete menor bloquea la resolución en la rama `testing`, revisa la salida antes de aceptar `--allowerasing` (nunca permitas que borre `openssh-server`, `systemd`, `kernel` o `NetworkManager`).
+
+### 0.5. Reinicio *offline* hacia Fedora 45
+
+1. Abre **OVH Manager → Camelot → IPMI / KVM** (para ver la barra de progreso de `dnf5` en directo mientras SSH está caído).
+2. Lanza el reinicio *offline*:
+
+```bash
+sudo dnf system-upgrade reboot
+```
+
+Ve a prepararte un té (suele tardar 4–8 minutos en bare-metal NVMe). Cuando el prompt de SSH vuelva a responder:
+
+### 0.6. Post-chequeo en Fedora 45 (`testing`)
+
+```bash
+cd /opt/labyrinth.t42.pro
+sudo bash deploy/camelot/upgrade-f44-to-f45.sh --post-check --enable-testing
+```
+
+Este paso comprueba:
+- `/etc/fedora-release` → **Fedora release 45** y kernel `.fc45.` activo.
+- Activa permanentemente el repo `updates-testing` (`dnf config-manager setopt updates-testing.enabled=1`) para mantener Camelot sincronizado con vuestra rama `testing`.
+- Revisa archivos `.rpmnew` / `.rpmsave` (`sudo rpmconf -a`), limpia cachés de la transacción (`sudo dnf5 offline clean`), verifica paquetes rotos (`sudo dnf repoquery --unsatisfied`) y comprueba que **SELinux** sigue en `Enforcing` sin denegaciones AVC críticas.
+
+---
+
+## FASE 1 — APROVISIONAMIENTO BARE-METAL EN FEDORA 45 (`testing`)
+
+Una vez Camelot respira tranquilo sobre Fedora 45 `testing`, ejecuta el aprovisionador modular:
+
+```bash
+cd /opt/labyrinth.t42.pro
+
+# Vista previa de todo lo que hará sin tocar nada:
+sudo bash deploy/camelot/provision-camelot.sh --all --dry-run
+
+# Instalación real (paquetes dnf, usuario t42, loopback 127.0.10.1, sysctl, Nginx, systemd y /srv/fox.malapina.es):
+sudo bash deploy/camelot/provision-camelot.sh --all
+```
+
+### ¿Qué deja preparado exactamente `--all`?
+
+1. **Paquetes Fedora 45 (`dnf`)**: `nodejs`, `npm`, `nginx`, `certbot`, `python3-certbot-nginx`, `wireguard-tools`, `firewalld`, `fail2ban`, `policycoreutils-python-utils`, `jq`, `curl`, `git`, `rsync`.
+2. **Usuario del sistema `t42`**: Sin shell interactivo (`/sbin/nologin`), dueño de `/opt/labyrinth.t42.pro` y `/srv/fox.malapina.es`.
+3. **Configuración `.env` de Camelot**: Si no existe `/opt/labyrinth.t42.pro/.env`, copia `deploy/camelot/camelot.env.example` con permisos `640` (`root:t42`) para que edites solo los ajustes locales (nunca se pisa en actualizaciones futuras).
+4. **Compilación de `labyrinth.t42.pro`**: `npm ci` + `npm run build` como usuario `t42`, e instalación de `/etc/systemd/system/t42-camelot-labyrinth.service` (atado a `127.0.10.1:3000`).
+5. **Vhosts de Nginx en `/etc/nginx/conf.d/`**:
+   - `/etc/nginx/conf.d/labyrinth.t42.pro.conf`
+   - `/etc/nginx/conf.d/fox.malapina.es.conf`
+6. **Tuning `sysctl`**: `/etc/sysctl.d/99-camelot-t42.conf` (`net.core.somaxconn`, BBR si el kernel lo soporta, `vm.swappiness=10`, `fs.inotify.max_user_watches`).
+7. **Directorio independiente de `fox.malapina.es`**: `/srv/fox.malapina.es` listo para recibir el clon limpio de `1wise/fox.t42.pro`.
+
+---
+
+## FASE 2 — DESPLIEGUE INDEPENDIENTE DE `fox.malapina.es`
+
+`fox.malapina.es` comparte el hierro de Camelot (`192.99.35.15`), pero vive en su **propio castillo** (`/srv/fox.malapina.es`), con su **propio repo** (`1wise/fox.t42.pro`) y su **propio vhost Nginx** (`/etc/nginx/conf.d/fox.malapina.es.conf`).
+
+```bash
+# Clonar el repositorio independiente de Fox en /srv/fox.malapina.es
+sudo rm -rf /srv/fox.malapina.es
+sudo git clone https://github.com/1wise/fox.t42.pro.git /srv/fox.malapina.es
+sudo chown -R t42:t42 /srv/fox.malapina.es
+
+# Etiquetar contexto SELinux de lectura web (indispensable en Fedora 45 Enforcing)
+sudo semanage fcontext -a -t httpd_sys_content_t "/srv/fox.malapina.es(/.*)?" 2>/dev/null || \
+  sudo semanage fcontext -m -t httpd_sys_content_t "/srv/fox.malapina.es(/.*)?"
+sudo restorecon -Rv /srv/fox.malapina.es
+```
+
+> **¿Y si `fox.malapina.es` compila a `dist/` o usa su propio servidor Node?**
+> - Si `1wise/fox.t42.pro` sirve archivos estáticos desde la raíz del repo, ya funciona directo.
+> - Si compila a `dist/`, cambia `root /srv/fox.malapina.es;` por `root /srv/fox.malapina.es/dist;` en `/etc/nginx/conf.d/fox.malapina.es.conf`.
+> - Si más adelante corre un backend propio (ej. `127.0.10.4:3004`), tienes el bloque `upstream fox_malapina_backend` ya redactado y comentado dentro de `nginx-fox.malapina.es.conf`.
+
+Para actualizar `fox.malapina.es` en cualquier momento sin tocar `labyrinth.t42.pro`:
+
+```bash
+sudo -u t42 git -C /srv/fox.malapina.es pull --ff-only
+sudo restorecon -Rv /srv/fox.malapina.es
+```
+
+---
+
+## FASE 3 — `firewalld`, SELINUX ENFORCING Y HTTPS CON CERTBOT
+
+### 3.1. Aplicar reglas de `firewalld` y políticas SELinux
+
+```bash
+# 1. Revisión dry-run (imprime cada comando exacto sin ejecutarlo):
+sudo bash deploy/camelot/camelot-firewalld-selinux.sh
+
+# 2. Aplicar de verdad en Camelot:
+sudo bash deploy/camelot/camelot-firewalld-selinux.sh --apply
+```
+
+Qué hace exactamente `--apply`:
+- Permite `ssh` (`22/tcp`), `http` (`80/tcp`), `https` (`443/tcp`) y WireGuard (`51820/udp`) en zona `public`.
+- Rechaza explícitamente el tráfico entrante público hacia `3000/tcp`, `7860/tcp` y `17001-17006/tcp`.
+- Activa `setsebool -P httpd_can_network_connect 1` para que Nginx pueda hablar con `127.0.10.1:3000` sin caer en `502 Bad Gateway` bajo SELinux `Enforcing`.
+- Etiqueta `/srv/fox.malapina.es` como `httpd_sys_content_t` para evitar `403 Forbidden`.
+
+### 3.2. Emitir certificados Let's Encrypt con Certbot
+
+> **Nota práctica**: Los dos *vhosts* incluyen bloques `80` (ACME) y `443` (SSL). En un servidor totalmente nuevo **antes** de que existan los archivos `/etc/letsencrypt/live/.../fullchain.pem`, obtén los certificados primero con `--webroot` o con el modo `certonly --standalone` (con Nginx detenido 10 segundos), y luego arranca Nginx ya con TLS real:
+
+```bash
+# Opción A (la más limpia en Día 0 antes del primer arranque de Nginx):
+sudo systemctl stop nginx || true
+sudo certbot certonly --standalone \
+  -d labyrinth.t42.pro \
+  -m jeeves@t42.pro --agree-tos --non-interactive
+sudo certbot certonly --standalone \
+  -d fox.malapina.es \
+  -m jeeves@t42.pro --agree-tos --non-interactive
+
+# Validar sintaxis de ambos vhosts y levantar Nginx + renovación automática
+sudo nginx -t
+sudo systemctl enable --now nginx
+sudo systemctl enable --now certbot-renew.timer
+
+# Simulacro de renovación (debe terminar sin errores)
+sudo certbot renew --dry-run
+```
+
+*(Certbot instala un hook o puedes añadir `--deploy-hook "systemctl reload nginx"` en `/etc/letsencrypt/renewal/*.conf` para recargar Nginx automáticamente en cada renovación trimestral.)*
+
+---
+
+## FASE 4 — TÚNEL WIREGUARD (`wg0`): CAMELOT ↔ EXCALIBUR
+
+Este es el puente secreto entre la fortaleza pública de Canadá (`192.99.35.15`) y tus GPUs/CPUs locales en Excalibur.
+
+- **Camelot** (`10.42.0.1/24`): escucha en `192.99.35.15:51820/udp`.
+- **Excalibur** (`10.42.0.2/24`): inicia la conexión saliente hacia `192.99.35.15:51820` con `PersistentKeepalive = 25`. **No abres ningún puerto en el router de Excalibur.**
+
+### 4.1. Generar claves en ambas máquinas (NUNCA subir claves privadas a Git)
+
+En **Camelot**:
+
+```bash
+sudo bash deploy/camelot/provision-camelot.sh --wireguard-keys
+# Imprime tu clave PÚBLICA de Camelot (guarda la privada en /etc/wireguard/camelot.key con permiso 600)
+```
+
+En **Excalibur**:
+
+```bash
+sudo install -d -m 700 /etc/wireguard
+(umask 077 && wg genkey | sudo tee /etc/wireguard/excalibur.key | wg pubkey | sudo tee /etc/wireguard/excalibur.pub)
+sudo cat /etc/wireguard/excalibur.pub
+```
+
+### 4.2. Instalar `/etc/wireguard/wg0.conf` en ambos extremos
+
+1. En **Camelot**, copia `deploy/camelot/wireguard-camelot-wg0.conf.example` a `/etc/wireguard/wg0.conf`, sustituye `<CAMELOT_PRIVATE_KEY>` y `<EXCALIBUR_PUBLIC_KEY>`, aplica `sudo chmod 600 /etc/wireguard/wg0.conf`, y arranca:
+
+```bash
+sudo systemctl enable --now wg-quick@wg0
+sudo wg show
+```
+
+2. En **Excalibur**, copia `deploy/camelot/wireguard-excalibur-wg0.conf.example` a `/etc/wireguard/wg0.conf`, sustituye `<EXCALIBUR_PRIVATE_KEY>` y `<CAMELOT_PUBLIC_KEY>`, aplica `sudo chmod 600 /etc/wireguard/wg0.conf`, y arranca:
+
+```bash
+sudo systemctl enable --now wg-quick@wg0
+sudo wg show
+ping -c 3 10.42.0.1
+```
+
+### 4.3. Exponer los motores de Excalibur SOLO al túnel `wg0` (`10.42.0.2`)
+
+En Excalibur, tus `llama-server` escuchan en `127.0.10.1:17001/17003/17005` y `sd-server` en `127.0.10.1:7860`. Para que Camelot (`10.42.0.1`) pueda hablar con ellos **sin exponerlos jamás en la LAN ni en Internet**, elige una de estas dos vías limpias en Excalibur:
+
+- **Vía A (recomendada — `socat` o `systemd-socket-proxyd` atado solo a `10.42.0.2`)**: Mantiene `llama-server` en `127.0.10.1` y reenvía `10.42.0.2:17001 → 127.0.10.1:17001` (y `:17003`, `:17005`, `:7860`).
+- **Vía B (directa — `firewalld` en zona `trusted` solo para `wg0` + bind `0.0.0.0` con bloqueo en `public`)**: Si enlazas `llama-server` a `10.42.0.2` o a `0.0.0.0`, asegúrate antes de que `deploy/excalibur/services/t42-firewalld-rules.sh --apply` bloquea `17001-17006` y `7860` en la zona pública y solo acepta `src=10.42.0.1/32` sobre la interfaz `wg0`.
+
+En **Camelot**, edita `/opt/labyrinth.t42.pro/.env` (basado en `deploy/camelot/camelot.env.example`) apuntando a `http://10.42.0.2:17001/v1`, `:17003/v1`, `:17005/v1` y `:7860`, y reinicia:
+
+```bash
+sudo systemctl restart t42-camelot-labyrinth.service
+curl -fsS http://127.0.10.1:3000/api/ai/local-health | jq .
+```
+
+Si Excalibur está apagado, `/api/ai/local-health` indicará con calma que los nodos remotos no responden y el juego continuará en **modo 100 % IA-less** sin errores ni saltos a APIs de pago (`DISABLE_GEMINI_API=1`).
+
+---
+
+## FLUJO GIT DIARIO (AI STUDIO → GITHUB → EXCALIBUR & CAMELOT)
+
+```bash
+# 1. En AI Studio: usa el botón de GitHub para hacer push de 1wise/labyrinth.t42.pro
+
+# 2. En Excalibur (tu servidor local):
+cd /opt/labyrinth.t42.pro
+sudo bash deploy/excalibur/update-excalibur.sh
+
+# 3. En Camelot (192.99.35.15 · OVH East Canada):
+cd /opt/labyrinth.t42.pro
+sudo bash deploy/camelot/update-camelot.sh
+
+# 4. Cuando actualices fox.malapina.es (repo independiente 1wise/fox.t42.pro):
+sudo -u t42 git -C /srv/fox.malapina.es pull --ff-only && sudo restorecon -Rv /srv/fox.malapina.es
+```
+
+---
+
+## DIAGNÓSTICO Y RESCATE RÁPIDO (CUANDO ALGO CHIRRÍA A LAS 3 AM)
+
+| Síntoma | Causa probable en Fedora 45 / OVH | Comando de diagnóstico y cura |
+| ------- | --------------------------------- | ----------------------------- |
+| `502 Bad Gateway` en `labyrinth.t42.pro` | SELinux bloqueando conexión Nginx → `127.0.10.1:3000` o servicio caído | `getsebool httpd_can_network_connect` → `sudo setsebool -P httpd_can_network_connect 1`; `sudo journalctl -u t42-camelot-labyrinth -n 50` |
+| `403 Forbidden` en `fox.malapina.es` | Contexto SELinux incorrecto o permisos en `/srv/fox.malapina.es` | `ls -Z /srv/fox.malapina.es` → `sudo restorecon -Rv /srv/fox.malapina.es` y verifica permiso `o+rx` en `/srv` |
+| `dnf system-upgrade` no arranca F45 tras reboot | Kernel netboot de OVH activo en lugar del disco local | `uname -r` → cambia a *Boot from hard disk* en OVH Manager y reintenta |
+| `wg0` no tiene *handshake* | UDP `51820` cerrado en `firewalld` o claves invertidas | `sudo wg show`; `sudo firewall-cmd --list-ports`; confirma `PersistentKeepalive = 25` en Excalibur |
+| Corte `504` durante una forja larga de Puck | Timeout corto en Nginx o buffering activo | Verifica `proxy_buffering off` y `proxy_read_timeout 600s` en `/etc/nginx/conf.d/labyrinth.t42.pro.conf` |
+| AVC inesperado tras un `dnf upgrade` en `testing` | Política SELinux recién llegada en F45 `updates-testing` | `sudo ausearch -m avc -ts recent \| audit2why` antes de tocar nada |
+
+### Lista de comprobación de guardia (todos en verde = hora del té)
+
+```bash
+cat /etc/fedora-release                                     # Fedora release 45
+getenforce                                                  # Enforcing
+sudo systemctl is-active nginx t42-camelot-labyrinth wg-quick@wg0 firewalld fail2ban
+curl -fsSI https://labyrinth.t42.pro | head -n 5            # HTTP/2 200
+curl -fsSI https://fox.malapina.es   | head -n 5            # HTTP/2 200
+curl -fsS  https://labyrinth.t42.pro/api/health | jq .
+sudo wg show wg0 latest-handshakes
+```
+
+---
+
+## VÉASE TAMBIÉN
+
+- `deploy/excalibur/EXCALIBUR.8.md` — Manual espejo del servidor local Excalibur (`127.0.10.1`).
+- `deploy/camelot/upgrade-f44-to-f45.sh` — Asistente paso a paso Fedora 44 → Fedora 45 (`testing`).
+- `deploy/camelot/provision-camelot.sh` — Aprovisionador modular bare-metal de Camelot.
+- `deploy/camelot/camelot-firewalld-selinux.sh` — Cortafuegos `firewalld` y contextos SELinux (`--apply`).
+- `deploy/camelot/update-camelot.sh` — Actualización live desde Git con verificación de salud.

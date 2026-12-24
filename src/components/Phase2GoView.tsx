@@ -18,6 +18,7 @@ import {
   RotateCcw,
   Scissors,
   Send,
+  Shield,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -47,16 +48,18 @@ import {
   createPhase2Session,
   evaluateDefenseSummary,
   executePruneWithMiniyo,
-  generateAdaptiveCaseFromOutcome,
   generateMarianeNovelChapters,
+  generateOriginalDossier,
   getCaseLabBridge,
   getSceneById,
   getTreeById,
   getUniqueProofCount,
   getVisualForScene,
   mergeMultiplayerRoomSnapshot,
+  mintOriginalDossierSeed,
   previewPruneWithMiniyo,
   recordVisitActiveTime,
+  startNewJourneyOriginalDossier,
   syncLabCommandIntoPhase2Session,
   triggerDoorReshuffle,
   triggerJourneyReshuffle,
@@ -77,7 +80,9 @@ import {
 } from '../engine/phase2Engine';
 import { DespachoGptModal } from './DespachoGptModal';
 import { IaLessCollectorModal } from './IaLessCollectorModal';
+import { MamaCentralModal } from './MamaCentralModal';
 import { PortableGatewayModal, type InsertCoinConfig } from './PortableGatewayModal';
+import { formatearFichaProcedencia } from '../engine/mamaOfficeCentral';
 
 export interface CaseToLabSyncEvent {
   treeId: string;
@@ -172,6 +177,7 @@ function formatClock(ms: number): string {
 
 const CASES_STORAGE_KEY = 'labyrinth_eigo1_cases_v1';
 const EXTRA_TREES_STORAGE_KEY = 'labyrinth_eigo1_generated_cases_v1';
+const ACTIVE_TREE_STORAGE_KEY = 'labyrinth_eigo1_active_tree_v1';
 
 function loadSavedCaseSessions(): Record<string, Phase2SessionState> {
   if (typeof window === 'undefined') return {};
@@ -197,6 +203,97 @@ function loadSavedExtraTrees(): Record<string, StoryTreeSpec> {
   }
 }
 
+function loadActiveTreeId(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(ACTIVE_TREE_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+interface InitialPhase2Bootstrap {
+  initialExtraTrees: Record<string, StoryTreeSpec>;
+  initialSession: Phase2SessionState;
+}
+
+function bootstrapInitialPhase2State(params: {
+  initialTreeId?: string;
+  initialMode: PlayMode;
+  initialRoomCode: string;
+  initialBranch: InvariantBranch;
+  labState?: GameState;
+}): InitialPhase2Bootstrap {
+  const savedSessions = loadSavedCaseSessions();
+  const savedTrees = loadSavedExtraTrees();
+  const mergedTrees: Record<string, StoryTreeSpec> = { ...savedTrees };
+
+  // Rehydrate any embedded activeTreeSnapshot so restored sessions never lose their original dossier
+  for (const s of Object.values(savedSessions)) {
+    if (s?.activeTreeSnapshot?.id && !mergedTrees[s.activeTreeSnapshot.id]) {
+      mergedTrees[s.activeTreeSnapshot.id] = s.activeTreeSnapshot;
+    }
+  }
+
+  const preferredTreeId = params.initialTreeId || loadActiveTreeId() || undefined;
+  if (preferredTreeId) {
+    const existingSaved = savedSessions[preferredTreeId];
+    if (existingSaved && existingSaved.schemaVersion === 't42-phase2-save-v1' && Array.isArray(existingSaved.claims)) {
+      if (existingSaved.activeTreeSnapshot?.id) {
+        mergedTrees[existingSaved.activeTreeSnapshot.id] = existingSaved.activeTreeSnapshot;
+      }
+      return {
+        initialExtraTrees: mergedTrees,
+        initialSession: {
+          ...existingSaved,
+          playMode: params.initialMode,
+          roomCode: params.initialRoomCode || existingSaved.roomCode,
+          assignedBranch: params.initialBranch || existingSaved.assignedBranch,
+          marianeFeed: Array.isArray(existingSaved.marianeFeed) ? existingSaved.marianeFeed : [],
+        },
+      };
+    }
+    if (BUILTIN_STORY_TREES[preferredTreeId] || mergedTrees[preferredTreeId]) {
+      return {
+        initialExtraTrees: mergedTrees,
+        initialSession: createPhase2Session({
+          treeId: preferredTreeId,
+          boardSize: 9,
+          playMode: params.initialMode,
+          roomCode: params.initialRoomCode,
+          assignedBranch: params.initialBranch,
+          phase1Outcome: params.labState
+            ? { seenEvidenceIds: params.labState.expedition.independentProofsRead }
+            : undefined,
+          extraTrees: mergedTrees,
+        }),
+      };
+    }
+  }
+
+  // First fresh visit: mint Jornada 1 original seeded dossier (Fact-First -> StoryTree)
+  const freshSeed = mintOriginalDossierSeed(1);
+  const generated = generateOriginalDossier({
+    seed: freshSeed,
+    journeyNumber: 1,
+    boardSize: 9,
+  });
+  mergedTrees[generated.tree.id] = generated.tree;
+
+  return {
+    initialExtraTrees: mergedTrees,
+    initialSession: createPhase2Session({
+      treeId: generated.tree.id,
+      boardSize: 9,
+      playMode: params.initialMode,
+      roomCode: params.initialRoomCode,
+      assignedBranch: params.initialBranch,
+      journeyNumber: 1,
+      extraTrees: mergedTrees,
+    }),
+  };
+}
+
 export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
   initialMode = 'solo_all_branches',
   initialRoomCode = 'SALA-EIGO1',
@@ -208,35 +305,28 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
   onOpenAudience,
   onBackToLab,
 }) => {
-  const [extraTrees, setExtraTrees] = useState<Record<string, StoryTreeSpec>>(() => loadSavedExtraTrees());
+  const initialBootstrapRef = useRef<InitialPhase2Bootstrap | null>(null);
+  if (!initialBootstrapRef.current) {
+    initialBootstrapRef.current = bootstrapInitialPhase2State({
+      initialTreeId,
+      initialMode,
+      initialRoomCode,
+      initialBranch,
+      labState,
+    });
+  }
+
+  const [extraTrees, setExtraTrees] = useState<Record<string, StoryTreeSpec>>(
+    () => initialBootstrapRef.current!.initialExtraTrees,
+  );
   const [imagesLibrary, setImagesLibrary] = useState<StaticImageManifestItem[]>(STATIC_IMAGES_MANIFEST.items);
   const [caseSessionsMap, setCaseSessionsMap] = useState<Record<string, Phase2SessionState>>(() =>
     loadSavedCaseSessions(),
   );
-
-  const [session, setSession] = useState<Phase2SessionState>(() => {
-    const targetTreeId = initialTreeId || 'fase2_recibo_que_falta';
-    const saved = loadSavedCaseSessions()[targetTreeId];
-    if (saved && saved.schemaVersion === 't42-phase2-save-v1' && Array.isArray(saved.claims)) {
-      return {
-        ...saved,
-        playMode: initialMode,
-        roomCode: initialRoomCode || saved.roomCode,
-        assignedBranch: initialBranch || saved.assignedBranch,
-        marianeFeed: Array.isArray(saved.marianeFeed) && saved.marianeFeed.length > 0 ? saved.marianeFeed : [],
-      };
-    }
-    return createPhase2Session({
-      treeId: targetTreeId,
-      boardSize: 9,
-      playMode: initialMode,
-      roomCode: initialRoomCode,
-      assignedBranch: initialBranch,
-      phase1Outcome: labState
-        ? { seenEvidenceIds: labState.expedition.independentProofsRead }
-        : undefined,
-    });
-  });
+  const [session, setSession] = useState<Phase2SessionState>(
+    () => initialBootstrapRef.current!.initialSession,
+  );
+  const [customSeedInput, setCustomSeedInput] = useState('');
 
   // Unified Console layout & live /subroot shell input
   const [consoleViewMode, setConsoleViewMode] = useState<'unified' | 'mesa' | 'subroot'>('unified');
@@ -264,6 +354,7 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
   // Modals & side rails
   const [collectorOpen, setCollectorOpen] = useState(false);
   const [despachoOpen, setDespachoOpen] = useState(false);
+  const [mamaCentralOpen, setMamaCentralOpen] = useState(false);
   const [gatewayOpen, setGatewayOpen] = useState(false);
   const [railTab, setRailTab] = useState<'notebook' | 'novel'>('notebook');
 
@@ -349,12 +440,13 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
     }
   }, [extraTrees]);
 
-  // Persist active case session in localStorage by treeId so switching Cases preserves all progress
+  // Persist active case session in localStorage by treeId so switching Cases or reloading restores verbatim without regenerating
   useEffect(() => {
     setCaseSessionsMap((prev) => {
       const next = { ...prev, [session.treeId]: session };
       try {
         window.localStorage.setItem(CASES_STORAGE_KEY, JSON.stringify(next));
+        window.localStorage.setItem(ACTIVE_TREE_STORAGE_KEY, session.treeId);
       } catch {
         // localStorage quota optional
       }
@@ -402,7 +494,7 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
   // Keep embedded /subroot console scrolled to newest line
   useEffect(() => {
     terminalEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [labState?.terminalLines.length]);
+  }, [labState?.terminalLines.length, session.subrootLog?.length]);
 
   // Resolve local Belle Époque visual plate for current scene + semaphore
   const sceneVisual = useMemo(() => {
@@ -670,10 +762,13 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
     });
   };
 
+  const hasUnifiedExpedienteSubroot = Boolean(activeTree.virtualFiles && Object.keys(activeTree.virtualFiles).length > 0);
+
   const handleRunIntegratedLabCommand = (rawCommand: string) => {
     const cmd = rawCommand.trim();
     if (!cmd) return;
-    if (onRunLabCommand) {
+    // For built-in Phase 1 linked cases without virtualFiles, also forward to the Phase 1 shell
+    if (onRunLabCommand && !hasUnifiedExpedienteSubroot) {
       onRunLabCommand(cmd);
     }
     setSession((prev) =>
@@ -681,9 +776,17 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
         prev,
         {
           command: cmd,
-          cwd: labState?.cwd || '/subroot',
-          verifiedProofs: labState?.expedition.independentProofsRead || [],
-          neutralizedAliases: labState?.neutralizedAliases || [],
+          cwd: hasUnifiedExpedienteSubroot
+            ? prev.subrootCwd || '/subroot'
+            : labState?.cwd || '/subroot',
+          verifiedProofs: hasUnifiedExpedienteSubroot
+            ? prev.discoveredInSubrootIds || []
+            : labState?.expedition.independentProofsRead || [],
+          neutralizedAliases: hasUnifiedExpedienteSubroot
+            ? prev.subrootAliasActive === false
+              ? ['ls']
+              : []
+            : labState?.neutralizedAliases || [],
           inspectedCeroZero: labState?.guardias.inspectedCeroZero,
           day1MirrorSeen: labState?.parteAusencia.day1MirrorSeen,
           exitedSubroot: labState?.guardias.exitedSubroot,
@@ -692,6 +795,30 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
       ),
     );
     setSubrootInput('');
+  };
+
+  const handleStartNewJourneyOriginalDossier = (explicitSeed?: string) => {
+    consumeVisitMs();
+    const seedArg = (explicitSeed ?? customSeedInput).trim() || undefined;
+    const { dossier, session: nextSession } = startNewJourneyOriginalDossier({
+      previousSession: session,
+      extraTrees,
+      seed: seedArg,
+      boardSize: session.boardSize,
+    });
+    const nextExtraTrees: Record<string, StoryTreeSpec> = {
+      ...extraTrees,
+      [dossier.tree.id]: dossier.tree,
+    };
+    setExtraTrees(nextExtraTrees);
+    setSession(nextSession);
+    setCustomSeedInput('');
+    setBranchFilter(nextSession.playMode === 'multiplayer_tab' ? nextSession.assignedBranch : 'all');
+    notifyLabSync(
+      nextSession,
+      `Nueva Jornada ${nextSession.journeyNumber} · Expediente original (${dossier.seed})`,
+      nextSession.activeBranch,
+    );
   };
 
   const handleSelectTree = (treeId: string) => {
@@ -727,42 +854,26 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
     const elapsed = consumeVisitMs();
     const timedSnapshot =
       elapsed > 0 && !isAbsent
-        ? recordVisitActiveTime(session, session.currentSceneId, elapsed, 'forjar_mundo_adaptativo')
+        ? recordVisitActiveTime(session, session.currentSceneId, elapsed, 'nueva_jornada_expediente_original')
         : session;
-    const { tree: forgedTree, recommendedBoardSize, profile } = generateAdaptiveCaseFromOutcome(
-      timedSnapshot,
+    const { dossier, session: nextSession } = startNewJourneyOriginalDossier({
+      previousSession: timedSnapshot,
       extraTrees,
-    );
+      seed: customSeedInput.trim() || undefined,
+      boardSize: timingDefenseProfile.recommendedBoardSize,
+    });
     const nextExtraTrees: Record<string, StoryTreeSpec> = {
       ...extraTrees,
-      [forgedTree.id]: forgedTree,
+      [dossier.tree.id]: dossier.tree,
     };
     setExtraTrees(nextExtraTrees);
-    const nextSession = appendMarianeStepIntervention(
-      createPhase2Session({
-        treeId: forgedTree.id,
-        boardSize: recommendedBoardSize,
-        playMode: session.playMode,
-        roomCode: session.roomCode,
-        assignedBranch: session.assignedBranch,
-        phase1Outcome: {
-          seenEvidenceIds: timedSnapshot.seenEvidenceIds,
-          perfectDefense: profile.perfectDefense,
-        },
-        extraTrees: nextExtraTrees,
-      }),
-      `Mundo forjado: ${forgedTree.title} (${recommendedBoardSize}×${recommendedBoardSize})`,
-      nextExtraTrees,
-    );
-    setSession({
-      ...nextSession,
-      lastNotice: `Nuevo mundo creado desde tu registro de tiempos (${profile.totalActiveSec}s) y defensa («${profile.defenseTierLabel}»): ${forgedTree.title} · Escala ${recommendedBoardSize}×${recommendedBoardSize} · ${profile.calibratedOpBudget} ops.`,
-    });
+    setSession(nextSession);
+    setCustomSeedInput('');
     setBranchFilter(nextSession.playMode === 'multiplayer_tab' ? nextSession.assignedBranch : 'all');
     notifyLabSync(
       nextSession,
-      `Mundo adaptativo forjado (${forgedTree.title}, ${recommendedBoardSize}×${recommendedBoardSize}, foco ${BRANCH_META[profile.weakestBranch].label})`,
-      profile.weakestBranch,
+      `Nueva Jornada ${nextSession.journeyNumber} · Expediente original (${dossier.seed}, ${timingDefenseProfile.recommendedBoardSize}×${timingDefenseProfile.recommendedBoardSize})`,
+      nextSession.activeBranch,
     );
   };
 
@@ -1256,6 +1367,16 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
 
             <button
               type="button"
+              onClick={() => setMamaCentralOpen(true)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${theme.cardBorder} ${theme.cardBg} hover:opacity-85`}
+              title="Central de Alertas (t42-central-v1 · ANC-AD Andorra · CCN-CERT ES) y Biblioteca Mama Office Tomo I"
+            >
+              <Shield className="h-3.5 w-3.5 text-amber-700" />
+              <span>Central · Mama Office</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setDespachoOpen(true)}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${theme.cardBorder} ${theme.cardBg} hover:opacity-85`}
               title="Despacho GPT-OSS 20B (:17005) · Construye expedientes accesibles desde public/expedientes"
@@ -1290,22 +1411,58 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
         <section className={`rounded-2xl border p-4 shadow-sm ${theme.cardBg} ${theme.cardBorder}`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className={`text-[11px] font-semibold tracking-wide ${theme.textSecondary}`}>
-                Consola Unificada por Casos · Mesa de Cerco ↔ Laberinto /subroot
+              <div className={`flex flex-wrap items-center gap-2 text-[11px] font-semibold tracking-wide ${theme.textSecondary}`}>
+                <span>Consola Unificada por Casos · Mesa de Cerco ↔ Laberinto /subroot</span>
+                {(session.dossierSeed || activeTree.dossierSeed) && (
+                  <span className="rounded border border-amber-700/35 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-900 dark:text-amber-300">
+                    Jornada {session.journeyNumber} · Semilla: {session.dossierSeed || activeTree.dossierSeed}
+                  </span>
+                )}
               </div>
               <p className={`mt-0.5 text-xs ${theme.textSecondary}`}>
                 {caseLabBridge.subrootHint}
-                {labState && (
+                {' '}· Ruta activa:{' '}
+                <code className="font-mono font-semibold">
+                  {hasUnifiedExpedienteSubroot ? session.subrootCwd || '/subroot' : labState?.cwd || '/subroot'}
+                </code>
+                {typeof session.opBudgetRemaining === 'number' && typeof session.opBudgetMax === 'number' ? (
                   <>
-                    {' '}
-                    · Ruta activa: <code className="font-mono font-semibold">{labState.cwd}</code> · Margen{' '}
+                    {' '}· Presupuesto del expediente:{' '}
+                    <span className="font-mono font-semibold tabular-nums">
+                      {session.opBudgetRemaining}/{session.opBudgetMax}
+                    </span>{' '}
+                    ops
+                  </>
+                ) : labState ? (
+                  <>
+                    {' '}· Margen{' '}
                     <span className="font-mono font-semibold tabular-nums">{labState.expedition.opBudget}</span> ops
                   </>
-                )}
+                ) : null}
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={customSeedInput}
+                  onChange={(e) => setCustomSeedInput(e.target.value)}
+                  placeholder="Semilla opcional..."
+                  aria-label="Semilla opcional para nueva jornada"
+                  className={`w-36 rounded-lg border px-2.5 py-1.5 font-mono text-xs ${theme.cardBorder} ${theme.subtleBg} ${theme.textPrimary}`}
+                />
+                <button
+                  type="button"
+                  onClick={() => handleStartNewJourneyOriginalDossier()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-semibold text-amber-50 transition hover:bg-stone-800 whitespace-nowrap shrink-0"
+                  title="Solo una nueva jornada genera otro expediente original; restaurar una partida conserva exactamente lo sucedido"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                  <span>Nueva Jornada</span>
+                </button>
+              </div>
+
               <div className={`inline-flex items-center rounded-lg border p-0.5 text-xs ${theme.cardBorder} ${theme.subtleBg}`}>
                 {(
                   [
@@ -1658,15 +1815,24 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
                     </h2>
                   </div>
 
-                  {labState && (
-                    <div className={`text-right font-mono text-[11px] tabular-nums ${theme.textSecondary}`}>
-                      <div>pwd: {labState.cwd}</div>
-                      <div>
-                        Alias ls: {labState.neutralizedAliases.includes('ls') ? 'neutralizado' : 'activo'} · Pruebas:{' '}
-                        {labState.expedition.independentProofsRead.join(', ') || 'ninguna'}
-                      </div>
+                  <div className={`text-right font-mono text-[11px] tabular-nums ${theme.textSecondary}`}>
+                    <div>pwd: {hasUnifiedExpedienteSubroot ? session.subrootCwd || '/subroot' : labState?.cwd || '/subroot'}</div>
+                    <div>
+                      Alias ls:{' '}
+                      {hasUnifiedExpedienteSubroot
+                        ? session.subrootAliasActive === false
+                          ? 'neutralizado'
+                          : 'activo'
+                        : labState?.neutralizedAliases.includes('ls')
+                          ? 'neutralizado'
+                          : 'activo'}{' '}
+                      · En cuaderno:{' '}
+                      {(hasUnifiedExpedienteSubroot
+                        ? session.discoveredInSubrootIds || []
+                        : labState?.expedition.independentProofsRead || []
+                      ).join(', ') || 'ninguna'}
                     </div>
-                  )}
+                  </div>
                 </div>
 
                 {/* Contextual 1-click commands for the active Case + active Branch */}
@@ -1691,6 +1857,13 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
                   </button>
                   <button
                     type="button"
+                    onClick={() => handleRunIntegratedLabCommand('unalias ls')}
+                    className={`rounded-lg border px-2.5 py-1.5 font-mono text-xs transition ${theme.cardBorder} ${theme.subtleBg} hover:border-amber-700`}
+                  >
+                    unalias ls
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleRunIntegratedLabCommand('volver_campamento')}
                     className={`rounded-lg border px-2.5 py-1.5 font-mono text-xs transition ${theme.cardBorder} ${theme.subtleBg} hover:border-amber-700`}
                   >
@@ -1704,7 +1877,32 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
                     consoleViewMode === 'subroot' ? 'max-h-[460px]' : 'max-h-60'
                   }`}
                 >
-                  {labState && labState.terminalLines.length > 0 ? (
+                  {hasUnifiedExpedienteSubroot ? (
+                    session.subrootLog && session.subrootLog.length > 0 ? (
+                      session.subrootLog.slice(consoleViewMode === 'subroot' ? -36 : -14).map((entry) => (
+                        <div
+                          key={entry.id}
+                          className={`whitespace-pre-wrap py-0.5 ${
+                            entry.type === 'command'
+                              ? 'font-semibold text-[#e7c47a]'
+                              : entry.type === 'error'
+                                ? 'text-rose-300'
+                                : entry.type === 'clue'
+                                  ? 'text-emerald-300'
+                                  : 'text-[#d4cfc0]'
+                          }`}
+                        >
+                          {entry.text}
+                        </div>
+                      ))
+                    ) : (
+                      <div className="text-stone-400">
+                        Laboratorio aislado listo para este expediente ({session.dossierSeed || activeTree.dossierSeed}).
+                        Ejecuta <code>ls</code>, <code>alias</code>, <code>unalias ls</code> o cualquiera de los
+                        comandos del caso arriba para descubrir pruebas y sumarlas al cuaderno unificado.
+                      </div>
+                    )
+                  ) : labState && labState.terminalLines.length > 0 ? (
                     labState.terminalLines.slice(consoleViewMode === 'subroot' ? -36 : -14).map((entry) => (
                       <div
                         key={entry.id}
@@ -1740,13 +1938,13 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
                 >
                   <div className="flex flex-1 items-center gap-2 rounded-lg border border-stone-700 bg-[#161b17] px-3 py-2 font-mono text-xs text-[#f3eddc]">
                     <span className="shrink-0 text-amber-300">
-                      {labState?.cwd || '/subroot'}$
+                      {hasUnifiedExpedienteSubroot ? session.subrootCwd || '/subroot' : labState?.cwd || '/subroot'}$
                     </span>
                     <input
                       type="text"
                       value={subrootInput}
                       onChange={(e) => setSubrootInput(e.target.value)}
-                      placeholder="Ejecuta un comando real en /subroot (ls, alias, cat folio_vivo.txt, unalias ls)..."
+                      placeholder="Ejecuta un comando en /subroot (ls, alias, unalias ls, cat <archivo>, sha256sum <archivo>)..."
                       className="w-full bg-transparent text-[#f3eddc] placeholder:text-stone-500 focus:outline-none"
                     />
                   </div>
@@ -1881,12 +2079,18 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
                                 className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
                                   alreadyApplied
                                     ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 opacity-70'
-                                    : selectedEvidenceId === evId
-                                      ? 'border-amber-700 bg-amber-800 text-amber-50'
-                                      : `${theme.cardBorder} ${theme.cardBg} hover:border-amber-700`
+                                    : ev.mimetic
+                                      ? 'border-rose-500/45 bg-rose-500/10 text-rose-800 dark:text-rose-200 hover:border-rose-600'
+                                      : selectedEvidenceId === evId
+                                        ? 'border-amber-700 bg-amber-800 text-amber-50'
+                                        : `${theme.cardBorder} ${theme.cardBg} hover:border-amber-700`
                                 }`}
                               >
-                                {alreadyApplied ? `✓ ${ev.code}` : `Rodear con ${ev.code}`}
+                                {alreadyApplied
+                                  ? `✓ ${ev.code}`
+                                  : ev.mimetic
+                                    ? `Eco ${ev.code} (no sustituye recibo)`
+                                    : `Rodear con ${ev.code}`}
                               </button>
                             );
                           })}
@@ -2390,6 +2594,17 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
                   ))}
                 </div>
               )}
+
+              {activeTree.despachoMeta?.ficha && (
+                <details className={`mt-4 rounded-xl border p-3 text-xs ${theme.cardBorder} ${theme.subtleBg}`}>
+                  <summary className="cursor-pointer select-none font-semibold">
+                    Ficha de procedencia · {activeTree.despachoMeta.ficha.nombre} ({activeTree.despachoMeta.ficha.territorio})
+                  </summary>
+                  <pre className={`mt-2 whitespace-pre-wrap font-mono text-[11px] leading-relaxed ${theme.textSecondary}`}>
+                    {formatearFichaProcedencia(activeTree.despachoMeta.ficha)}
+                  </pre>
+                </details>
+              )}
             </div>
 
             {/* Free Consultation & Model Transparency */}
@@ -2515,9 +2730,9 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
                 <div className="mt-0.5 font-serif text-lg font-semibold">{defenseSummary.label}</div>
                 <p className={`text-xs ${theme.textSecondary}`}>
                   Tiempo activo: <strong className="font-mono">{timingDefenseProfile.totalActiveSec}s</strong> (pausas de
-                  Ausencia excluidas) · Ritmo: <strong>{timingDefenseProfile.rhythmLabel}</strong> · Cotejos:{' '}
+                  Ausencia excluidas; una pausa o un tiempo de respuesta nunca demuestran engaño) · Cotejos:{' '}
                   <strong className="font-mono">{timingDefenseProfile.revisitsCount}</strong> (revisar nunca resta
-                  perfección).
+                  perfección). Pruebas ficticias de laboratorio aislado (cero datos personales).
                 </p>
               </div>
             </div>
@@ -2544,26 +2759,31 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
             )}
           </div>
 
-          {/* World & Case Generator driven by Timing & Case Defense */}
+          {/* New Journey Original Dossier Generator driven by Player Decisions */}
           <div className={`flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4 ${theme.cardBorder} ${theme.subtleBg}`}>
             <div className="max-w-3xl space-y-1">
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>Siguiente mundo generado por tus resultados</span>
+                <span>Nueva Jornada · Expediente original guiado por tus decisiones</span>
                 <span className="font-mono opacity-80">
                   · {timingDefenseProfile.recommendedBoardSize}×{timingDefenseProfile.recommendedBoardSize} ·{' '}
-                  {timingDefenseProfile.calibratedOpBudget} ops
+                  Jornada {session.journeyNumber + 1}
                 </span>
               </div>
-              <div className="font-serif text-base font-semibold">{timingDefenseProfile.worldArchetype}</div>
-              <p className={`text-xs leading-relaxed ${theme.textSecondary}`}>{timingDefenseProfile.worldRationale}</p>
+              <div className="font-serif text-base font-semibold">
+                Hechos verificables primero → Árbol narrativo después (Puck · Miniyo.v2 · Mariane)
+              </div>
+              <p className={`text-xs leading-relaxed ${theme.textSecondary}`}>
+                Solo al iniciar una nueva jornada se genera otro expediente original con semilla propia, evidencias y
+                rutas nuevas. Restaurar una partida guardada conserva exactamente lo sucedido.
+              </p>
               <div className={`flex flex-wrap gap-3 pt-1 font-mono text-[11px] ${theme.textSecondary}`}>
                 {INVARIANT_BRANCHES.map((b) => (
                   <span key={b}>
                     {BRANCH_META[b].shortCode}: {timingDefenseProfile.branchDurationsSec[b]}s
                   </span>
                 ))}
-                <span>· Repo exclusivo: labyrinth.t42.pro (independiente de fox.t42.pro)</span>
+                <span>· Repo exclusivo: labyrinth.t42.pro (Fox and Hounds sin cambios)</span>
               </div>
             </div>
 
@@ -2573,7 +2793,7 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
               className="inline-flex items-center gap-2 rounded-xl bg-stone-900 px-4 py-2.5 text-xs font-semibold text-amber-50 transition hover:bg-stone-800 whitespace-nowrap shrink-0"
             >
               <Wand2 className="h-4 w-4 text-amber-300" />
-              <span>Crear mundo y caso desde estos resultados</span>
+              <span>Iniciar Nueva Jornada (expediente original)</span>
             </button>
           </div>
         </footer>
@@ -2623,6 +2843,36 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
         onSelectTree={handleSelectTree}
       />
 
+      <MamaCentralModal
+        open={mamaCentralOpen}
+        onClose={() => setMamaCentralOpen(false)}
+        existingTrees={{ ...BUILTIN_STORY_TREES, ...extraTrees }}
+        onOpenTreeInConsole={(tree, recommendedBoardSize = 9, customNotice) => {
+          const nextExtra = { ...extraTrees, [tree.id]: tree };
+          setExtraTrees(nextExtra);
+          const nextSession = appendMarianeStepIntervention(
+            createPhase2Session({
+              treeId: tree.id,
+              boardSize: recommendedBoardSize,
+              playMode: session.playMode,
+              roomCode: session.roomCode,
+              assignedBranch: session.assignedBranch,
+              extraTrees: nextExtra,
+            }),
+            `Expediente abierto desde Central · Mama Office: ${tree.title}`,
+            nextExtra,
+          );
+          setSession({
+            ...nextSession,
+            lastNotice:
+              customNotice ||
+              `Expediente «${tree.title}» cargado en la consola unificada (/subroot + Mesa de Cerco).`,
+          });
+          setBranchFilter(nextSession.playMode === 'multiplayer_tab' ? nextSession.assignedBranch : 'all');
+          notifyLabSync(nextSession, `Mama Office / Central abierto (${tree.title})`, nextSession.activeBranch);
+        }}
+      />
+
       <PortableGatewayModal
         open={gatewayOpen}
         onClose={() => setGatewayOpen(false)}
@@ -2630,7 +2880,10 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
         extraTrees={extraTrees}
         insertCoin={insertCoin}
         onChangeInsertCoin={setInsertCoin}
-        onImportSession={(imported, notice) => {
+        onImportSession={(imported, notice, restoredTree) => {
+          if (restoredTree) {
+            setExtraTrees((prev) => ({ ...prev, [restoredTree.id]: restoredTree }));
+          }
           setSession({ ...imported, lastNotice: notice });
           setGatewayOpen(false);
         }}

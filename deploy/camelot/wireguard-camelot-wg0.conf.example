@@ -1,0 +1,27 @@
+# ==============================================================================
+# wireguard-camelot-wg0.conf.example — Extremo CAMELOT (192.99.35.15 · OVH BHS)
+#
+# Destino en Camelot:
+#   /etc/wireguard/wg0.conf  (permisos obligatorios: chmod 600)
+#
+# Generar claves en Camelot (NUNCA subir la clave privada a Git):
+#   sudo bash deploy/camelot/provision-camelot.sh --wireguard-keys
+#
+# Arrancar en Camelot:
+#   sudo systemctl enable --now wg-quick@wg0
+#   sudo wg show
+# ==============================================================================
+
+[Interface]
+Address = 10.42.0.1/24
+ListenPort = 51820
+# Sustituye por el contenido de /etc/wireguard/camelot.key
+PrivateKey = <PEGAR_CLAVE_PRIVADA_DE_CAMELOT>
+# MTU conservador para evitar fragmentacion entre OVH BHS y enlaces residenciales/fibra
+MTU = 1420
+
+[Peer]
+# Excalibur (servidor local bare-metal · inicia conexion saliente sin abrir puertos en router)
+# Sustituye por el contenido de /etc/wireguard/excalibur.pub
+PublicKey = <PEGAR_CLAVE_PUBLICA_DE_EXCALIBUR>
+AllowedIPs = 10.42.0.2/32
