@@ -8,7 +8,8 @@
 #     netboot OVH, espacio en /boot y /var, estado de SELinux y version actual.
 #   - --download prepara Fedora 44 al dia, respalda /etc, instala plugins dnf5
 #     y descarga la transaccion offline de Fedora 45 (updates-testing).
-#     NUNCA ejecuta reboot automaticamente: te avisa para abrir primero IPMI OVH.
+#     NUNCA ejecuta reboot automaticamente (KS-1 no tiene IPMI; confirma primero
+#     que sshd/red estan intactos y ten a mano OVH Modo Rescue).
 #   - --post-check valida el arranque real en Fedora 45, activa opcionalmente
 #     updates-testing (--enable-testing), limpia el cache offline y revisa AVC.
 #
@@ -67,9 +68,12 @@ check_fedora_basics() {
   boot_mb="$(df -Pm /boot 2>/dev/null | awk 'NR==2 {print $4}' || echo 0)"
   var_mb="$(df -Pm /var 2>/dev/null | awk 'NR==2 {print $4}' || echo 0)"
 
+  local sshd_state
+  sshd_state="$(systemctl is-enabled sshd 2>/dev/null || echo 'desconocido')"
   echo "[INFO] Release actual : ${release}"
   echo "[INFO] Kernel activo  : ${kernel}"
   echo "[INFO] SELinux        : ${selinux_mode}"
+  echo "[INFO] sshd enabled   : ${sshd_state} (CRITICO en KS-1 sin IPMI)"
   echo "[INFO] Libre en /boot : ${boot_mb} MB (recomendado >= 350 MB)"
   echo "[INFO] Libre en /var  : ${var_mb} MB (recomendado >= 4096 MB)"
 
@@ -153,13 +157,15 @@ run_download() {
 
   echo ""
   echo "=============================================================================="
-  echo "  LISTO PARA EL REINICIO OFFLINE HACIA FEDORA ${TARGET_VER} (TESTING)"
+  echo "  LISTO PARA EL REINICIO OFFLINE HACIA FEDORA ${TARGET_VER} (TESTING) · KS-1"
   echo "=============================================================================="
-  echo "  1. Abre primero la consola IPMI / KVM-over-IP en OVH Manager (192.99.35.15)."
-  echo "  2. Ejecuta manualmente:"
+  echo "  AVISO KS-1 (sin IPMI): revisa arriba que NO se borran openssh-server ni red."
+  echo "  1. En tu equipo local, deja vigilando: ping 192.99.35.15"
+  echo "  2. Ejecuta manualmente en Camelot:"
   echo "       sudo dnf system-upgrade reboot"
   echo "  3. Cuando vuelva SSH (4-8 min), verifica y consolida con:"
   echo "       sudo bash deploy/camelot/upgrade-f44-to-f45.sh --post-check --enable-testing"
+  echo "  (Si SSH no vuelve tras 15 min: OVH Manager -> camelot.1wise.es -> Modo rescue)"
   echo "=============================================================================="
 }
 

@@ -6,9 +6,9 @@ CAMELOT(8)          Manual de Sysadmin t42.pro · Hierro Puro          CAMELOT(8
 
 ## NOMBRE
 
-**camelot** — fortaleza bare-metal de **OVH East Canada (Beauharnois, BHS)** en **`192.99.35.15`**, migrada de **Fedora 44 → Fedora 45 (`testing`)**, que sirve sobre hierro puro (cero Docker) a **`labyrinth.t42.pro`** y **`fox.malapina.es`** detrás de **Nginx + Certbot**, con **SELinux en `Enforcing`** y un túnel cifrado **WireGuard (`wg0`)** hacia **Excalibur**.
+**camelot** (`camelot.1wise.es` / `ns5022036.ip-192-99-35.net`) — fortaleza bare-metal **OVH KS-1 (Intel Xeon-D 1520 · 500 Mbps · BHS2 / T02B14, East Canada)** en **`192.99.35.15`** e IPv6 **`2607:5300:60:4a0f::1/128`**, migrada de **Fedora 44 → Fedora 45 (`testing`)**, que sirve sobre hierro puro (cero Docker) a **`labyrinth.t42.pro`** y **`fox.malapina.es`** detrás de **Nginx + Certbot**, con **SELinux en `Enforcing`** y un túnel cifrado **WireGuard (`wg0`)** hacia **Excalibur**.
 
-> *"Si un servidor en Canadá y otro en Andorra no pueden tomarse un té juntos por UDP 51820 sin despertar al cortafuegos, no merece llamarse Camelot."*
+> *"Si un Xeon-D en Beauharnois y Excalibur en Andorra no pueden tomarse un té juntos por UDP 51820 sin despertar al cortafuegos, no merece llamarse Camelot."*
 > — Nota al margen del libro de guardia de La Finca.
 
 ---
@@ -16,12 +16,13 @@ CAMELOT(8)          Manual de Sysadmin t42.pro · Hierro Puro          CAMELOT(8
 ## SINOPSIS
 
 ```bash
-# 0. FASE CERO (obligatoria en OVH): subir de Fedora 44 a Fedora 45 (testing)
+# 0. FASE CERO (obligatoria en KS-1): subir de Fedora 44 a Fedora 45 (testing) sin IPMI
 sudo bash deploy/camelot/upgrade-f44-to-f45.sh --precheck     # diagnóstico seguro (solo lectura)
 sudo bash deploy/camelot/upgrade-f44-to-f45.sh --download     # baja F45 testing, NO reinicia solo
-# (Abre antes la consola IPMI/KVM de OVH y lanza el reboot offline cuando estés mirando)
+# (KS-1 no tiene IPMI: revisa que openssh-server/NetworkManager siguen intactos y lanza reboot)
 sudo dnf system-upgrade reboot
-sudo bash deploy/camelot/upgrade-f44-to-f45.sh --post-check   # valida F45, updates-testing y SELinux
+# (Espera 4-8 min vigilando 'ping 192.99.35.15'; red de seguridad: OVH Modo Rescue)
+sudo bash deploy/camelot/upgrade-f44-to-f45.sh --post-check --enable-testing
 
 # 1. Aprovisionamiento completo en Fedora 45 testing (Nginx + systemd + sysctl + directorio Fox)
 sudo bash deploy/camelot/provision-camelot.sh --all
@@ -110,45 +111,45 @@ sudo bash deploy/camelot/update-camelot.sh
 
 ## DNS PREVIO (ANTES DE LANZAR CERTBOT)
 
-Antes de pedir certificados a Let's Encrypt, confirma que los registros DNS apuntan a **`192.99.35.15`**:
+Antes de pedir certificados a Let's Encrypt, confirma que los registros DNS apuntan a **`192.99.35.15`** (IPv4) y, si activas dual-stack, a **`2607:5300:60:4a0f::1`** (IPv6):
 
 ```text
-Tipo  Nombre               Valor          TTL
-A     labyrinth.t42.pro    192.99.35.15   300
-A     fox.malapina.es      192.99.35.15   300
+Tipo  Nombre               Valor                    TTL
+A     camelot.1wise.es     192.99.35.15             300
+AAAA  camelot.1wise.es     2607:5300:60:4a0f::1     300
+A     labyrinth.t42.pro    192.99.35.15             300
+AAAA  labyrinth.t42.pro    2607:5300:60:4a0f::1     300
+A     fox.malapina.es      192.99.35.15             300
+AAAA  fox.malapina.es      2607:5300:60:4a0f::1     300
 ```
 
-*(Opcional pero muy elegante en el Panel de OVH → Bare Metal → IP → Reverse DNS: apunta el rDNS de `192.99.35.15` a `camelot.t42.pro` o `labyrinth.t42.pro`.)*
+*(En OVHcloud Manager → Bare Metal → `camelot.1wise.es` → IP: configura el rDNS de `192.99.35.15` a `camelot.1wise.es`.)*
 
 Comprueba la propagación desde tu terminal antes de lanzar Certbot:
 
 ```bash
-dig +short A labyrinth.t42.pro
-dig +short A fox.malapina.es
-# Ambos deben devolver: 192.99.35.15
+dig +short A labyrinth.t42.pro fox.malapina.es camelot.1wise.es
+dig +short AAAA labyrinth.t42.pro fox.malapina.es camelot.1wise.es
 ```
 
 ---
 
-## FASE 0 — SALTO DE FEDORA 44 A FEDORA 45 (`testing`) EN OVH BARE-METAL
+## FASE 0 — SALTO DE FEDORA 44 A FEDORA 45 (`testing`) EN OVH KS-1 (SIN IPMI)
 
-> **¡Atención, comandante!** OVH te ha servido un bare-metal con **Fedora 44**, pero nosotros jugamos en **Fedora 45 (`testing`)**. Haz esto **antes** de instalar Nginx o clonar repositorios, con la consola **IPMI / KVM-over-IP de OVH abierta en otra pestaña** por si el reinicio *offline* pide cariño.
+> **Nota real del hierro (`camelot.1wise.es` · KS-1 · BHS2/T02B14)**:
+> - **Buenas noticias**: Tu servidor ya tiene **Modo de arranque: ● Disco duro** activo (no usa netboot OVH).
+> - **Aviso importante de KS-1**: **Este modelo NO dispone de IPMI/KVM**, pero sí tiene **OVH Modo Rescue**. Por eso verificamos `sshd`, la configuración de red y la lista exacta de paquetes antes de lanzar `dnf system-upgrade reboot`.
 
-### 0.1. La trampa clásica de OVH: ¿kernel de disco local o kernel netboot OVH?
-
-Algunos servidores bare-metal de OVH arrancan por defecto con un kernel propietario de OVH por red (`uname -r` acaba en `-grs-ipv6-64` o `-xxxx-std-ipv6-64`). Con un kernel netboot OVH, `dnf system-upgrade` **no cargará el kernel Fedora 45 del disco**.
+### 0.1. Comprobación de kernel de disco local y red persistente (sin IPMI)
 
 ```bash
 uname -r
 cat /etc/fedora-release
+systemctl is-enabled sshd NetworkManager || true
 sudo grubby --info=ALL | grep -E '^(index|kernel|title)='
 ```
 
-- **Si `uname -r` contiene `.fc44.`**: ¡Perfecto! Arrancas con kernel estándar de Fedora en disco local. Sigue adelante.
-- **Si `uname -r` NO contiene `.fc44.` (ej. `-xxxx-std-ipv6-64`)**:
-  1. Instala el kernel de Fedora si falta: `sudo dnf install -y kernel kernel-core kernel-modules`
-  2. Entra en **OVHcloud Manager → Bare Metal → Camelot → Boot** y selecciona **"Boot from the hard disk"**.
-  3. Reinicia (`sudo reboot`) y vuelve a verificar `uname -r` antes del salto a 45.
+- **Confirmado**: `uname -r` debe incluir `.fc44.` y `sshd` debe aparecer como `enabled`. Si por cualquier motivo OVH hubiese cargado otro kernel, verifica **Modo de arranque: Disco duro** en el panel antes de continuar.
 
 ### 0.2. Pre-vuelo automático (modo solo lectura)
 
@@ -191,16 +192,17 @@ sudo bash deploy/camelot/upgrade-f44-to-f45.sh --download
 
 > **Truco de guardia**: Si algún paquete menor bloquea la resolución en la rama `testing`, revisa la salida antes de aceptar `--allowerasing` (nunca permitas que borre `openssh-server`, `systemd`, `kernel` o `NetworkManager`).
 
-### 0.5. Reinicio *offline* hacia Fedora 45
+### 0.5. Reinicio *offline* hacia Fedora 45 (vigilancia ciega en KS-1 + salvavidas Modo Rescue)
 
-1. Abre **OVH Manager → Camelot → IPMI / KVM** (para ver la barra de progreso de `dnf5` en directo mientras SSH está caído).
-2. Lanza el reinicio *offline*:
+1. Confirma en la salida de `--download` que **NO** se desinstalan `openssh-server`, `NetworkManager`, `systemd` ni `kernel`.
+2. Desde tu ordenador local, deja corriendo un ping continuo en otra ventana: `ping 192.99.35.15` (verás 2 reinicios breves: primero entra al target *offline* de `dnf5`, aplica los paquetes y reinicia de nuevo ya en Fedora 45).
+3. Lanza el reinicio *offline* en Camelot:
 
 ```bash
 sudo dnf system-upgrade reboot
 ```
 
-Ve a prepararte un té (suele tardar 4–8 minutos en bare-metal NVMe). Cuando el prompt de SSH vuelva a responder:
+Ve a prepararte un té (suele tardar 4–8 minutos en bare-metal). **Si pasados 15 minutos no vuelve SSH**: entra en **OVH Manager → `camelot.1wise.es` → `Modo rescue`**, arranca el Rescue por SSH, monta tu disco raíz en `/mnt` y revisa `journalctl -D /mnt/var/log/journal -b -1` o `/mnt/var/log/dnf5.log` para reparar al instante y volver a **Disco duro**.
 
 ### 0.6. Post-chequeo en Fedora 45 (`testing`)
 

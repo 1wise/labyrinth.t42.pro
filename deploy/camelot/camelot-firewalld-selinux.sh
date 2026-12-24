@@ -62,10 +62,13 @@ if command -v firewall-cmd >/dev/null 2>&1; then
   run_cmd firewall-cmd --permanent --zone="${ZONE}" --remove-port=7860/tcp
   run_cmd firewall-cmd --permanent --zone="${ZONE}" --remove-port=17001-17006/tcp
 
-  # Cinturon y tirantes: rechazo explicito entrante en zona publica
+  # Cinturon y tirantes: rechazo explicito entrante en zona publica (IPv4 e IPv6)
   run_cmd firewall-cmd --permanent --zone="${ZONE}" --add-rich-rule='rule family="ipv4" port port="3000" protocol="tcp" reject'
   run_cmd firewall-cmd --permanent --zone="${ZONE}" --add-rich-rule='rule family="ipv4" port port="7860" protocol="tcp" reject'
   run_cmd firewall-cmd --permanent --zone="${ZONE}" --add-rich-rule='rule family="ipv4" port port="17001-17006" protocol="tcp" reject'
+  run_cmd firewall-cmd --permanent --zone="${ZONE}" --add-rich-rule='rule family="ipv6" port port="3000" protocol="tcp" reject'
+  run_cmd firewall-cmd --permanent --zone="${ZONE}" --add-rich-rule='rule family="ipv6" port port="7860" protocol="tcp" reject'
+  run_cmd firewall-cmd --permanent --zone="${ZONE}" --add-rich-rule='rule family="ipv6" port port="17001-17006" protocol="tcp" reject'
 
   run_cmd firewall-cmd --reload
 else
