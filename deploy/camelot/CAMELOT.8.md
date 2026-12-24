@@ -37,7 +37,13 @@ sudo certbot --nginx -d labyrinth.t42.pro -d fox.malapina.es -m jeeves@t42.pro -
 # 4. Generar claves WireGuard in situ (umask 077, jamás en Git)
 sudo bash deploy/camelot/provision-camelot.sh --wireguard-keys
 
-# 5. Actualización live desde Git (en Camelot y en Excalibur por separado)
+# 5. Fabrica KVM/QEMU en SSD (CERO Docker): VM Fedora general + VM Psicodelica
+sudo bash deploy/camelot/camelot-kvm-ssd.sh --check-vt
+sudo bash deploy/camelot/camelot-kvm-ssd.sh --install-kvm --apply
+sudo bash deploy/camelot/camelot-kvm-ssd.sh --create-fedora-general --apply
+sudo bash deploy/camelot/camelot-kvm-ssd.sh --create-psicodelica --apply
+
+# 6. Actualización live desde Git (en Camelot y en Excalibur por separado)
 sudo bash deploy/camelot/update-camelot.sh
 ```
 
@@ -380,6 +386,80 @@ Si Excalibur está apagado, `/api/ai/local-health` indicará con calma que los n
 
 ---
 
+## FASE 5 — FÁBRICA KVM/QEMU EN SSD (CERO DOCKER): FEDORA GENERAL + VM PSICODÉLICA
+
+> **Aviso de pureza bare-metal**: En Camelot **NO se usa Docker** (el antiguo directorio `deploy/ovh-baremetal/` queda como reliquia histórica que no se instala aquí). Aprovechamos el **SSD** y la virtualización por hardware **Intel VT-x del Xeon-D 1520** mediante **KVM / QEMU / `libvirt`**, con discos `qcow2` *thin-provisioned* sobre imagen base (*backing file*), `discard=unmap` + `fstrim.timer` para mimar el SSD, y *snapshots* instantáneos.
+
+### 5.1. Arquitectura de imágenes en SSD (`/var/lib/libvirt/images/`)
+
+```text
+/var/lib/libvirt/images/
+├── base/
+│   └── fedora-cloud-base.qcow2          (Imagen dorada solo lectura · 1 copia en SSD)
+├── fedora-general/
+│   ├── camelot-fedora-gen.qcow2         (Overlay 30G · VM 1: Fedora general · 2 vCPU / 4 GB)
+│   └── camelot-fedora-gen-seed.iso      (cloud-init · solo clave SSH)
+└── psicodelica/
+    ├── camelot-psicodelica.qcow2        (Overlay 20G · VM 2: VM Psicodélica /subroot · 2 vCPU / 2 GB)
+    └── camelot-psicodelica-seed.iso     (cloud-init · usuario 'angelito' + /subroot + snapshot)
+```
+
+### 5.2. Instalar KVM + TRIM del SSD y levantar ambas VMs
+
+```bash
+# 1. Comprobar VT-x (/dev/kvm) y espacio SSD
+sudo bash deploy/camelot/camelot-kvm-ssd.sh --check-vt
+
+# 2. Instalar qemu-kvm, libvirt, virt-install, cloud-utils y activar fstrim.timer
+sudo bash deploy/camelot/camelot-kvm-ssd.sh --install-kvm --apply
+
+# 3. Descargar la imagen oficial Fedora Cloud Base (x86_64 qcow2) a la carpeta base del SSD
+#    (obtén el enlace vigente de https://fedoraproject.org/cloud/download/)
+sudo curl -fL -o /var/lib/libvirt/images/base/fedora-cloud-base.qcow2 \
+  <URL_OFICIAL_FEDORA_CLOUD_BASE_X86_64_QCOW2>
+
+# 4. Crear VM 1: Fedora General (t42admin · 2 vCPU · 4 GB RAM · 30 GB thin SSD)
+sudo bash deploy/camelot/camelot-kvm-ssd.sh --create-fedora-general --apply
+
+# 5. Crear VM 2: La Máquina Virtual Psicodélica (angelito · /subroot · 2 vCPU · 2 GB RAM)
+sudo bash deploy/camelot/camelot-kvm-ssd.sh --create-psicodelica --apply
+```
+
+### 5.3. Snapshot dorado y reseteo en 1 segundo de la VM Psicodélica
+
+Cuando `camelot-psicodelica` haya arrancado y completado `cloud-init` (~30 segundos), saca su fotografía virgen **`clean-tea-zero`**:
+
+```bash
+# Ver IPs internas NAT de tus dos VMs (o entrar por consola serie sin red)
+sudo virsh list --all
+sudo virsh domifaddr camelot-fedora-gen
+sudo virsh domifaddr camelot-psicodelica
+# Consola serie directa (salir con Ctrl+]):
+# sudo virsh console camelot-psicodelica
+
+# Fijar snapshot dorado de la VM Psicodélica
+sudo virsh snapshot-create-as camelot-psicodelica clean-tea-zero \
+  "Estado virgen de la VM psicodelica (/subroot limpio)"
+
+# ¿Un jugador desarmó el espejo o llenó el laberinto? Vuelta a cero en 1 segundo:
+sudo bash deploy/camelot/camelot-kvm-ssd.sh --reset-psicodelica --apply
+```
+
+*(Acceso SSH cómodo desde tu portátil a cualquiera de las VMs sin abrirles puertos públicos, saltando por Camelot: `ssh -J root@192.99.35.15 angelito@<IP_NAT_PSICODELICA>`.)*
+
+### 5.4. Dimensionado real para 5–10 usuarios simultáneos (KS-1 · Xeon-D 1520)
+
+Para una carga máxima prevista de **5 a 10 usuarios concurrentes**, el Xeon-D 1520 (4 núcleos / 8 hilos · 500 Mbps · SSD) va sobradísimo sin necesidad de clústeres ni contenedoras:
+
+| Bloque | Presupuesto típico | Comportamiento con 5–10 usuarios |
+| ------ | ------------------ | -------------------------------- |
+| Host Fedora 45 + Nginx + `labyrinth.t42.pro` + `fox.malapina.es` | ~300–450 MB RAM · <5 % CPU | Respuesta instantánea en HTTPS/HTTP2 y modo 100 % IA-less |
+| VM 1 · `camelot-fedora-gen` (KVM SSD) | 2 vCPU · 4 GB RAM · 30 GB *thin* | Margen cómodo para laboratorio general y compilaciones |
+| VM 2 · `camelot-psicodelica` (KVM SSD) | 2 vCPU · 2 GB RAM · 20 GB *thin* | `/subroot` aislado para hasta 10 sesiones SSH y *reset* en 1 s |
+| Túnel WireGuard `wg0` → Excalibur | UDP `51820` · MTU `1420` | Cifrado despreciable en CPU; el cuello real son solo las colas de inferencia en Excalibur (timeout Nginx 600 s cubre picos sin `504`) |
+
+---
+
 ## FLUJO GIT DIARIO (AI STUDIO → GITHUB → EXCALIBUR & CAMELOT)
 
 ```bash
@@ -430,4 +510,5 @@ sudo wg show wg0 latest-handshakes
 - `deploy/camelot/upgrade-f44-to-f45.sh` — Asistente paso a paso Fedora 44 → Fedora 45 (`testing`).
 - `deploy/camelot/provision-camelot.sh` — Aprovisionador modular bare-metal de Camelot.
 - `deploy/camelot/camelot-firewalld-selinux.sh` — Cortafuegos `firewalld` y contextos SELinux (`--apply`).
+- `deploy/camelot/camelot-kvm-ssd.sh` — Fábrica KVM/QEMU en SSD (CERO Docker): VM Fedora general + VM Psicodélica con *snapshots*.
 - `deploy/camelot/update-camelot.sh` — Actualización live desde Git con verificación de salud.

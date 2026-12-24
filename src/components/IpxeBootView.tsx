@@ -37,7 +37,9 @@ import {
 import { assessDeliriumState, distortTextForDelirium } from '../engine/delirium';
 import { resolvePasarelaContent } from '../engine/worldContent';
 import type { EntryTrack, FoxBookBundle, GameState } from '../types/game';
+import type { ActiveSquadSelection } from '../types/teams';
 import { NoviceIpxeVmEmulator } from './NoviceIpxeVmEmulator';
+import { SysadminSquadPanel } from './SysadminSquadPanel';
 
 interface IpxeBootViewProps {
   state: GameState;
@@ -52,6 +54,9 @@ interface IpxeBootViewProps {
   onUnlockRecipeFromEmulator: () => void;
   onConnectSshToSubroot: () => void;
   onEnterNoviceWeb: () => void;
+  activeSquad?: ActiveSquadSelection | null;
+  onAttachSquad?: (squad: ActiveSquadSelection) => void;
+  onLaunchSquadRoom?: (squad: ActiveSquadSelection) => void;
 }
 
 type PasarelaTab = 'emulador' | 'pasarela' | 'recetas' | 'script' | 'vm_ssh';
@@ -82,6 +87,9 @@ export function IpxeBootView({
   onUnlockRecipeFromEmulator,
   onConnectSshToSubroot,
   onEnterNoviceWeb,
+  activeSquad = null,
+  onAttachSquad,
+  onLaunchSquadRoom,
 }: IpxeBootViewProps) {
   const isNoviceTrack = state.entryTrack === 'novice';
   const delirium = useMemo(() => assessDeliriumState(state), [state]);
@@ -101,6 +109,7 @@ export function IpxeBootView({
   // Paquete t42-fox-handoff-v2 (libro completo + equipo + datos extensibles)
   const existingBundle = state.foxAccess.fullBook;
   const [showBookBundleEditor, setShowBookBundleEditor] = useState(false);
+  const [showRecruitingBoard, setShowRecruitingBoard] = useState(false);
   const [bundleTitle, setBundleTitle] = useState(existingBundle?.bookTitle || '');
   const [bundleTeamName, setBundleTeamName] = useState(existingBundle?.teamName || '');
   const [bundleTeamMembersText, setBundleTeamMembersText] = useState(
@@ -396,6 +405,19 @@ export function IpxeBootView({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowRecruitingBoard((v) => !v)}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#52B788]/55 bg-[#15241D] px-3 py-1.5 text-xs font-medium text-[#A7DCA4] transition-colors hover:bg-[#1C3026] whitespace-nowrap shrink-0"
+                >
+                  <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                  {activeSquad ? `Equipo: ${activeSquad.teamName}` : 'Equipos reclutando'}
+                  {showRecruitingBoard ? (
+                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </button>
               {onUpdateFoxBookBundle && (
                 <button
                   type="button"
@@ -545,6 +567,24 @@ export function IpxeBootView({
             </div>
           )}
         </div>
+      )}
+
+      {showRecruitingBoard && (
+        <SysadminSquadPanel
+          originSource="ipxe_bridge"
+          compact
+          defaultAlias={state.foxAccess.travelerAlias || ''}
+          defaultTeamName={bundleTeamName || existingBundle?.teamName || ''}
+          activeSquad={activeSquad}
+          onAttachSquad={(squad) => {
+            if (squad.teamName) setBundleTeamName(squad.teamName);
+            if (squad.members.length > 0) {
+              setBundleTeamMembersText(squad.members.map((m) => m.alias).join(', '));
+            }
+            onAttachSquad?.(squad);
+          }}
+          onLaunchSquadRoom={onLaunchSquadRoom}
+        />
       )}
 
       {/* Platform Banner */}

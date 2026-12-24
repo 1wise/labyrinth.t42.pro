@@ -12,9 +12,11 @@ import {
 } from './src/data/ipxeTreasureHunt.ts';
 import { buildCleanProjectZip } from './src/server/projectZip.ts';
 import { LocalRagStore, type DualCorpusId, type QwenRagMode } from './src/server/ragEngine.ts';
+import { RecruitingTeamsStore } from './src/server/recruitingTeams.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const recruitingTeamsStore = new RecruitingTeamsStore(__dirname);
 
 interface T42ConfigFile {
   plataforma?: {
@@ -6477,6 +6479,108 @@ Devuelve SOLO JSON válido:
         players: nextRoom.players,
         updatedAt: nextRoom.updatedAt,
       },
+    });
+  });
+
+  // ── Recruiting Sysadmin Squads (Bridge between Fox Pasarela & Labyrinth) ──
+  const ensureEiGoRoomPlayer = (
+    roomCodeRaw: string,
+    alias: string,
+    branch: 'data' | 'sys' | 'monitor' | 'risk_analysis',
+  ) => {
+    const roomCode = sanitizeRoomCode(roomCodeRaw);
+    if (!roomCode) return;
+    const nowIso = new Date().toISOString();
+    const prev = eiGoRooms.get(roomCode);
+    const nextPlayers: Record<string, EiGoRoomPlayer> = { ...(prev?.players || {}) };
+    nextPlayers[`${branch}:${alias}`] = {
+      playerAlias: alias,
+      branch,
+      lastSeenAt: nowIso,
+    };
+    eiGoRooms.set(roomCode, {
+      roomCode,
+      releaseTag: EI_GO_RELEASE,
+      treeId: prev?.treeId || 'fase2_recibo_que_falta',
+      discreditedClaimIds: prev?.discreditedClaimIds || [],
+      resolvedProofOriginIds: prev?.resolvedProofOriginIds || [],
+      branchCompletedMap: prev?.branchCompletedMap || {
+        data: false,
+        sys: false,
+        monitor: false,
+        risk_analysis: false,
+      },
+      players: nextPlayers,
+      updatedAt: nowIso,
+      expiresAtMs: Date.now() + 2 * 60 * 60 * 1000,
+    });
+  };
+
+  app.get('/api/teams/recruiting', (req, res) => {
+    const openOnly = req.query.openOnly === 'true' || req.query.openOnly === '1';
+    const branch = typeof req.query.branch === 'string' ? req.query.branch : undefined;
+    const teams = recruitingTeamsStore.list({ openOnly, branch });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      teams,
+      openCount: teams.filter((t) => t.openToRecruit && t.members.length < t.maxMembers).length,
+    });
+  });
+
+  app.post('/api/teams/recruiting', (req, res) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = recruitingTeamsStore.create(body);
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error });
+      return;
+    }
+    const leader = result.team.members[0];
+    if (leader) {
+      ensureEiGoRoomPlayer(result.team.roomCode, leader.alias, leader.branch);
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(201).json({
+      ok: true,
+      team: result.team,
+      manageToken: result.manageToken,
+    });
+  });
+
+  app.post('/api/teams/recruiting/:teamId/join', (req, res) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = recruitingTeamsStore.join(req.params.teamId, body);
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error });
+      return;
+    }
+    ensureEiGoRoomPlayer(result.team.roomCode, result.member.alias, result.member.branch);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      team: result.team,
+      member: result.member,
+    });
+  });
+
+  app.patch('/api/teams/recruiting/:teamId', (req, res) => {
+    const authHeader = req.header('authorization') || '';
+    const bearerMatch = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+    const bearerToken = bearerMatch ? bearerMatch[1].trim() : '';
+    const body = (req.body || {}) as {
+      openToRecruit?: boolean;
+      motto?: string;
+      neededBranches?: unknown;
+    };
+    const result = recruitingTeamsStore.updateStatus(req.params.teamId, bearerToken, body);
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      team: result.team,
     });
   });
 

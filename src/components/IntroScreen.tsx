@@ -56,6 +56,8 @@ import type {
   Phase1HesitationState,
   TrainingProfileId,
 } from '../types/game';
+import type { ActiveSquadSelection } from '../types/teams';
+import { SysadminSquadPanel } from './SysadminSquadPanel';
 
 export interface FoxManualVerificationPayload {
   method: 'clave_libro' | 'clave_demo' | 'billete_jardin';
@@ -86,6 +88,9 @@ interface IntroScreenProps {
   onEnterFromPrologue: (target: 'ipxe' | 'libro') => void;
   onOpenImportGuide: () => void;
   onOpenEiGo1?: (mode: 'solo_all_branches' | 'multiplayer_tab') => void;
+  activeSquad?: ActiveSquadSelection | null;
+  onAttachSquad?: (squad: ActiveSquadSelection) => void;
+  onLaunchSquadRoom?: (squad: ActiveSquadSelection) => void;
   onContinueSaved: () => void;
   onResetGame: () => void;
 }
@@ -113,6 +118,9 @@ export function IntroScreen({
   onEnterFromPrologue,
   onOpenImportGuide,
   onOpenEiGo1,
+  activeSquad = null,
+  onAttachSquad,
+  onLaunchSquadRoom,
   onContinueSaved,
   onResetGame,
 }: IntroScreenProps) {
@@ -463,6 +471,12 @@ export function IntroScreen({
             <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-[#c6c8b6]">
               <a href="#fox-gate" className="hover:text-[#f3eddc] transition-colors whitespace-nowrap shrink-0">
                 Ingreso
+              </a>
+              <a
+                href="#equipos-reclutamiento"
+                className="hover:text-[#f3eddc] transition-colors whitespace-nowrap shrink-0"
+              >
+                Equipos
               </a>
               <a href="#training-profiles" className="hover:text-[#f3eddc] transition-colors whitespace-nowrap shrink-0">
                 Perfiles
@@ -1273,6 +1287,29 @@ export function IntroScreen({
             </form>
           )}
         </section>
+
+        {/* Bridge between Fox Pasarela & Labyrinth: Teams Open to Recruiting */}
+        <SysadminSquadPanel
+          originSource={foxAccess.verified ? 'fox_pasarela' : 'labyrinth_gate'}
+          defaultAlias={trimmedAlias || foxAccess.travelerAlias || ''}
+          defaultTeamName={attachedTeamName || foxAccess.fullBook?.teamName || ''}
+          activeSquad={activeSquad}
+          onAttachSquad={(squad) => {
+            if (squad.alias) {
+              setAliasInput(squad.alias);
+              setUsernameConfirmed(true);
+            }
+            if (squad.teamName) {
+              setAttachedTeamName(squad.teamName);
+            }
+            if (squad.members.length > 0) {
+              setAttachedTeamMembers(squad.members.map((m) => m.alias).join(', '));
+              setShowTeamMembersInput(true);
+            }
+            onAttachSquad?.(squad);
+          }}
+          onLaunchSquadRoom={onLaunchSquadRoom}
+        />
 
         {/* 4 Specific Training Profiles & 4 Base Stories */}
         <section

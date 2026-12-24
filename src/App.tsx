@@ -79,6 +79,7 @@ import type {
   TrainingProfileId,
   VoiceId,
 } from './types/game';
+import type { ActiveSquadSelection } from './types/teams';
 import { playTone } from './utils/sound';
 
 const STORAGE_KEY = 'lsdlaberinto_t42_v9_r26';
@@ -443,6 +444,7 @@ export function App() {
       : initialLoaded.state,
   );
   const [savedExists, setSavedExists] = useState<boolean>(initialLoaded.exists);
+  const [activeSquad, setActiveSquad] = useState<ActiveSquadSelection | null>(null);
   const [handoffNotice, setHandoffNotice] = useState<string | null>(null);
   const [isConfrontLoading, setIsConfrontLoading] = useState(false);
   const [confrontError, setConfrontError] = useState<string | null>(null);
@@ -2597,6 +2599,50 @@ export function App() {
     />
   );
 
+  const handleAttachSquad = (squad: ActiveSquadSelection) => {
+    setActiveSquad(squad);
+    setEiGoLaunchConfig((prev) => ({
+      ...prev,
+      mode: 'multiplayer_tab',
+      roomCode: squad.roomCode,
+      branch: squad.branch,
+    }));
+    setState((prev) => {
+      const memberAliases = squad.members.map((m) => m.alias).filter(Boolean);
+      const nextFullBook: FoxBookBundle | null = prev.foxAccess.fullBook
+        ? {
+            ...prev.foxAccess.fullBook,
+            teamName: squad.teamName,
+            teamMembers: memberAliases.length > 0 ? memberAliases : prev.foxAccess.fullBook.teamMembers,
+          }
+        : {
+            schemaVersion: 't42-fox-handoff-v2',
+            sourceServer: 'recruiting-board',
+            receivedAt: new Date().toISOString(),
+            teamName: squad.teamName,
+            teamMembers: memberAliases,
+          };
+      return {
+        ...prev,
+        foxAccess: {
+          ...prev.foxAccess,
+          travelerAlias: prev.foxAccess.travelerAlias || squad.alias,
+          fullBook: nextFullBook,
+        },
+      };
+    });
+    playTone('clue', state.soundEnabled);
+  };
+
+  const handleLaunchSquadRoom = (squad: ActiveSquadSelection) => {
+    handleAttachSquad(squad);
+    setState((prev) => ({
+      ...prev,
+      mode: 'EXPLORING',
+      activeView: 'fase2_go',
+    }));
+  };
+
   // ── Render INTRO (Paso previo fox.t42.pro + Prólogo «La hora del cuarto») ──
   if (state.mode === 'INTRO') {
     return (
@@ -2649,6 +2695,9 @@ export function App() {
             }));
             playTone('click', state.soundEnabled);
           }}
+          activeSquad={activeSquad}
+          onAttachSquad={handleAttachSquad}
+          onLaunchSquadRoom={handleLaunchSquadRoom}
           onContinueSaved={() => {
             if (!state.foxAccess.verified) return;
             setState((prev) => ({ ...prev, mode: 'EXPLORING' }));
@@ -2847,6 +2896,9 @@ export function App() {
             onEnterNoviceWeb={() => {
               void handleStartLabyrinthTransition({ fromSshBridge: false });
             }}
+            activeSquad={activeSquad}
+            onAttachSquad={handleAttachSquad}
+            onLaunchSquadRoom={handleLaunchSquadRoom}
           />
         ) : state.mode === 'CONFRONTATION' && state.activeView === 'libro' ? (
           <ConfrontationView
