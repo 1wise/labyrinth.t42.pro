@@ -1,0 +1,29 @@
+#!ipxe
+# Timestamp: 2026-12-25 | Version: 0.1.0 | Author & Credits: https://www.alawise.es/1-s
+# Optional bridge to the documented Camelot vhosts. Confirm URLs before use.
+# No disk writes, credentials, automatic boot, or HTTP fallback.
+set t42_base https://labyrinth.t42.pro
+set fox_base https://fox.malapina.es
+:inicio
+menu T42 / Camelot - Pasarela AUX
+item lab  Laberinto / menu T42
+item fox  La caza del zorro / edicion iPXE
+item mar  La hora del cuervo / Mariane
+item sal  Volver a AUX
+choose --default sal --timeout 15000 t42_sel || goto sal
+goto ${t42_sel}
+:lab
+chain ${t42_base}/t42.ipxe || goto error
+goto inicio
+:fox
+chain ${fox_base}/zorro.ipxe || goto error
+goto inicio
+:mar
+chain ${fox_base}/gemma.ipxe || goto error
+goto inicio
+:error
+echo No se pudo abrir la ruta HTTPS. Verifica el virtual host y el certificado.
+prompt Press any key to return || goto sal
+goto inicio
+:sal
+exit

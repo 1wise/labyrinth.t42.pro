@@ -24,3 +24,17 @@ El contenido se puede servir en un directorio de pruebas. Revisar las rutas, per
 
 ## Fuentes y permisos
 CCN-CERT permanece en modo consulta. No se incluyen boletines, claves ni datos reales de jugadores. El generador sin IA usa casos ficticios. Cada instalación gestiona sus propios permisos, adaptadores y servicios. No se concede una licencia nueva a materiales de terceros.
+
+
+## Complemento Camelot · 0.1.0 (25/12/2026)
+
+El árbol Git incorpora ahora la puerta `camelot.html` y un kit independiente de la edición web 1.2.1. El ZIP original de la saga queda inalterado. Para obtener el complemento:
+
+```sh
+git fetch origin edicion/saga-web-1.2.1
+git show FETCH_HEAD:Maria/out/releases/camelot-ipxe-0.1.0.zip > camelot-ipxe-0.1.0.zip
+git show FETCH_HEAD:Maria/out/releases/camelot-ipxe-0.1.0.sha256 > camelot-ipxe-0.1.0.sha256
+sha256sum -c camelot-ipxe-0.1.0.sha256
+```
+
+Para publicar el árbol web completo, extraer `git archive FETCH_HEAD:Maria/out/saga-web` en un directorio nuevo. El menú es un complemento opcional de AUX; no sustituye la configuración de Camelot, ni los servicios de Excalibur. La pasarela debe comprobarse primero en una VM y validar los vhosts HTTPS definitivos. Ver [guía de Camelot](camelot/README.md).
