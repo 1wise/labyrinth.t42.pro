@@ -5368,7 +5368,40 @@ Devuelve SOLO JSON válido:
 
         const perTurnBudgetMs = Math.min(effectiveLlmTimeoutMs, 85_000);
 
+        // Sonda rápida (2.5s) para evitar colgar 3x85s si Excalibur/WireGuard está dormido o un puerto está apagado
+        const probeTriadEndpoint = async (spec: ExcaliburLocalModelSpec): Promise<boolean> => {
+          const base = spec.defaultBaseUrl.replace(/\/v1\/?$/, '');
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 2500);
+          try {
+            const r = await fetch(`${base}/health`, { method: 'GET', signal: ctrl.signal });
+            if (r.ok || r.status === 503) return true;
+            const r2 = await fetch(`${spec.defaultBaseUrl}/models`, { method: 'GET', signal: ctrl.signal });
+            return r2.ok;
+          } catch {
+            return false;
+          } finally {
+            clearTimeout(t);
+          }
+        };
+
+        const [marianeAlive, puckAlive, miniyoAlive] = await Promise.all([
+          probeTriadEndpoint(EXCALIBUR_LOCAL_MODELS.local_gemma),
+          probeTriadEndpoint(EXCALIBUR_LOCAL_MODELS.local_gpt_oss),
+          probeTriadEndpoint(EXCALIBUR_LOCAL_MODELS.local_deepseek),
+        ]);
+
+        const unreachableResult = (label: string) => ({
+          ok: false as const,
+          status: 503,
+          error: `${label} no responde en el sondeo rápido (2.5s).`,
+        });
+
         const runMariane = async () => {
+          if (!marianeAlive) {
+            markEngineDone('mariane', 'Mariane · Gemma 3 12B (:17001 · sin respuesta)', false);
+            return unreachableResult('Mariane :17001');
+          }
           opts?.onProgress?.({
             stage: 'Mariane · Gemma 3 12B (:17001 · Motor de Historias + RAG completo) tejiendo la pasarela...',
             progressPct: 22,
@@ -5392,6 +5425,10 @@ Devuelve SOLO JSON válido:
         };
 
         const runPuck = async () => {
+          if (!puckAlive) {
+            markEngineDone('puck', 'Puck · GPT-OSS 20B (:17005 · sin respuesta)', false);
+            return unreachableResult('Puck :17005');
+          }
           opts?.onProgress?.({
             stage: 'Puck · GPT-OSS 20B (:17005 · Ángel y Pruebas) preparando el cuaderno y anclaje visual...',
             progressPct: EXCALIBUR_PARALLEL_LLMS ? 24 : 46,
@@ -5412,6 +5449,10 @@ Devuelve SOLO JSON válido:
         };
 
         const runMiniyo = async () => {
+          if (!miniyoAlive) {
+            markEngineDone('miniyo', 'Miniyo.v2 · DeepSeek R1 7B (:17003 · sin respuesta)', false);
+            return unreachableResult('Miniyo.v2 :17003');
+          }
           opts?.onProgress?.({
             stage: 'Miniyo.v2 · DeepSeek R1 7B (:17003 · Laberinto /subroot y cerco mimético) reorganizando pasillos...',
             progressPct: EXCALIBUR_PARALLEL_LLMS ? 26 : 66,
@@ -6185,6 +6226,17 @@ Devuelve SOLO JSON válido:
         current.canSwitchToLocal = outcome.canSwitchToLocal;
         current.stagesLog.push({ atSec, message: `Error: ${outcome.error}` });
       }
+    }).catch((err: unknown) => {
+      const current = labyrinthForgeJobs.get(jobId);
+      if (!current) return;
+      current.updatedAtMs = Date.now();
+      const atSec = Math.round((current.updatedAtMs - current.startedAtMs) / 1000);
+      const msg = err instanceof Error ? err.message : String(err || 'Error interno inesperado en la forja');
+      current.status = 'failed';
+      current.stage = 'La forja se detuvo por un error interno del servidor.';
+      current.error = msg;
+      current.canSwitchToLocal = true;
+      current.stagesLog.push({ atSec, message: `Error interno: ${msg}` });
     });
 
     res.status(202).json({

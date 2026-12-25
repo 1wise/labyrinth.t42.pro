@@ -1220,10 +1220,13 @@ export function App() {
         stage?: string;
         progressPct?: number;
         engineStates?: {
-          mariane: ForgeEngineStatus;
-          puck: ForgeEngineStatus;
-          miniyo: ForgeEngineStatus;
-          image: ForgeEngineStatus;
+          mariane?: ForgeEngineStatus;
+          puck?: ForgeEngineStatus;
+          miniyo?: ForgeEngineStatus;
+          image?: ForgeEngineStatus;
+          qwen?: ForgeEngineStatus;
+          gpt_oss?: ForgeEngineStatus;
+          gemma?: ForgeEngineStatus;
         };
         stagesLog?: Array<{ atSec: number; message: string }>;
         bookSummary?: LabyrinthTransitionBookSummary;
@@ -1242,7 +1245,26 @@ export function App() {
         };
       };
 
+      const mergeEngineStates = (
+        prevStates: {
+          mariane: ForgeEngineStatus;
+          puck: ForgeEngineStatus;
+          miniyo: ForgeEngineStatus;
+          image: ForgeEngineStatus;
+        },
+        incoming?: ForgeStatusPayload['engineStates'],
+      ) => {
+        if (!incoming) return prevStates;
+        return {
+          mariane: incoming.mariane ?? incoming.qwen ?? prevStates.mariane,
+          puck: incoming.puck ?? incoming.gpt_oss ?? prevStates.puck,
+          miniyo: incoming.miniyo ?? incoming.gemma ?? prevStates.miniyo,
+          image: incoming.image ?? prevStates.image,
+        };
+      };
+
       // Polling indefinido cada 2s (sin timeout corto de proxy HTTP) hasta que termine o el usuario cancele
+      let consecutivePollErrors = 0;
       while (transitionRunIdRef.current === runId) {
         await new Promise((resolve) => window.setTimeout(resolve, 2000));
         if (transitionRunIdRef.current !== runId) return;
@@ -1250,8 +1272,30 @@ export function App() {
         let statusData: ForgeStatusPayload | null = null;
         try {
           const pollRes = await fetch(`/api/labyrinth-transition/status/${encodeURIComponent(jobId)}`);
+          if (pollRes.status === 404) {
+            setTransitionForge((prev) => ({
+              ...prev,
+              status: 'failed',
+              stage: 'El servidor se reinició durante la forja.',
+              error: 'El trabajo de forja expiró o el servidor se reinició. Puedes reintentar o usar Guion local.',
+            }));
+            playTone('error', state.soundEnabled);
+            return;
+          }
           statusData = (await pollRes.json()) as ForgeStatusPayload;
+          consecutivePollErrors = 0;
         } catch {
+          consecutivePollErrors += 1;
+          if (consecutivePollErrors >= 10) {
+            setTransitionForge((prev) => ({
+              ...prev,
+              status: 'failed',
+              stage: 'Se perdió la conexión con el servidor de forja.',
+              error: 'No se pudo consultar el estado del trabajo tras varios intentos. Puedes reintentar o usar Guion local.',
+            }));
+            playTone('error', state.soundEnabled);
+            return;
+          }
           // Transient network blip during long Excalibur inference — keep polling calmly
           continue;
         }
@@ -1264,7 +1308,7 @@ export function App() {
             ...prev,
             stage: statusData?.stage || prev.stage,
             progressPct: statusData?.progressPct ?? prev.progressPct,
-            engineStates: statusData?.engineStates || prev.engineStates,
+            engineStates: mergeEngineStates(prev.engineStates, statusData?.engineStates),
             stagesLog: statusData?.stagesLog || prev.stagesLog,
             bookSummary: statusData?.bookSummary || prev.bookSummary,
           }));
@@ -1276,7 +1320,7 @@ export function App() {
             ...prev,
             status: 'failed',
             stage: statusData?.stage || 'La forja encontró un error.',
-            engineStates: statusData?.engineStates || prev.engineStates,
+            engineStates: mergeEngineStates(prev.engineStates, statusData?.engineStates),
             stagesLog: statusData?.stagesLog || prev.stagesLog,
             error:
               statusData?.error ||
@@ -1371,7 +1415,7 @@ export function App() {
           status: 'completed',
           progressPct: 100,
           stage: 'Guion auténtico listo · Entrando en /subroot...',
-          engineStates: statusData?.engineStates || prev.engineStates,
+          engineStates: mergeEngineStates(prev.engineStates, statusData?.engineStates),
           stagesLog: statusData?.stagesLog || prev.stagesLog,
         }));
         playTone('portal', state.soundEnabled);
