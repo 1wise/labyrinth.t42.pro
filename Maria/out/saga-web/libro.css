@@ -1,0 +1,79 @@
+/* Timestamp: 2026-12-17 | Version: 0.4.2 | Author & Credits: https://www.alawise.es/1-s */
+.novela {min-height:100svh;background:linear-gradient(110deg,#0d1713f5,#182119ce 60%,#0c1714f5),url(assets/zorro.webp) center/cover fixed;}
+.novela .mast {background:#0c1714da;}
+.novela button {cursor:pointer;}
+.novela button:disabled {opacity:.48;cursor:default;}
+.novela button:not(.button,.voz) {color:var(--muted);border:0;background:transparent;font:inherit;padding:.35rem 0;}
+.novela button:not(:disabled,.button,.voz):hover {color:var(--gold);}
+.novela .wrap {max-width:1050px;padding-top:clamp(1.4rem,5vh,4.2rem);}
+.titulo,.controles,.utiles {display:flex;align-items:center;justify-content:space-between;gap:.55rem 1.5rem;flex-wrap:wrap;}
+.titulo {align-items:flex-end;margin-bottom:1.6rem;}
+.titulo h1 {font-size:clamp(2.7rem,5.1vw,4.9rem);line-height:1;letter-spacing:-.045em;}
+.titulo .label {margin-bottom:.35rem;}
+.utiles {font-size:.95rem;justify-content:flex-start;}
+#total {font-size:.82rem;line-height:1.5;margin-left:.7rem;padding:0 .4em;border-radius:2rem;border:1px solid #77572580;}
+.abierto {display:grid;grid-template-columns:1fr 1.05fr;border:5px solid #3c2616;border-radius:9px;box-shadow:0 0 0 1px #b98c59,0 0 0 5px #2e1b1199,0 2rem 4rem #0007;}
+.papel {min-width:0;position:relative;color:#302517;padding:clamp(1.6rem,3.2vw,3rem);background:#eddfbd;isolation:isolate;}
+.papel::before {content:"";position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(37deg,#6e3b1005 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,#fff7dd90 30%,#bb945132 100%);}
+.izquierda {border-right:1px solid #6a4a32;box-shadow:inset -25px 0 30px -19px #57321c8f,inset .3rem 0 .4rem -.22rem #673614aa;display:flex;flex-direction:column;justify-content:center;}
+.derecha {box-shadow:inset 25px 0 30px -19px #57321c80,inset -.28rem 0 .4rem -.22rem #673614aa;}
+.grabado {background:url(assets/estampas.webp) 100% 0/200% 300%;aspect-ratio:2;outline:1px solid #8a6837;outline-offset:4px;box-shadow:inset 0 0 1.5rem #1f130c9c;}
+.anterior {margin-top:2.25rem;text-align:center;}
+.rubrica {font:600 .79rem var(--sans);color:#75441e;letter-spacing:.14em;text-transform:uppercase;}
+#ultima {font:italic clamp(1.3rem,2.05vw,1.7rem)/1.32 var(--serif);margin:.74rem auto;max-width:24ch;text-wrap:balance;}
+#eco {font:1rem/1.45 var(--serif);color:#5a4126;}
+#capitulo {font-size:clamp(2rem,3.35vw,3.25rem);margin:.45rem 0 .9rem;letter-spacing:-.035em;}
+#texto {font:clamp(1.21rem,1.6vw,1.43rem)/1.45 var(--serif);}
+.guia {color:#664d2e;font-size:.91rem;line-height:1.45;border-top:1px solid #b29664;padding-top:1rem;margin:1.4rem 0 .85rem;}
+#opciones {display:grid;gap:.51rem;}
+.voz {font:1.08rem/1.3 var(--serif);color:#342315;display:flex;align-items:center;gap:.72rem;text-align:left;background:#f8ebcb99;border:1px solid #b69862;min-height:3.2rem;padding:.64rem .7rem;border-radius:.15rem;}
+.voz:hover,.voz:focus-visible {outline:none;background:#274236;color:#fff4dd;border-color:#182c21;}
+.voz small {font:italic 1.03rem var(--serif);min-width:2rem;text-align:center;color:#79401d;border-right:1px solid #af926679;padding-right:.48rem;}
+.voz:hover small,.voz:focus-visible small {color:#f8d28a;}
+.controles {margin:.95rem .12rem 0;color:var(--muted);font-size:.87rem;padding-bottom:1rem;}
+.controles button {text-decoration:underline;text-underline-offset:.22rem;}
+.novela dialog {background:#162119;color:var(--ink);width:min(92%,640px);padding:clamp(1.4rem,3vw,2.4rem);border:1px solid #ae9567;max-height:86svh;border-radius:.3rem;}
+.novela dialog::backdrop {background:#040806cd;}
+.novela dialog h2 {font-size:2.3rem;margin-bottom:1rem;}
+.novela dialog p {line-height:1.5;}
+.novela dialog .cerrar {float:right!important;font-size:1.8rem!important;line-height:.6!important;}
+.novela dialog .button {margin-top:1rem;}
+.novela dialog label {display:block;margin-top:1rem;font-size:.91rem;color:#ead5a8;}
+.novela dialog input {border:1px solid #a1916f;border-radius:2px;padding:.65rem;width:100%;color:var(--ink);background:#101511;font:1rem var(--serif);}
+.novela details {margin-top:.8rem;border-top:1px solid #615235;padding-top:.75rem;}
+.novela summary {cursor:pointer;color:#e7c88e;}
+.novela .pagina {padding:1.2rem 0;border-bottom:1px solid #8f82584a;font:1.14rem var(--serif);}
+.novela .pagina h3 {font-size:1.4rem;color:var(--gold);margin-bottom:.6rem;}
+.novela .pagina blockquote {font:italic 1.12rem/1.4 var(--serif);margin:.6rem 0;}
+.novela dialog code {display:block;white-space:pre-wrap;overflow-wrap:anywhere;letter-spacing:.1em;padding:.75rem;background:#0c140f;margin-top:.5rem;}
+#error {color:#ffbc9b;}
+.novela dialog p:empty {display:none;}
+@media(max-width:790px) {
+  .novela .wrap {width:min(93%,570px);padding-top:1.1rem;}
+  .novela .mast {padding:.8rem 1.1rem;gap:.5rem;}
+  .novela nav {gap:.18rem .9rem;font-size:.86rem;}
+  .titulo {gap:.8rem;margin-bottom:1rem;}
+  .titulo h1 {font-size:clamp(2rem,9vw,3rem);}
+  .titulo .label {font-size:.73rem;}
+  .titulo .utiles {width:100%;justify-content:space-between;}
+  .titulo .primary {padding:.45rem .75rem;min-height:2.25rem;}
+  .abierto {grid-template-columns:1fr;}
+  .papel {box-shadow:none;padding:1.2rem;}
+  .izquierda {display:grid;grid-template-columns:5fr 9fr;gap:1rem;align-items:center;border-bottom:1px solid #ab8f58;border-right:0;}
+  .grabado {aspect-ratio:1.25;background-size:320% 300%;}
+  .anterior {margin:0;text-align:left;}
+  #ultima {font-size:1.09rem;margin:.28rem 0;}
+  #eco {font-size:.82rem;}
+  .rubrica {font-size:.7rem;}
+  .guia {margin-top:.9rem;padding-top:.7rem;}
+  .voz {font-size:1.05rem;min-height:2.85rem;}
+  .controles {gap:.2rem;}
+}
+
+.apostilla:not([hidden]) {
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  gap:.65rem 2rem;border-top:1px solid var(--line);padding:1.2rem .12rem 2rem;
+}
+.apostilla div {flex:1 1 24rem;}
+.apostilla p {font:italic 1.17rem/1.45 var(--serif);margin:.18rem 0 0;}
+.apostilla a {font-size:.9rem;}

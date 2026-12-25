@@ -1,0 +1,52 @@
+{
+  "esquema": "t42.directorio-editorial-fuentes/1",
+  "proyecto": "Mama Office · La saga del Laberinto",
+  "verificado_el": "2026-12-22",
+  "idioma_editorial": "es",
+  "uso": "Directorio editorial de enlaces oficiales. No es un catálogo de casos ni se importa directamente en Central 1.1. No activa descargas, suscripciones, modelos ni conexiones desde el juego.",
+  "criterio_editorial": "Revisar cada pieza antes de adaptar; conservar URL, editor, fecha, licencia y cambios. Publicar solo ficción revisada y la atribución aplicable. No importar relatos personales ni datos de partidas.",
+  "categoria": "habitos",
+  "proposito": "Privacidad, verificación por canal independiente y petición de ayuda. El jugador se forma como administrador.",
+  "fuentes": [
+    {
+      "id": "ncsc-nz-consumo",
+      "editor": "National Cyber Security Centre (Nueva Zelanda) · Own Your Online",
+      "idioma": "en",
+      "tipo": "guías y alertas",
+      "url": "https://www.ownyouronline.govt.nz/news-and-alerts/",
+      "ejemplo": "https://www.ownyouronline.govt.nz/news-and-alerts/stay-scam-aware-this-holiday-season/",
+      "condiciones_url": "https://www.ncsc.govt.nz/legal-privacy-and-copyright/#copyright",
+      "licencia": "CC BY 4.0 Internacional para material de la Corona cubierto por su aviso, salvo indicación distinta.",
+      "uso_editorial": "Prioridad para adaptar en castellano. Atribuir, enlazar la licencia e indicar cambios. Excluir imágenes, marcas y material de terceros, incluida la encuesta citada."
+    },
+    {
+      "id": "ftc-consumo-es",
+      "editor": "Federal Trade Commission (EE. UU.)",
+      "idioma": "es",
+      "tipo": "alertas para consumidores",
+      "url": "https://consumidor.ftc.gov/alertas-para-consumidores",
+      "condiciones_url": "https://www.ftc.gov/policy-notices/website-policy",
+      "licencia": "La FTC indica que la mayoría de su material propio es de dominio público conforme a la ley de EE. UU.; no es una licencia internacional general.",
+      "uso_editorial": "Referenciar la alerta y escribir ficción original a partir de la pauta preventiva. No copiar texto ni imágenes de terceros."
+    },
+    {
+      "id": "uit-infancia",
+      "editor": "Unión Internacional de Telecomunicaciones",
+      "idioma": "es",
+      "tipo": "marco educativo",
+      "url": "https://www.itu.int/es/mediacentre/Pages/pr10-2020-Guidelines-Child-Online-Protecion.aspx",
+      "licencia": "No verificada para la adaptación de documentos.",
+      "uso_editorial": "Solo consulta y enlace. Distinguir directrices de una obligación legal."
+    },
+    {
+      "id": "incibe-is4k-privacidad",
+      "editor": "INCIBE · Internet Segura for Kids",
+      "idioma": "es",
+      "tipo": "material escolar concreto",
+      "url": "https://www.incibe.es/sites/default/files/contenidos/materiales/privacidad_guion_alumnado.pdf",
+      "condiciones_url": "https://www.incibe.es/sites/default/files/contenidos/materiales/privacidad_guion_alumnado.pdf#page=2",
+      "licencia": "CC BY-NC-SA 4.0 para este documento; no extrapolar al portal.",
+      "uso_editorial": "Consultar. Adaptar solo para un uso no comercial compatible con compartir igual y la atribución exigida."
+    }
+  ]
+}

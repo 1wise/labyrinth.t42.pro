@@ -1,0 +1,23 @@
+Asunto — Consulta sobre reutilización educativa de avisos y alertas públicas del CCN-CERT en T42
+
+A la atención del Centro Criptológico Nacional
+
+En el proyecto educativo T42, de OpenMinds 1wise, estamos desarrollando Mama Office, una biblioteca de simulacros narrativos en castellano. Su finalidad es enseñar a contrastar fuentes, valorar el alcance de un aviso y comprobar la recuperación de un servicio. El juego funciona en local y sin cuenta. Los escenarios y los personajes son ficticios.
+
+Nos interesa contribuir a la difusión de la cultura de prevención respetando las condiciones de su portal. Agradeceríamos que nos indicaran si existe un canal oficial o una licencia de reutilización aplicable. Si se precisa autorización previa, la solicitamos por escrito y por separado para los siguientes usos.
+
+1. Mantener un índice local actualizable de referencias a los avisos y alertas públicos, con identificador, fecha, enlace de origen y, cuando proceda, categoría y prioridad.
+2. Clasificar esas referencias con fines pedagógicos y elaborar a partir de ellas simulacros de ficción, sin reproducir literalmente los boletines ni incluir información operativa sensible.
+3. Compartir los relatos resultantes y sus árboles de decisiones en formatos HTML y JSON. Agradeceríamos que se distinguiera entre uso privado, uso en centros educativos y difusión pública en internet, y que se precisara si cabe una licencia abierta para los textos originales de ficción.
+4. En su caso, distribuir el índice de referencias por separado y actualizarlo mediante el canal, formato y frecuencia que indiquen.
+
+El proyecto se desarrolla desde [territorio]. Agradeceríamos conocer el alcance territorial, las condiciones de atribución, la vigencia de la autorización y cualquier límite a la difusión o al uso comercial. También nos sería útil saber cómo reflejar correcciones y retiradas de referencias.
+
+La consulta se limita a publicaciones abiertas. Quedan fuera los avisos operativos del SAT, los datos de incidentes privados, los logotipos y cualquier presentación del proyecto como servicio oficial o avalado por el CCN.
+
+Si alguna modalidad requiere un trámite distinto, agradeceríamos la indicación del órgano y del procedimiento adecuados.
+
+Atentamente,
+
+[Nombre y cargo de la persona solicitante]
+OpenMinds 1wise · Proyecto T42

@@ -1,0 +1,10 @@
+{
+  "formato": "t42-central-v1",
+  "id": "ccn-es",
+  "nombre": "CCN-CERT",
+  "territorio": "ES",
+  "revision": 1,
+  "uso": "consulta",
+  "licencia": "Autorización de adaptación pendiente",
+  "avisos": []
+}

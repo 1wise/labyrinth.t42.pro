@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- Timestamp: 2026-12-18 | Version: 0.7.1 | Author & Credits: https://www.alawise.es/1-s -->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#112f29">
+  <link rel="icon" type="image/svg+xml" href="assets/tetera.svg"><title>La hora del cuervo · La saga del Laberinto</title>
+  <meta name="description" content="Tres partes y una sola fotografía. Investiga con Mariane la desaparición de Miniyo.v2 y defiende el caso ante Fox Malapinta.">
+  <link rel="stylesheet" href="gemma.css">
+  <link rel="preload" href="assets/estampas.webp" as="image">
+  <script type="module" src="gemma.mjs"></script>
+</head>
+<body>
+<header>
+  <a href="index.html"><svg viewBox="0 0 40 30" width="36" height="28" aria-hidden="true"><path d="M2 13 20 2l18 11-10 13H12Z M2 13l25 12-7-23-7 23 25-12 M2 13h14m8 0h14"/></svg> La saga del Laberinto</a>
+  <nav aria-label="Lectura">
+    <button id="oir" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-5v16l-5-5H3Zm13-1q4 4 0 8m3-11q7 7 0 14"/></svg><span>Escuchar</span></button>
+    <button id="cuento"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg>Mi libro</button>
+    <button id="adulto">Archivo</button>
+  </nav>
+</header>
+<main>
+  <h1>La hora <em>del cuervo</em></h1>
+  <article id="abierto">
+    <figure><div id="dibujo" role="img"></div><figcaption id="pie"></figcaption><div id="nota"></div></figure>
+    <section id="hoja" aria-labelledby="capitulo">
+      <div id="avance"></div>
+      <h2 id="capitulo" tabindex="-1"></h2>
+      <div id="texto" aria-live="polite"></div>
+      <div id="acciones"></div>
+    </section>
+  </article>
+  <noscript>Activa JavaScript para elegir cómo continúa el libro.</noscript>
+  <footer><a href="https://malapinta.es/" target="_blank" rel="noopener noreferrer">Fox Malapinta</a> · IT Breach Intelligence Guild</footer><p id="estado" role="status"></p>
+</main>
+<dialog id="puck" aria-labelledby="puckTit">
+  <h2 id="puckTit">Puck pide la palabra</h2><p id="duda"></p>
+  <div class="fila"><button id="revisar" class="verde" autofocus>Revisar la pregunta</button><button id="seguir">Mantener la elección</button></div>
+</dialog>
+<dialog id="leer" aria-labelledby="miTit">
+  <div class="fila"><h2 id="miTit">Mi libro</h2><button data-fin>Cerrar</button></div>
+  <div id="historia"></div>
+  <div class="fila"><button class="verde" id="descargar">Guardar el libro</button><button data-fin>Volver</button></div>
+  <p id="aviso" role="status"></p>
+</dialog>
+<dialog id="familia" aria-labelledby="famTit">
+  <div class="fila"><h2 id="famTit">Archivo</h2><button data-fin>Cerrar</button></div>
+  <p>Cada una de las cuatro voces interroga a Mariane desde un ángulo distinto. Elige qué pregunta investigar. Al cerrar el octavo folio, defiende tus conclusiones ante Fox Malapinta para obtener una plaza honorífica. Puedes consultar «Mi libro» durante la prueba.</p>
+  <p>La clave de este libro es <strong id="codigo"></strong>. Recupera las decisiones, sin los textos añadidos. Antes de cambiar de partida se puede guardar el libro en «Mi libro».</p>
+  <p id="continuar" hidden></p>
+  <form id="cargar"><label for="clave">Recuperar una partida de la web o de iPXE</label>
+    <div class="fila"><input id="clave" placeholder="G1234" maxlength="9" required pattern="[Gg][1-4]{1,8}" title="G y de uno a ocho números del 1 al 4" autocomplete="off"><button>Abrir</button></div>
+  </form>
+  <p><button id="nuevo">Abrir otro expediente</button></p>
+  <details id="miradas" hidden><summary>Las cuatro miradas de esta partida</summary><div id="detalle"></div></details>
+  <details id="taller" hidden>
+    <summary>Taller de escritura con IA para adultos</summary>
+    <p>El libro funciona sin IA. Cada consulta envía solo la última escena y la elección a Ask Jeeves. Insertcoin las comparte con el proveedor elegido y puede tener coste. La clave API no se guarda. Revisad el texto antes de añadirlo.</p>
+    <form id="consultas" autocomplete="off">
+      <label>Voz<select id="voz"><option>Mariane</option><option>Miniyo.v2</option><option>Puck</option></select></label>
+      <label>Modelo<select id="modelo"></select></label>
+      <div id="api" hidden>
+        <label>Modelo exacto<input id="exacto"></label>
+        <label>Clave API para esta consulta<input type="password" id="token" autocomplete="off"></label>
+      </div>
+      <button id="proponer">Pedir una propuesta</button>
+    </form>
+    <p id="respuesta" role="status"></p><button id="incluir" hidden>Añadir al libro</button>
+  </details>
+  <div class="fila"><a href="gemma.ipxe" download>Descargar iPXE</a><a href="libro.html">Nueva edición</a></div>
+</dialog>
+<dialog id="cambio" aria-labelledby="preg"><h2 id="preg">¿Cambiar de libro?</h2><p>El libro actual se cerrará. Los textos del taller solo se conservan en el libro descargado.</p>
+  <div class="fila"><button data-fin autofocus>Cancelar</button><button id="cambiar" class="verde">Cambiar de libro</button></div>
+</dialog>
+</body>
+</html>

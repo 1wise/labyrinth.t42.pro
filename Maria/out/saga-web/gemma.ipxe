@@ -1,0 +1,656 @@
+#!ipxe
+# Timestamp: 2026-12-18 | Version: 0.7.1 | Author & Credits: https://www.alawise.es/1-s
+set gm_lib G
+goto gm0
+:gm0
+menu La hora del cuervo / 1 de 8 / Tres firmas
+item --gap A las 07:42, tres vecinos del 4.3 situan a Miniyo.v2 en el
+item --gap colegio. A esa misma hora, la maestra pregunta por el. Mariane
+item --gap deja a mis pies los tres partes. Hasta la mancha de tinta
+item --gap coincide.
+item --gap Mariane. Conozco su rastro. Pasa de largo ante la escuela. Por
+item --gap donde empezamos?
+item --gap
+item --key 1 gm0_1 [1] Coinciden tambien las erratas?
+item --key 2 gm0_2 [2] Como llego cada parte al rellano?
+item --key 3 gm0_3 [3] Bastan tres firmas para cerrar el caso?
+item --key 4 gm0_4 [4] Quien dio la hora a los vecinos?
+item --gap
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm0_1
+set gm_lib ${gm_lib}1
+menu Tres firmas / ${gm_lib}
+item --gap Las tres firmas eran distintas. Las tres calles se llamaban
+item --gap Olmmo, con dos emes. Guarde aquel disparate.
+item --gap
+item --gap Del diario de Miniyo.v2. La Marmota me ofrecio el mundo por el
+item --gap precio de una manana. Pense que aun me sobraria tiempo para
+item --gap volver.
+item --key 1 gm1 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm0_2
+set gm_lib ${gm_lib}2
+menu Tres firmas / ${gm_lib}
+item --gap Levantamos las hojas a contraluz. El mismo rodillo habia mordido
+item --gap los tres margenes.
+item --gap
+item --gap Del diario de Miniyo.v2. La Marmota me ofrecio el mundo por el
+item --gap precio de una manana. Pense que aun me sobraria tiempo para
+item --gap volver.
+item --key 1 gm1 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm0_3
+menu Un momento, dice Puck
+item --gap Tres personas pueden leer el mismo periodico. Cuantas han visto
+item --gap la noticia?
+item --key 1 gm0 [1] Volver a pensar
+item --key 2 gm0_3ok [2] Probar de todos modos
+choose gm_ir || goto gm0
+goto ${gm_ir}
+:gm0_3ok
+set gm_lib ${gm_lib}3
+menu Tres firmas / ${gm_lib}
+item --gap Pedi a los tres que senalaran la ventana del aula. Cada dedo
+item --gap eligio un piso distinto.
+item --gap
+item --gap Del diario de Miniyo.v2. La Marmota me ofrecio el mundo por el
+item --gap precio de una manana. Pense que aun me sobraria tiempo para
+item --gap volver.
+item --key 1 gm1 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm0_4
+set gm_lib ${gm_lib}4
+menu Tres firmas / ${gm_lib}
+item --gap Guillermo se quito el reloj. Se paro en abril. La hora venia
+item --gap escrita.
+item --gap
+item --gap Del diario de Miniyo.v2. La Marmota me ofrecio el mundo por el
+item --gap precio de una manana. Pense que aun me sobraria tiempo para
+item --gap volver.
+item --key 1 gm1 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm1
+menu La hora del cuervo / 2 de 8 / El precio de una cancion
+item --gap Bajo el olmo, un cuervo guarda un trozo de queso. Mariane alza
+item --gap el hocico. Maitre Corbeau.... El cuervo esconde el queso y deja
+item --gap caer un sobre. Dentro hay una sola fotografia.
+item --gap Mariane. Me ha reconocido. Esta vez tendremos que ganarnos su
+item --gap confianza. Que le preguntamos?
+item --gap
+item --key 1 gm1_1 [1] A que hora cantaste?
+item --key 2 gm1_2 [2] Y si le alabamos la voz otra vez?
+item --key 3 gm1_3 [3] Que camino siguio la placa?
+item --key 4 gm1_4 [4] Que pone en el reverso?
+item --gap
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm1_1
+set gm_lib ${gm_lib}1
+menu El precio de una cancion / ${gm_lib}
+item --gap Senalo su queso intacto. Todavia no he cantado. Mariane bajo las
+item --gap orejas para ocultar la risa.
+item --gap
+item --gap Del diario de Miniyo.v2. Me pidio que sonriera en el umbral.
+item --gap Nadie sonrie como yo cuando esta a punto de faltar a clase.
+item --key 1 gm2 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm1_2
+menu Un momento, dice Puck
+item --gap El cuervo conoce la fabula. Que aprendera de nosotros si
+item --gap insistimos?
+item --key 1 gm1 [1] Volver a pensar
+item --key 2 gm1_2ok [2] Probar de todos modos
+choose gm_ir || goto gm1
+goto ${gm_ir}
+:gm1_2ok
+set gm_lib ${gm_lib}2
+menu El precio de una cancion / ${gm_lib}
+item --gap Cantais de maravilla, le dije. Tambien tu, contesto, cuando
+item --gap necesitas algo. El queso seguia en su sitio.
+item --gap
+item --gap Del diario de Miniyo.v2. Me pidio que sonriera en el umbral.
+item --gap Nadie sonrie como yo cuando esta a punto de faltar a clase.
+item --key 1 gm2 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm1_3
+set gm_lib ${gm_lib}3
+menu El precio de una cancion / ${gm_lib}
+item --gap El cuervo trazo en la tierra tres ramas que nacian de un mismo
+item --gap tronco.
+item --gap
+item --gap Del diario de Miniyo.v2. Me pidio que sonriera en el umbral.
+item --gap Nadie sonrie como yo cuando esta a punto de faltar a clase.
+item --key 1 gm2 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm1_4
+set gm_lib ${gm_lib}4
+menu El precio de una cancion / ${gm_lib}
+item --gap A lapiz, casi borrado, un numero de placa. El nueve tenia el
+item --gap rabo abierto, como los de Guillermo.
+item --gap
+item --gap Del diario de Miniyo.v2. Me pidio que sonriera en el umbral.
+item --gap Nadie sonrie como yo cuando esta a punto de faltar a clase.
+item --key 1 gm2 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm2
+menu La hora del cuervo / 3 de 8 / La puerta sin fondo
+item --gap La placa original muestra a Miniyo.v2 bajo el reloj del portal
+item --gap de la escuela. Se leen las 07:39. La imagen termina a la altura
+item --gap de sus rodillas. El interior del edificio queda fuera del
+item --gap encuadre.
+item --gap Mariane. Yo habria jurado que entraba. Ahora no se siquiera
+item --gap hacia donde iba.
+item --gap
+item --key 1 gm2_1 [1] Podemos darlo por presente en clase?
+item --key 2 gm2_2 [2] Hay una segunda exposicion?
+item --key 3 gm2_3 [3] Que parte del umbral se ve?
+item --key 4 gm2_4 [4] Que se movia durante la toma?
+item --gap
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm2_1
+menu Un momento, dice Puck
+item --gap Si recortamos la calle de una fotografia, desaparece la calle?
+item --key 1 gm2 [1] Volver a pensar
+item --key 2 gm2_1ok [2] Probar de todos modos
+choose gm_ir || goto gm2
+goto ${gm_ir}
+:gm2_1ok
+set gm_lib ${gm_lib}1
+menu La puerta sin fondo / ${gm_lib}
+item --gap Mariane me hizo posar en la puerta. En mi retrato tambien
+item --gap parecia que iba a entrar. Volvimos por donde habiamos venido.
+item --gap
+item --gap Del diario de Miniyo.v2. Quedar bien en una fotografia exige
+item --gap menos esfuerzo que llegar a tiempo.
+item --key 1 gm3 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm2_2
+set gm_lib ${gm_lib}2
+menu La puerta sin fondo / ${gm_lib}
+item --gap El fotografo abrio el portaplacas. Solo tenia una ranura. Para
+item --gap otra toma habria tenido que volver a su estudio.
+item --gap
+item --gap Del diario de Miniyo.v2. Quedar bien en una fotografia exige
+item --gap menos esfuerzo que llegar a tiempo.
+item --key 1 gm3 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm2_3
+set gm_lib ${gm_lib}3
+menu La puerta sin fondo / ${gm_lib}
+item --gap Amplie el cristal. El marco proyectaba una sombra sobre los
+item --gap hombros. De las suelas, ni rastro.
+item --gap
+item --gap Del diario de Miniyo.v2. Quedar bien en una fotografia exige
+item --gap menos esfuerzo que llegar a tiempo.
+item --key 1 gm3 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm2_4
+set gm_lib ${gm_lib}4
+menu La puerta sin fondo / ${gm_lib}
+item --gap El pendulo dejo una raya de plata. Miniyo.v2 habia posado sin
+item --gap moverse.
+item --gap
+item --gap Del diario de Miniyo.v2. Quedar bien en una fotografia exige
+item --gap menos esfuerzo que llegar a tiempo.
+item --key 1 gm3 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm3
+menu La hora del cuervo / 4 de 8 / El reloj del panadero
+item --gap El panadero ajusta el horno a la campana de la torre, la hora
+item --gap oficial. Esa manana, a las 07:30 de la torre, el reloj del
+item --gap portal marcaba 07:34. A las 07:45 marcaba 07:49. Ambos avanzaron
+item --gap sin saltos, al mismo ritmo.
+item --gap Mariane. El mecanismo marcha bien. Algo en esas dos parejas de
+item --gap numeros me inquieta.
+item --gap
+item --key 1 gm3_1 [1] De que reloj depende el portal?
+item --key 2 gm3_2 [2] Que se repite en las dos lecturas?
+item --key 3 gm3_3 [3] Perdio algun minuto entre campanadas?
+item --key 4 gm3_4 [4] Y si damos por buena la esfera mas nueva?
+item --gap
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm3_1
+set gm_lib ${gm_lib}1
+menu El reloj del panadero / ${gm_lib}
+item --gap El panadero senalo las pesas de la escuela. Cada reloj tenia su
+item --gap propio corazon.
+item --gap
+item --gap Del diario de Miniyo.v2. Una vez adelante mi reloj para dejar de
+item --gap llegar tarde. A los dos dias ya descontaba el adelanto de
+item --gap memoria.
+item --key 1 gm4 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm3_2
+set gm_lib ${gm_lib}2
+menu El reloj del panadero / ${gm_lib}
+item --gap Anote una pareja debajo de otra y doble el papel por la mitad.
+item --gap La distancia entre las agujas sobrevivia al pliegue.
+item --gap
+item --gap Del diario de Miniyo.v2. Una vez adelante mi reloj para dejar de
+item --gap llegar tarde. A los dos dias ya descontaba el adelanto de
+item --gap memoria.
+item --key 1 gm4 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm3_3
+set gm_lib ${gm_lib}3
+menu El reloj del panadero / ${gm_lib}
+item --gap Durante un cuarto de hora el aprendiz oyo un golpe por segundo
+item --gap en los dos mecanismos.
+item --gap
+item --gap Del diario de Miniyo.v2. Una vez adelante mi reloj para dejar de
+item --gap llegar tarde. A los dos dias ya descontaba el adelanto de
+item --gap memoria.
+item --key 1 gm4 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm3_4
+menu Un momento, dice Puck
+item --gap Si cambio la esfera sin tocar las agujas, que hora dara el
+item --gap reloj?
+item --key 1 gm3 [1] Volver a pensar
+item --key 2 gm3_4ok [2] Probar de todos modos
+choose gm_ir || goto gm3
+goto ${gm_ir}
+:gm3_4ok
+set gm_lib ${gm_lib}4
+menu El reloj del panadero / ${gm_lib}
+item --gap El esmalte del portal era nuevo. En la trastienda encontramos la
+item --gap vieja esfera, con las mismas marcas de ajuste.
+item --gap
+item --gap Del diario de Miniyo.v2. Una vez adelante mi reloj para dejar de
+item --gap llegar tarde. A los dos dias ya descontaba el adelanto de
+item --gap memoria.
+item --key 1 gm4 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm4
+menu La hora del cuervo / 5 de 8 / La bandeja de Mateo
+item --gap El registro del 4.3 usa la hora de la torre. A las 07:39 recibio
+item --gap la fotografia. A las 07:42 publico el pie Miniyo.v2, en la
+item --gap escuela. La casilla de lectura personal de Mateo esta en blanco.
+item --gap Mariane. Dos veces las 07:39. Una en el cristal y otra en el
+item --gap registro. Son el mismo instante?
+item --gap
+item --key 1 gm4_1 [1] Podemos saber si Mateo la leyo?
+item --key 2 gm4_2 [2] Que dice el original sin abreviar?
+item --key 3 gm4_3 [3] Dos cifras iguales prueban simultaneidad?
+item --key 4 gm4_4 [4] Quien convierte un acuse en publicacion?
+item --gap
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm4_1
+set gm_lib ${gm_lib}1
+menu La bandeja de Mateo / ${gm_lib}
+item --gap Esperamos al siguiente reparto. La maquina estampo el acuse con
+item --gap la silla de Mateo vacia.
+item --gap
+item --gap Del diario de Miniyo.v2. Nunca escribi en la escuela. Escribi a
+item --gap la puerta. Lo demas cupo en el ancho de una columna.
+item --key 1 gm5 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm4_2
+set gm_lib ${gm_lib}2
+menu La bandeja de Mateo / ${gm_lib}
+item --gap Desplegue el papel doblado. Donde el pie decia en, el original
+item --gap decia a la puerta de.
+item --gap
+item --gap Del diario de Miniyo.v2. Nunca escribi en la escuela. Escribi a
+item --gap la puerta. Lo demas cupo en el ancho de una columna.
+item --key 1 gm5 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm4_3
+menu Un momento, dice Puck
+item --gap Una cifra viene del portal y la otra de la torre. Que comparo el
+item --gap panadero?
+item --key 1 gm4 [1] Volver a pensar
+item --key 2 gm4_3ok [2] Probar de todos modos
+choose gm_ir || goto gm4
+goto ${gm_ir}
+:gm4_3ok
+set gm_lib ${gm_lib}3
+menu La bandeja de Mateo / ${gm_lib}
+item --gap Puse juntas las hojas. Mariane tapo las horas con la pata y dejo
+item --gap al descubierto el nombre de cada reloj.
+item --gap
+item --gap Del diario de Miniyo.v2. Nunca escribi en la escuela. Escribi a
+item --gap la puerta. Lo demas cupo en el ancho de una columna.
+item --key 1 gm5 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm4_4
+set gm_lib ${gm_lib}4
+menu La bandeja de Mateo / ${gm_lib}
+item --gap Seguimos el hilo hasta una caja de tipos. Cada tres minutos
+item --gap imprimia cuanto encontraba en la bandeja.
+item --gap
+item --gap Del diario de Miniyo.v2. Nunca escribi en la escuela. Escribi a
+item --gap la puerta. Lo demas cupo en el ancho de una columna.
+item --key 1 gm5 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm5
+menu La hora del cuervo / 6 de 8 / Una mesa para cuatro
+item --gap Los tres vecinos admiten haber copiado el mismo boletin del 4.3.
+item --gap Ninguno vio a Miniyo.v2. Sobre la mesa, dos tazas aun humean.
+item --gap Bajo una de ellas asoma un barco de papel.
+item --gap Mariane. Es el olor de su mochila. Tambien huele a rio. Que
+item --gap hacemos con los tres testimonios?
+item --gap
+item --key 1 gm5_1 [1] Donde se juntan las tres versiones?
+item --key 2 gm5_2 [2] Que se pierde al copiar el boletin?
+item --key 3 gm5_3 [3] Mintieron los tres de comun acuerdo?
+item --key 4 gm5_4 [4] Quien vio el portal con sus propios ojos?
+item --gap
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm5_1
+set gm_lib ${gm_lib}1
+menu Una mesa para cuatro / ${gm_lib}
+item --gap Dibuje tres lineas hacia atras. Al llegar a la mesa de Mateo
+item --gap solo me hizo falta una.
+item --gap
+item --gap Del diario de Miniyo.v2. La Marmota doblo el boletin hasta que
+item --gap floto. A mi me costo mas dejar de creer lo que decia.
+item --key 1 gm6 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm5_2
+set gm_lib ${gm_lib}2
+menu Una mesa para cuatro / ${gm_lib}
+item --gap En la tercera copia ya no se veia el borde de la fotografia.
+item --gap Solo quedaban letras.
+item --gap
+item --gap Del diario de Miniyo.v2. La Marmota doblo el boletin hasta que
+item --gap floto. A mi me costo mas dejar de creer lo que decia.
+item --key 1 gm6 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm5_3
+menu Un momento, dice Puck
+item --gap Se puede repetir un error sin conocerlo. Que indicio demostraria
+item --gap un acuerdo?
+item --key 1 gm5 [1] Volver a pensar
+item --key 2 gm5_3ok [2] Probar de todos modos
+choose gm_ir || goto gm5
+goto ${gm_ir}
+:gm5_3ok
+set gm_lib ${gm_lib}3
+menu Una mesa para cuatro / ${gm_lib}
+item --gap Guillermo me ofrecio su pluma. Copia esto de buena fe. Manana ya
+item --gap seremos cuatro.
+item --gap
+item --gap Del diario de Miniyo.v2. La Marmota doblo el boletin hasta que
+item --gap floto. A mi me costo mas dejar de creer lo que decia.
+item --key 1 gm6 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm5_4
+set gm_lib ${gm_lib}4
+menu Una mesa para cuatro / ${gm_lib}
+item --gap Esperamos. Nadie levanto la mano. Por la ventana entro el ruido
+item --gap del molino.
+item --gap
+item --gap Del diario de Miniyo.v2. La Marmota doblo el boletin hasta que
+item --gap floto. A mi me costo mas dejar de creer lo que decia.
+item --key 1 gm6 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm6
+menu La hora del cuervo / 7 de 8 / El embarcadero
+item --gap Al pie del molino, Miniyo.v2 y la Marmota miran alejarse una
+item --gap flota de papel. Diles que me perdi, susurra el. Mariane se tumba
+item --gap a su lado. En la orilla hay un mapa trazado antes del amanecer.
+item --gap Mariane. Quiero que vuelva conmigo. Tambien quiero poder creerle
+item --gap manana.
+item --gap
+item --key 1 gm6_1 [1] Le cargamos la culpa a la Marmota?
+item --key 2 gm6_2 [2] En que momento decidio quedarse?
+item --key 3 gm6_3 [3] Por donde se puede volver sin mentir?
+item --key 4 gm6_4 [4] Quien dibujo la ruta del mapa?
+item --gap
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm6_1
+menu Un momento, dice Puck
+item --gap Quien propuso el viaje y quien decidio quedarse?
+item --key 1 gm6 [1] Volver a pensar
+item --key 2 gm6_1ok [2] Probar de todos modos
+choose gm_ir || goto gm6
+goto ${gm_ir}
+:gm6_1ok
+set gm_lib ${gm_lib}1
+menu El embarcadero / ${gm_lib}
+item --gap Yo le hable del mar, concedio la Marmota. Miniyo.v2 levanto la
+item --gap vista. Yo elegi el rio.
+item --gap
+item --gap Del diario de Miniyo.v2. Me perdi camino de la escuela. La
+item --gap primera vez fue un accidente. Despues aprendi a perderme de
+item --gap memoria.
+item --key 1 gm7 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm6_2
+set gm_lib ${gm_lib}2
+menu El embarcadero / ${gm_lib}
+item --gap Dejamos pasar dos barcos antes de que hablara. Cuando vi que el
+item --gap primero podia llegar mas lejos que yo.
+item --gap
+item --gap Del diario de Miniyo.v2. Me perdi camino de la escuela. La
+item --gap primera vez fue un accidente. Despues aprendi a perderme de
+item --gap memoria.
+item --key 1 gm7 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm6_3
+set gm_lib ${gm_lib}3
+menu El embarcadero / ${gm_lib}
+item --gap Doblamos el plano al reves. El camino que lo habia traido servia
+item --gap para salir. La primera parada seria la escuela.
+item --gap
+item --gap Del diario de Miniyo.v2. Me perdi camino de la escuela. La
+item --gap primera vez fue un accidente. Despues aprendi a perderme de
+item --gap memoria.
+item --key 1 gm7 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm6_4
+set gm_lib ${gm_lib}4
+menu El embarcadero / ${gm_lib}
+item --gap Miniyo.v2 tomo la pluma y completo el puente que faltaba.
+item --gap Reconoci el trazo antes de que firmara.
+item --gap
+item --gap Del diario de Miniyo.v2. Me perdi camino de la escuela. La
+item --gap primera vez fue un accidente. Despues aprendi a perderme de
+item --gap memoria.
+item --key 1 gm7 [1] Pasar la pagina
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm7
+menu La hora del cuervo / 8 de 8 / El nombre de la falta
+item --gap Al volver, la maestra abre el registro. El boletin sirve de
+item --gap coartada a Miniyo.v2. El espacio reservado a su declaracion
+item --gap sigue libre. Mariane me acerca el tintero.
+item --gap Mariane. Puedo seguir un rastro hasta el rio. No puedo seguirlo
+item --gap hacia atras en el tiempo. Que dejamos por escrito?
+item --gap
+item --key 1 gm7_1 [1] Adjuntamos la placa sin recortar?
+item --key 2 gm7_2 [2] Que prueba podria hacernos cambiar de idea?
+item --key 3 gm7_3 [3] Dejamos en blanco lo que nadie vio?
+item --key 4 gm7_4 [4] Reconstruimos el viaje del mensaje?
+item --gap
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm7_1
+set gm_lib ${gm_lib}1
+menu El nombre de la falta / ${gm_lib}
+item --gap Protegi la placa con dos hojas de pergamino. Miniyo.v2 escribio
+item --gap debajo lo que quedaba fuera del marco.
+item --gap
+item --gap Del diario de Miniyo.v2. Pedi la pluma. Por primera vez en toda
+item --gap la manana, nadie termino la frase por mi.
+item --key 1 juicio0 [1] Defender el caso
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm7_2
+set gm_lib ${gm_lib}2
+menu El nombre de la falta / ${gm_lib}
+item --gap Anote la pregunta al final del acta. Mariane dejo una huella al
+item --gap lado. Fue nuestra primera firma conjunta.
+item --gap
+item --gap Del diario de Miniyo.v2. Pedi la pluma. Por primera vez en toda
+item --gap la manana, nadie termino la frase por mi.
+item --key 1 juicio0 [1] Defender el caso
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm7_3
+set gm_lib ${gm_lib}3
+menu El nombre de la falta / ${gm_lib}
+item --gap Trace una linea donde faltaban los minutos. Miniyo.v2 acerco su
+item --gap silla y pidio escribir en ese margen.
+item --gap
+item --gap Del diario de Miniyo.v2. Pedi la pluma. Por primera vez en toda
+item --gap la manana, nadie termino la frase por mi.
+item --key 1 juicio0 [1] Defender el caso
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gm7_4
+set gm_lib ${gm_lib}4
+menu El nombre de la falta / ${gm_lib}
+item --gap Ordenamos las hojas sobre la mesa. Entre el retrato y el boletin
+item --gap cabia una aventura entera.
+item --gap
+item --gap Del diario de Miniyo.v2. Pedi la pluma. Por primera vez en toda
+item --gap la manana, nadie termino la frase por mi.
+item --key 1 juicio0 [1] Defender el caso
+item --key 0 gmfin [0] Guardar la clave y salir
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:juicio0
+menu Fox Malapinta / Dictamen 1 de 3
+item --gap A que hora de la torre se tomo la fotografia?
+item --key 1 juicio0p0 [1] 07:39
+item --key 2 juicio1 [2] 07:35
+item --key 3 juicio0p2 [3] 07:42
+item --key 4 juicio0p3 [4] 07:43
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:juicio0p0
+:juicio0p2
+:juicio0p3
+menu Puck pide la palabra
+item --gap Compara el reloj del portal con las dos anotaciones del
+item --gap panadero.
+item --key 1 juicio0 [1] Revisar las pruebas
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:juicio1
+menu Fox Malapinta / Dictamen 2 de 3
+item --gap Cuantos de los tres vecinos aportan una observacion directa del
+item --gap portal?
+item --key 1 juicio1p0 [1] Tres
+item --key 2 juicio1p1 [2] Dos
+item --key 3 juicio1p2 [3] Uno
+item --key 4 juicio2 [4] Ninguno
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:juicio1p0
+:juicio1p1
+:juicio1p2
+menu Puck pide la palabra
+item --gap Averigua que vio cada firmante antes de copiar el boletin.
+item --key 1 juicio1 [1] Revisar las pruebas
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:juicio2
+menu Fox Malapinta / Dictamen 3 de 3
+item --gap Que permite afirmar la placa por si sola?
+item --key 1 gmhonor [1] Miniyo.v2 estuvo en el umbral.
+item --key 2 juicio2p1 [2] Miniyo.v2 entro antes del timbre.
+item --key 3 juicio2p2 [3] La Marmota tomo la fotografia.
+item --key 4 juicio2p3 [4] Mateo habia leido el mensaje.
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:juicio2p1
+:juicio2p2
+:juicio2p3
+menu Puck pide la palabra
+item --gap Distingue lo que aparece en la imagen de lo que anadio el pie de
+item --gap foto.
+item --key 1 juicio2 [1] Revisar las pruebas
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gmhonor
+menu Fox Malapinta / IT Breach Intelligence Guild
+item --gap Plaza honorifica / ${gm_lib}
+item --gap En la web podras defender de nuevo el caso para sellar tu ejemplar.
+item --key 1 gmfin [1] Ver la clave
+choose gm_ir || goto gmfin
+goto ${gm_ir}
+:gmfin
+menu Mi libro / La hora del cuervo
+item --gap Anota tu clave si ya has elegido al menos una pregunta.
+item --gap Clave: ${gm_lib}
+item --gap Abre La hora del cuervo en La saga del Laberinto.
+item --gap Archivo / Recuperar una partida / Abrir
+item --key 1 gmend [1] Cerrar el libro
+choose gm_ir || goto gmend
+:gmend
+exit

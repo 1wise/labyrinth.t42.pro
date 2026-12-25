@@ -1,0 +1,81 @@
+<!doctype html>
+<!-- Timestamp: 2026-12-17 | Version: 0.4.2 | Author & Credits: https://www.alawise.es/1-s -->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101912">
+  <title>La caza del zorro · El libro del jardín</title><link rel="icon" type="image/svg+xml" href="assets/tetera.svg">
+  <meta name="description" content="Cuatro preguntas en cada cruce. Elige la que puedas sostener y llévate el libro que escriban tus decisiones.">
+  <link rel="stylesheet" href="saga.css"><link rel="stylesheet" href="libro.css">
+  <script type="module" src="libro.mjs"></script>
+</head>
+<body class="novela">
+  <a href="#cruce" class="skip">Saltar a las preguntas</a>
+  <header class="mast">
+    <a class="brand" href="index.html"><span aria-hidden="true">◎</span> La saga del Laberinto</a>
+    <nav aria-label="El jardín">
+      <a href="libro.html">Nueva edición</a>
+      <a href="index.html#rellano">Prólogo</a>
+      <button id="importar">Recuperar de iPXE</button>
+      <a href="guardia.html">Tablero</a>
+      <a href="cuervo.html">La hora del cuervo</a>
+      <a href="index.html#rutas">Rutas</a>
+      <a href="zorro.ipxe" download>Descargar iPXE</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <div class="titulo">
+      <div><p class="label">El libro del jardín<span id="dedicatoria"></span></p><h1>La caza del zorro</h1></div>
+      <div class="utiles"><button id="dictamen" disabled>Las cuatro voces</button><button id="premio" class="button primary" disabled>Mi libro <span id="total">0</span></button></div>
+    </div>
+    <section class="abierto" aria-label="El libro abierto">
+      <article class="papel izquierda">
+        <div class="grabado" id="grabado" aria-hidden="true"></div>
+        <div class="anterior" aria-live="polite">
+          <span class="rubrica" id="testigo"></span>
+          <p id="ultima"></p><p id="eco"></p>
+        </div>
+      </article>
+      <article class="papel derecha" id="cruce">
+        <div id="escena" aria-live="polite" aria-atomic="true">
+          <span id="numero" class="rubrica"></span>
+          <h2 id="capitulo"></h2><p id="texto"></p>
+        </div>
+        <p class="guia">Cuatro voces preguntan. Elige la pregunta que puedes defender.</p>
+        <div id="opciones"></div>
+        <noscript>La edición web necesita JavaScript. También se puede jugar desde iPXE.</noscript>
+      </article>
+    </section>
+    <div class="controles">
+      <span id="aviso" role="status">Cada elección escribe una hoja. Se guarda en esta pestaña.</span>
+      <button id="reiniciar">Empezar otro libro</button>
+    </div>
+    <aside class="apostilla" aria-label="Lectura opcional" hidden>
+      <div><span class="label">Al margen · <span id="origen"></span></span><p id="pregunta"></p></div>
+      <a id="salida" target="_blank" rel="noopener noreferrer"></a>
+    </aside>
+  </main>
+  <dialog id="archivo" aria-labelledby="tit-archivo">
+    <form method="dialog"><button class="cerrar" aria-label="Cerrar">×</button></form>
+    <p class="label">El libro del jardín</p><h2 id="tit-archivo">Mi libro</h2>
+    <div id="lectura"></div>
+    <form method="dialog"><button class="button quiet">Seguir escribiendo</button></form>
+  </dialog>
+  <dialog id="cargar" aria-labelledby="tit-cargar">
+    <form method="dialog"><button class="cerrar" aria-label="Cerrar">×</button></form>
+    <p class="label">AUX · T42</p><h2 id="tit-cargar">Recuperar de iPXE</h2>
+    <p>En la caza iPXE, pulsa 7. Copia los grupos de cifras por orden, separados por espacios o seguidos. La clave también sirve para retomar una edición web.</p>
+    <form id="recuperar">
+      <label for="clave">Clave de lectura</label><textarea id="clave" required spellcheck="false" inputmode="numeric" placeholder="Grupos de hasta siete cifras"></textarea>
+      <p id="error" role="alert"></p><p id="sustituye"></p>
+      <button class="button primary" type="submit">Abrir el ejemplar</button>
+    </form>
+  </dialog>
+  <dialog id="borrar" aria-labelledby="tit-borrar">
+    <h2 id="tit-borrar">¿Otro domingo?</h2>
+    <p>Se borrará el libro de esta pestaña. Para conservarlo, descarga primero el ejemplar desde «Mi libro».</p>
+    <form method="dialog" class="utiles"><button class="button quiet">Volver</button><button class="button primary" value="nuevo">Empezar otro</button></form>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,199 @@
+/* Timestamp: 2026-12-17 | Version: 0.7.0 | Author & Credits: https://www.alawise.es/1-s */
+.marco {
+  --margen: 5.8%;
+  position: relative;
+  aspect-ratio: 1;
+  border: 1px solid #ae9060;
+  border-radius: 6px;
+  background: repeating-linear-gradient(3deg,#cda77605 0 2px,#150e0a08 2px 4px),
+    linear-gradient(135deg,#493020,#221b13 33%,#211d14 60%,#473021);
+  box-shadow: inset 0 0 0 4px #22190f,inset 0 0 0 5px #896338,0 1rem 4rem #0009;
+  container-type: inline-size;
+}
+#tablero {
+  position: absolute;
+  inset: var(--margen);
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  box-shadow: 0 0 0 1px #bf9d60,0 0 0 4px #1b170f,0 0 0 5px #6d5838;
+  background:#17241c;
+  isolation: isolate;
+}
+.eje { display:flex; position:absolute; color: #ebd19a; font: 500 clamp(.85rem,3.1cqi,1.1rem)/1 Georgia,serif; }
+.eje span { flex: 1; text-align:center; display: grid; place-content: center; }
+.col { inset: auto var(--margen) .3%; height: 5.3%; }
+.rangos { inset: var(--margen) auto var(--margen) .4%; width: 5.2%; flex-direction: column; }
+.celda {
+  position:relative;
+  display:grid;
+  place-items:center;
+  padding:0;
+  border:0;
+  background:repeating-linear-gradient(155deg,#9b865517 0 1px,transparent 1px 5px),
+    linear-gradient(125deg,#d4bb8c,#bda474);
+  color:#f6ce77;
+}
+.celda.par {
+  background: repeating-linear-gradient(155deg,#18211623 0 1px,transparent 1px 5px),
+    linear-gradient(130deg,#445340,#2b3b30);
+}
+.celda.desde { box-shadow: inset 0 0 0 2px #ebc075b0; }
+.celda .luz {width:100%;height:100%;display:grid;place-items:center;border:0;min-height:0;padding:0;border-radius:0; background:radial-gradient(#8d7b48,#4b5a3a 67%); }
+.luz::after {
+  content:"";
+  display:block;
+  width:44%;
+  aspect-ratio:1;
+  border-radius:50%;
+  border:1px solid #ffe2a2;
+  background: radial-gradient(#ffd380 0 26%,transparent 31%);
+  box-shadow:inset 0 0 .5rem #fdd26b52,0 0 .9rem #eac0574d;
+  transition: transform .18s;
+}
+.luz:is(:hover,:focus-visible)::after { transform:scale(1.3); background-color:#ad823a; }
+.luz:focus-visible {outline:3px solid #fff; outline-offset:-3px; z-index:2;}
+.ficha {
+  position:absolute;
+  width:10%;
+  aspect-ratio:1;
+  display:grid;
+  place-items:center;
+  pointer-events:none;
+  transition: transform .35s ease-in-out;
+  border-radius:50%;
+  box-sizing:border-box;
+  border: .36cqi solid #c6a66f;
+  box-shadow:inset 0 0 0 .3cqi #21201b,inset 0 0 0 .48cqi #907950,
+    0 .52cqi .12cqi #100e0b,0 .95cqi .9cqi #0008;
+}
+.guardia {
+  font: 7cqi/1 "DejaVu Sans","Segoe UI Symbol",serif;
+  color:#efd9af;
+  background:radial-gradient(at 30% 20%,#4a4f45,#131d1b 65%);
+  text-shadow: 0 1px 1px #000;
+  transition-delay:.25s;
+}
+.guardia.aliada { color:#c2e6c4; border-color:#98c59c; }
+.zorro {
+  border-color:#ffda92;
+  background: #a94b15 url(assets/estampas.webp) 62% 8% / 900% auto;
+  box-shadow: inset 0 0 0 .3cqi #673911,0 0 0 .6cqi #b76f23,0 0 0 .85cqi #ffe5a0,0 .6cqi 1cqi #020704a8;
+  z-index:3;
+}
+header nav{gap:3px}
+#modo,#estreno{font:500 1rem system-ui,sans-serif;color:#f6d799;border:1px solid #cdaa6766;padding:10px 12px;text-decoration:none;border-radius:4px;min-height:44px}
+#modo:hover,#estreno:hover{background:#ffffff18}
+#mesa{padding:clamp(18px,2vw,30px);align-items:stretch;gap:22px}
+#mesa .guia{text-align:center;margin:0;font-size:1.07rem;color:#f1e6ce}
+.celda.rastro::before{content:'';width:16%;aspect-ratio:1;background:#e2b15f;position:absolute;border-radius:50%;opacity:.7}
+.celda .luz[aria-pressed=true]{background:#aa6427;box-shadow:inset 0 0 0 2px #ffdf93}
+.luz[aria-pressed=true]::after{transform:scale(1.4)}
+#acciones b{font:650 .97rem system-ui,sans-serif;margin-left:auto;padding-left:10px;color:#935120}
+#acciones button:hover small{padding-left:0}
+#acciones button:hover small{color:white}
+#acciones small{min-width:32px;padding:0 6px}
+#acciones button{min-height:48px}
+#acciones button:not(.verde):focus-visible{outline:3px solid #ae7025}
+#pista{padding:8px 0;margin:0;color:var(--tinta);text-decoration:underline;text-underline-offset:4px;border:0;background:none}
+#mesa .marco{width:100%}
+.hist .paso{color:#715233;font-style:italic}
+#volver{display:block;width:fit-content;background:none;border:0;margin:12px auto 0;color:#e4cc9c}
+#volver:hover{text-decoration:underline}
+#clave{min-width:13em}
+#codigo{overflow-wrap:anywhere}
+#anterior{padding:12px 0}
+#anterior a{display:block;padding:6px 0}
+#barra{display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap}
+#barra button{margin:0}
+h1{font-size:clamp(2.2rem,4vw,3.7rem);text-wrap:balance}
+h1 em{font-weight:normal}
+#avance{flex-wrap:wrap}
+#hoja{padding:clamp(22px,2vw,32px)}
+#texto{font-size:clamp(1.13rem,1.46vw,1.31rem)}
+footer{margin-top:16px}
+#barra{margin-top:15px}
+dialog{max-width:94vw}
+@media(max-width:940px){
+ header{flex-direction:column}
+ nav{flex-wrap:wrap;justify-content:center}
+}
+@media(max-width:780px){
+ #mesa{align-items:center;gap:12px;padding:16px}
+ #mesa .marco{max-width:335px}
+ #mesa .guia{font-size:1rem;max-width:360px}
+ #hoja{padding:18px 16px}
+ #modo,#estreno,nav button{font-size:.92rem;padding:7px 9px}
+ #acciones button{gap:6px;font-size:1.04rem}
+ #acciones small{min-width:23px;padding-left:0}
+ #acciones b{padding-left:0}
+ #clave{min-width:9em}
+}
+@media(prefers-reduced-motion:reduce){.ficha,.luz::after{transition:none}}
+
+/* Timestamp: 2026-12-21 | Version: 0.7.4 | Author & Credits: https://www.alawise.es/1-s */
+#reloj{display:flex;align-items:center;justify-content:center;gap:clamp(.6rem,2vw,1.6rem);flex-wrap:wrap;margin:0 auto 1.2rem;font:500 .94rem/1.35 system-ui;color:#efd6a4}
+#reloj button,#barra button{color:#ffedc6;background:transparent;border:1px solid #cfb67e80;padding:8px 12px;min-height:44px;margin:0;border-radius:4px}
+#reloj button:hover,#barra button:hover{background:#fff1c51c}
+#tiempo{font-variant-numeric:tabular-nums}
+#lugar::before{content:"";display:inline-block;width:.6rem;height:.6rem;border-radius:50%;background:#94cc98;margin-right:.55rem;box-shadow:0 0 8px #70a87666}
+#enPausa{color:var(--papel);text-align:center}
+#pausa[aria-pressed=true]{background:#ffe6a9;color:#16291e}
+#abierto[inert]{opacity:.52}
+#medidas{max-width:min(94vw,35rem)}
+.dato,.visita p{font:1rem/1.4 system-ui;margin:.35rem 0}
+.visita{border-top:1px solid #b49959;padding:1em 0}
+.visita progress{accent-color:var(--mar);width:100%;height:12px}
+#familia details{margin:1rem 0}
+#familia input[type=file]{display:block;max-width:100%;margin-top:.7rem}
+@media(max-width:600px){
+  #reloj{gap:5px 12px;font-size:.88rem}
+  #reloj button,#barra button{font-size:.9rem;padding:.45rem .6rem}
+  #tiempo{white-space:nowrap}
+  #familia input,#familia select{max-width:100%}
+  #acciones button{overflow-wrap:anywhere}
+}
+
+/* Timestamp: 2026-12-21 | Version: 0.7.3-entry | Author & Credits: https://www.alawise.es/1-s */
+/* Keep the visit outside the game so the clock and the book start together. */
+#portadaFox{min-height:100vh;min-height:100svh;display:grid;place-content:center;max-width:none;padding:36px 24px}
+.registroFox{display:grid;grid-template-columns:1.08fr 1fr;width:min(990px,100%);margin:auto;color:#27382c;background:#f4e8ce;border-radius:3px;box-shadow:0 0 0 1px #af8b54,0 0 0 6px #1c2721,0 0 0 7px #976d36,0 18px 55px #0009;overflow:hidden}
+.ilustraFox{display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(26px,3.8vw,54px);background:linear-gradient(180deg,transparent 35%,#10170f21 52%,#0b1813f7 97%),url(assets/zorro.webp) 80% center/cover;color:#fff6db;box-shadow:inset -8px 0 26px #0005;text-shadow:0 2px 6px #0e100d}
+.ilustraFox>div{color:#f0d597;font-size:.84rem;text-transform:uppercase;letter-spacing:.19em}
+.ilustraFox h1{text-align:left;font-size:clamp(3rem,5vw,4.6rem);line-height:1;margin:.25em 0 0}
+.ilustraFox em{display:block;color:#f3d297}
+#accesoFox{padding:clamp(30px,4vw,56px);background:linear-gradient(90deg,#96693422,transparent 10%);min-width:0}
+#accesoFox h2{font-size:clamp(2rem,3.3vw,2.85rem);margin-bottom:.34em}
+.firmaFox{font-size:1.15rem;font-style:italic;color:#724224;line-height:1.36;margin:0 0 1.4rem;padding-bottom:1rem;border-bottom:1px solid #b99d668c}
+.firmaFox span{white-space:nowrap}
+#accesoFox label{margin:1.05rem 0 .35rem;font:600 .94rem/1.35 system-ui,sans-serif;color:#213c30}
+#accesoFox input{font:1rem/1.4 system-ui,sans-serif;color:#243b31;background:#fff9eb;border-color:#ae915e;width:100%;min-height:48px;padding:10px 12px;display:block}
+#notaFox{font:normal .92rem/1.45 system-ui,sans-serif;color:#60543e;margin:1.1rem 0 1.45rem}
+#entrarFox{font:1.17rem/1.3 Georgia,serif;min-height:50px;width:100%}
+#lectorFox{font-style:italic;color:#734121;overflow-wrap:anywhere}
+@media(max-width:720px){
+  #portadaFox{padding:22px 17px}
+  .registroFox{grid-template-columns:minmax(0,1fr);max-width:465px}
+  .ilustraFox{min-height:clamp(140px,43vw,200px);padding:19px 22px;background-position:72% 38%;background-image:linear-gradient(90deg,#101a13d9,#0b18132b 85%),url(assets/zorro.webp)}
+  .ilustraFox>div{font-size:.67rem;letter-spacing:.13em}
+  .ilustraFox h1{font-size:2.4rem}
+  #accesoFox{padding:23px}
+  .firmaFox{font-size:1.02rem;padding-bottom:.75rem;margin:0}
+  #accesoFox label{margin-top:.8rem}
+  #notaFox{margin:.85rem 0 1rem;font-size:.87rem}
+}
+
+#autor{width:100%;padding:10px;color:#243b31;background:#fff9eb;border-color:#ae915e;font-weight:500}
+#usoAutor,#notaFox{margin:.5rem 0 .9rem;font-size:.87rem;line-height:1.4;font-family:system-ui,sans-serif;color:#60543e}
+#notaFox{margin-bottom:0}
+#accesoFox{padding-block:clamp(24px,3vw,42px)}
+#texto .narrado,.hist .narrado{font-style:italic;color:#714223;line-height:1.3;margin:0 0 .75em}
+.narrado b{font-style:normal;font-weight:normal;font-variant:small-caps;letter-spacing:.05em;color:#174b3b}
+#acciones .pasePuck{justify-content:center;background:#174b3b;color:#fff2cc}
+#acciones .pasePuck:hover{background:#225844}
+@media(max-width:720px){
+  #accesoFox{padding:18px 20px}
+  .ilustraFox{min-height:130px}
+  #accesoFox label{margin-top:.7rem}
+  .firmaFox{margin-bottom:0}
+}

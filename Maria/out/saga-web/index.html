@@ -1,0 +1,124 @@
+<!doctype html>
+<!-- Timestamp: 2026-12-18 | Version: 0.7.1 | Author & Credits: https://www.alawise.es/1-s -->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Del laberinto caminable de Kamala al 4.3 de Mateo. Un libro-juego por expediciones, una beta técnica en AUX y cinco preguntas para leer en AlaWise.">
+  <meta name="theme-color" content="#141914">
+  <meta property="og:title" content="La saga del Laberinto">
+  <meta property="og:description" content="Tres vecinos han dado la misma hora. Mariane espera en el rellano del 4.3.">
+  <meta property="og:image" content="/assets/zorro.webp">
+  <title>La saga del Laberinto · El jardín de T42</title><link rel="icon" type="image/svg+xml" href="assets/tetera.svg">
+  <link rel="stylesheet" href="saga.css">
+  <script src="cuaderno.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#contenido">Saltar al contenido</a>
+  <header class="mast">
+    <a class="brand" href="index.html"><span aria-hidden="true">◎</span> La saga del Laberinto</a>
+    <nav aria-label="Principal"><a href="#rellano">Prólogo</a><a href="libro.html">Jugar</a><a href="#rutas">Rutas</a><a href="#archivo">Archivo</a><a href="mama-office.html">Mama Office</a><a href="walking-labyrinth.html" lang="en">Walking labyrinth</a></nav>
+  </header>
+
+  <main id="contenido">
+    <section class="hero" aria-labelledby="titulo">
+      <picture><img src="assets/zorro.webp" width="1800" height="666" alt="Un zorro vigila un laberinto bajo la luna"></picture>
+      <div class="hero-inner">
+        <p class="label">Tomo I · La caza del zorro</p>
+        <h1 id="titulo">La saga del<br>Laberinto</h1>
+        <p class="hero-line">Mariane ha encontrado un rastro que vuelve sobre sus pasos. ¿La acompañas? Cada partida escribe un misterio distinto. Pasa del libro al tablero sin perder el hilo.</p>
+        <div class="actions"><a class="button primary" href="libro.html">Libro de aventuras</a><a class="button quiet" href="caza.html">Jugar en el tablero</a></div>
+      </div>
+    </section>
+
+    <section class="threshold wrap" aria-labelledby="umbral">
+      <div><p class="label">El umbral de Kamala</p><h2 id="umbral">Caminar, volver, leer de nuevo</h2></div>
+      <div><p>En el pavimento de Chartres, un camino continuo conduce al centro y permite volver sobre los propios pasos. La saga recoge el gesto de regresar y lo lleva a un árbol de carpetas que puede cambiar entre jornadas.</p>
+      <p>Tras cada expedición quedan el cuaderno, las hipótesis y lo aprendido. Una pista que parecía decisiva ayer puede leerse de otra manera al volver.</p>
+      <a class="text-link" href="walking-labyrinth.html">Leer la historia en español e inglés</a></div>
+    </section>
+
+    <section class="prologue wrap" id="rellano" aria-labelledby="prologo">
+      <div class="engraving"><img src="assets/estampas.webp" width="1200" height="900" loading="lazy" alt="Seis estampas victorianas de la saga"></div>
+      <div class="folio">
+        <p class="label">Prólogo · La hora del cuarto</p>
+        <h2 id="prologo">El rellano del 4.3</h2>
+        <blockquote><p>El ordenador de Mateo, el del 4.3, vuelve a mandar señales. Tengo tres partes de tres vecinos que coinciden hasta en el minuto.</p><p>Busco voluntarios para revisar los partes conmigo. Traed el original si lo conserváis.</p><footer>Guillermo, en el tablón de la escalera</footer></blockquote>
+        <p>Mariane ha colocado los tres partes bajo la puerta. Puck, por una vez, se ha guardado la respuesta. ¿Por cuál empezamos?</p>
+        <div class="actions"><a class="button primary" href="cuervo.html">La hora del cuervo</a><a class="text-link" href="caza.html">Jugar en el tablero</a></div>
+      </div>
+    </section>
+
+    <section class="notebook wrap" aria-labelledby="cuaderno">
+      <div><p class="label">Primera anotación</p><h2 id="cuaderno">Cuaderno del rellano</h2><p>Hay un acuse a las 07:39 y una publicación a las 07:42. ¿Qué documento pedirías primero para distinguir lo recibido de lo que llegó a leer Mateo?</p></div>
+      <form id="notas">
+        <label for="hipotesis">Hipótesis o pregunta pendiente</label>
+        <textarea id="hipotesis" rows="3" maxlength="1200" placeholder="Pediría el original de…"></textarea>
+        <div class="note-actions"><button class="button primary" type="submit">Guardar en este navegador</button><p id="nota-estado" role="status"></p></div>
+      </form>
+    </section>
+
+    <section class="routes wrap" id="rutas" aria-labelledby="rutas-titulo">
+      <p class="label">La caza del zorro · Cinco puertas</p>
+      <h2 id="rutas-titulo">Cada recorrido empieza con una pregunta</h2>
+      <div class="route-grid">
+        <article id="kamala">
+          <span class="route-sign" aria-hidden="true">◎</span><h3>Kamala</h3>
+          <p>¿Qué cambia al regresar por el mismo camino? Recorre el laberinto de Chartres con el dedo. Al volver, lee de nuevo el parte de Guillermo.</p>
+          <a href="https://www.kamala.pro/es/arts/labyrinth-walking/">Recorrido de laberintos en Kamala</a>
+          <a href="walking-labyrinth.html">La historia de Chartres en dos idiomas</a>
+        </article>
+        <article id="aux">
+          <span class="route-sign" aria-hidden="true">⌘</span><h3>AUX</h3>
+          <p>¿Qué necesita un ordenador para empezar sin disco? Busca una receta de arranque y compara los ingredientes con los de tu compañero.</p>
+          <a href="https://aux.1-s.es/recipes.html">Abrir el libro de recetas de AUX</a>
+          <a href="jugar.html#equipos">Preparar una partida en equipo</a>
+        </article>
+        <article id="alawise">
+          <span class="route-sign" aria-hidden="true">◇</span><h3>AlaWise</h3>
+          <p>¿Cuánto cambia un relato cuando llega el último testigo? Prueba a leer la escena en voz alta.</p>
+          <a href="https://www.alawise.es/edipo-rey/">Leer <i>Edipo rey</i> en AlaWise</a>
+          <a href="#gemas">Volver con las cinco gemas</a>
+        </article>
+        <article id="t42">
+          <span class="route-sign" aria-hidden="true">♙</span><h3>T42</h3>
+          <p>¿Quién se queda de guardia el domingo? A la mesa, un jugador defiende el acuse de las 07:39 y otro la publicación de las 07:42. Luego intercambiad los papeles.</p>
+          <a href="https://t42.pro/#mesas">Elegir mesa en Tea for Two</a>
+          <a href="jugar.html">Entrar en el Laberinto</a>
+          <a href="mama-office.html">Mama Office · Casos sin IA</a>
+          <a href="mama-despacho.html">Despacho · Guardia y fuentes</a>
+        </article>
+        <article id="jeeves">
+          <span class="route-sign" aria-hidden="true">✧</span><h3>Ask Jeeves</h3>
+          <p>¿Pueden equivocarse dos testigos de la misma manera? Dales las dos horas y pídeles que cuenten los tres minutos que faltan. Subraya lo que han supuesto.</p>
+          <a href="https://ask-jeeves.pro/#banco">Probar dos voces en Ask Jeeves</a>
+          <a href="#cuaderno">Anotar las diferencias</a>
+        </article>
+      </div>
+    </section>
+
+    <section class="gems wrap" id="gemas" aria-labelledby="gemas-titulo">
+      <p class="label">Lectura en AlaWise</p><h2 id="gemas-titulo">Las cinco gemas</h2>
+      <dl class="gem-grid">
+        <div><dt>Dogma</dt><dd>¿Qué damos por cierto antes de revisar los partes?</dd></div>
+        <div><dt>Ética</dt><dd>¿Qué debemos a quienes confiaron en nuestro juicio?</dd></div>
+        <div><dt>Moral</dt><dd>¿Qué costumbre de la troupe merece discutirse?</dd></div>
+        <div><dt>Libertad</dt><dd>¿Cuándo conviene dejar una rama y volver mañana?</dd></div>
+        <div><dt>AlaWise</dt><dd>¿Cómo conservar una duda sin perder lo aprendido?</dd></div>
+      </dl>
+    </section>
+
+    <section class="archive wrap" id="archivo" aria-labelledby="archivo-titulo">
+      <div><p class="label">Cuaderno de escritura</p><h2 id="archivo-titulo">Cómo se fue haciendo</h2><p>Decisiones recuperadas de las conversaciones de escritura y de la documentación de T42. Las entradas son resúmenes editoriales.</p></div>
+      <div class="entries">
+        <article><time datetime="2026-09-19">19 de septiembre de 2026</time><h3>Las carpetas como gramática</h3><p>El libro-juego empieza con un lector. Sus palabras y frases abren ramas. Pueden incorporarse hasta cuatro jugadores y tres comodines, con distintas maneras de leer el mismo problema.</p></article>
+        <article><time datetime="2026-12-13">13–14 de diciembre de 2026</time><h3>El zorro y las jornadas</h3><p>T42 sitúa la caza en Labyrinth y el arranque de equipos en AUX. Cada expedición permite entrar, explorar y retirarse. Al regresar, el cuaderno conserva observaciones e hipótesis aunque cambie el camino.</p></article>
+        <article><time datetime="2026-12-15">15 de diciembre de 2026</time><h3>El relevo</h3><p>En el rellano hay tres versiones de una misma mañana. Quien lleva el cuaderno decide qué merece una segunda lectura.</p></article>
+        <article><time datetime="2026-12-16">16 de diciembre de 2026</time><h3>El umbral de Kamala</h3><p>La consulta sobre historia y meditación caminada inspira una entrada bilingüe que desemboca en el prólogo, en el laboratorio de AUX o en la biblioteca de AlaWise.</p></article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot"><div class="wrap"><a href="https://www.alawise.es/1-s">OpenMinds · 1wise</a><a href="https://github.com/1wise/labyrinth.t42.pro">Repositorio T42</a><a href="descargas.html">Descargar proyecto</a><a href="#contenido">Volver al inicio</a></div></footer>
+</body>
+</html>

@@ -1,0 +1,81 @@
+<!doctype html>
+<!-- Timestamp: 2026-12-18 | Version: 0.7.1 | Author & Credits: https://www.alawise.es/1-s -->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101812">
+  <title>La caza del zorro · La saga del Laberinto</title><link rel="icon" type="image/svg+xml" href="assets/tetera.svg">
+  <meta name="description" content="Una partida en el jardín del 4.3. Juega con Mariane, cruza la guardia de Puck y recupera el parte del taller.">
+  <link rel="stylesheet" href="saga.css">
+  <link rel="stylesheet" href="jardin.css">
+  <script type="module" src="jardin.mjs"></script>
+</head>
+<body class="jardin">
+  <a class="skip" href="#tablero">Saltar al tablero</a>
+  <header class="mast">
+    <a class="brand" href="index.html"><span aria-hidden="true">◎</span> La saga del Laberinto</a>
+    <nav aria-label="Juego">
+      <a href="index.html#rellano">Prólogo</a>
+      <a href="domingo.html">Mi libro</a> <button type="button" data-abrir="reglas">Reglas</button> <a href="caza.html">Nueva edición</a>
+      <button type="button" data-abrir="equipo">Jugar en iPXE</button>
+      <a href="jugar.html">Pasarela de Ei</a>
+    </nav>
+  </header>
+  <main class="juego" id="contenido">
+    <div class="cabecera">
+      <p class="label">El jardín del 4.3</p>
+      <h1>La caza del zorro</h1>
+    </div>
+    <section class="mesa" aria-label="El jardín">
+      <div class="marco">
+        <div id="tablero" role="group" aria-label="Tablero de ocho por ocho. Juega en las casillas marcadas." tabindex="-1"></div>
+        <aside class="boleto" id="boleto" aria-label="Billete del jardín" hidden>
+          <div class="trayecto">
+            <div class="linea">Ferrocarril del jardín</div>
+            <span>Desde el 4.3 hasta</span>
+            <strong id="estacion" dir="auto"></strong>
+            <small id="viajero"></small>
+          </div>
+          <div class="talon">
+            <span>T42</span>
+            <b id="sello"></b>
+            <span>Serie 43</span>
+          </div>
+        </aside>
+        <div class="eje col" aria-hidden="true"></div>
+        <div class="eje fila" aria-hidden="true"></div>
+      </div>
+      <div class="leyenda"><span><i class="mini z"></i>Mariane</span><span><i class="mini g"></i>Guardia</span><span><i class="mini l"></i>Salida posible</span></div>
+    </section>
+    <section class="libro" aria-label="Diario del jardín">
+      <div id="pagina"></div>
+      <div id="pie"></div>
+    </section>
+    <p id="voz" role="status" class="sr"></p>
+    <noscript>La partida web necesita JavaScript. Para jugar en iPXE, descarga <a href="zorro.ipxe" download>zorro.ipxe</a>.</noscript>
+  </main>
+  <dialog id="reglas" aria-labelledby="titulo-reglas">
+    <form method="dialog"><button class="cerrar" aria-label="Cerrar">×</button></form>
+    <p class="label">Reglas de la caza</p>
+    <h2 id="titulo-reglas">La verja del fondo</h2>
+    <p>Mariane parte de e1. Cada turno puede avanzar o retroceder una casilla en diagonal. Las casillas iluminadas están libres. Se eligen con un toque, con el ratón o con Tab y Entrar.</p>
+    <p>Después baja un solo guardia, siempre en diagonal. Ninguna ficha puede saltar. Si Mariane llega a la fila 8 o la guardia se queda sin movimiento, se abre la verja. Un cerco permite repetir la carrera.</p>
+    <p>Las cuatro herramientas permiten estudiar el cruce sin gastar turno. Tras escapar se puede elegir oficio y abrir el expediente del taller.</p>
+    <form method="dialog"><button class="button primary">Volver al jardín</button></form>
+  </dialog>
+  <dialog id="equipo" aria-labelledby="titulo-equipo">
+    <form method="dialog"><button class="cerrar" aria-label="Cerrar">×</button></form>
+    <p class="label">AUX · T42</p>
+    <h2 id="titulo-equipo">Jugar en iPXE</h2>
+    <p>El arranque abre el libro. Pulsa 8 para ir al tablero. Allí, 1 inicia la partida individual y 3 conecta con una sala de dos o cuatro plazas en un servidor <code>t42d</code> disponible.</p>
+    <p>La edición web guarda la partida en esta pestaña. La sesión de iPXE comienza en el menú de arranque y se puede retomar desde AUX.</p>
+    <div class="actions"><a class="button primary" href="zorro.ipxe" download="zorro.ipxe">Descargar zorro.ipxe</a><a class="text-link" href="jugar.html#equipos">El vestíbulo de AUX</a></div>
+  </dialog>
+  <dialog id="reinicio" aria-labelledby="titulo-reinicio">
+    <h2 id="titulo-reinicio">¿Otra carrera?</h2>
+    <p>Se borrarán la posición, las preferencias y el acta de esta partida.</p>
+    <form method="dialog" class="actions"><button class="button quiet">Conservar la partida</button><button class="button primary" value="borrar">Volver a empezar</button></form>
+  </dialog>
+</body>
+</html>

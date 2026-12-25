@@ -1,0 +1,124 @@
+<!doctype html>
+<!-- Timestamp: 2026-12-21 | Version: 0.7.4 | Author & Credits: https://www.alawise.es/1-s -->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#112f29">
+  <link rel="icon" type="image/svg+xml" href="assets/tetera.svg"><title>La caza del zorro · La saga del Laberinto</title>
+  <meta name="description" content="Cada partida escribe una aventura distinta con Mariane, Puck y Miniyo.v2. Alterna entre libro y tablero sin perder el rastro.">
+  <link rel="stylesheet" href="gemma.css">
+  <link rel="stylesheet" href="partida.css">
+  <link rel="preload" href="assets/estampas.webp" as="image">
+  <script type="module" src="partida.mjs"></script>
+</head>
+<body>
+<main id="portadaFox">
+  <div class="registroFox">
+    <div class="ilustraFox">
+      <div>La saga del Laberinto</div>
+      <h1>La caza <em>del zorro</em></h1>
+    </div>
+    <form id="accesoFox" autocomplete="off" aria-labelledby="titAcceso">
+      <h2 id="titAcceso">Libro de visitas</h2>
+      <p class="firmaFox">«¿Con qué nombre firmarás esta aventura?» <span>— Mariane</span></p>
+      <label for="aliasFox">Nombre de usuario</label>
+      <input id="aliasFox" type="text" required maxlength="32" pattern=".*\S.*" placeholder="Tu alias" spellcheck="false" autocomplete="off" aria-describedby="notaFox">
+      <label for="fechaFox">Fecha de nacimiento</label>
+      <input id="fechaFox" type="date" required min="0001-01-01" autocomplete="off" aria-describedby="notaFox">
+      <p id="notaFox">Usa un alias y una fecha ficticia. La fecha se descarta al entrar y el alias solo se muestra durante la sesión.</p>
+      <label for="autor">Narración</label>
+      <select id="autor" aria-describedby="usoAutor">
+        <option value="edicion">Puck · edición GPT sin conexión</option>
+        <option value="original">Fox · texto original</option>
+      </select>
+      <p id="usoAutor">Pasajes escritos con GPT y combinados en este navegador.</p>
+      <button id="entrarFox" class="verde" type="submit" disabled>Empezar la aventura</button>
+      <noscript>Activa JavaScript para abrir el libro.</noscript>
+    </form>
+  </div>
+</main>
+<header id="cabeceraFox" hidden>
+  <a href="index.html"><svg viewBox="0 0 40 30" width="36" height="28" aria-hidden="true"><path d="M2 13 20 2l18 11-10 13H12Z M2 13l25 12-7-23-7 23 25-12 M2 13h14m8 0h14"/></svg> La saga del Laberinto</a>
+  <nav aria-label="Lectura">
+    <a id="modo" href="libro.html">Ver libro</a>
+    <button id="oir" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-5v16l-5-5H3Zm13-1q4 4 0 8m3-11q7 7 0 14"/></svg><span>Escuchar</span></button>
+    <button id="cuento"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg>Mi libro</button>
+    <button id="adulto">Archivo</button>
+    <button id="estreno">Nueva aventura</button>
+  </nav>
+</header>
+<main id="juegoFox" hidden>
+  <h1 id="titulo">La caza del zorro</h1>
+  <div id="reloj"><span id="lugar">Finca</span><span id="tiempo"></span><button id="pausa">Ausencia</button><button id="ritmo">Ritmo</button></div>
+  <p id="enPausa" role="status" hidden>En pausa. Pulsa Reanudar para seguir.</p>
+  <article id="abierto">
+    <figure id="mesa" aria-label="El jardín" hidden></figure>
+    <figure id="lamina"><div id="dibujo" role="img"></div><figcaption id="pie"></figcaption><div id="nota"></div></figure>
+    <section id="hoja" aria-labelledby="capitulo">
+      <div id="avance"></div>
+      <h2 id="capitulo" tabindex="-1"></h2>
+      <div id="texto" aria-live="polite"></div>
+      <button id="pista" hidden>Mostrar todas las preguntas</button>
+      <div id="acciones"></div>
+    </section>
+  </article>
+  <div id="barra"><button id="volver" hidden>Volver a cotejar</button><button id="retomar" hidden>Retomar sin cambios</button></div>
+  <noscript>Activa JavaScript para elegir cómo continúa el libro.</noscript>
+  <footer><a href="https://malapinta.es/" target="_blank" rel="noopener noreferrer">Fox Malapinta</a> · IT Breach Intelligence Guild</footer><p id="estado" role="status"></p>
+</main>
+<dialog id="redactando" aria-labelledby="tituloRedaccion">
+  <h2 id="tituloRedaccion">Puck prepara el folio</h2>
+  <p>GPT-OSS 20B · El reloj está detenido.</p>
+  <button id="usarEdicion" type="button">Seguir sin conexión</button>
+</dialog>
+<dialog id="medidas" aria-labelledby="tituloRitmo"><div class="fila"><h2 id="tituloRitmo">Ritmo de la ronda</h2><button data-fin>Cerrar</button></div><div id="balance"></div><p>El tiempo solo mide el ritmo. Cotejar, explorar y hacer pausas no cuenta como falta. La defensa se decide en los tres dictámenes.</p></dialog>
+<dialog id="puck" aria-labelledby="puckTit">
+  <h2 id="puckTit">Puck pide la palabra</h2><p id="duda"></p>
+  <div class="fila"><button id="revisar" class="verde" autofocus>Revisar la pregunta</button><button id="seguir">Mantener la elección</button></div>
+</dialog>
+<dialog id="leer" aria-labelledby="miTit">
+  <div class="fila"><h2 id="miTit">Mi libro</h2><button data-fin>Cerrar</button></div>
+  <p id="lectorFox" dir="auto"></p>
+  <div id="historia"></div>
+  <div class="fila"><button class="verde" id="descargar">Guardar el libro</button><button data-fin>Volver</button></div>
+  <p id="aviso" role="status"></p>
+</dialog>
+<dialog id="familia" aria-labelledby="famTit">
+  <div class="fila"><h2 id="famTit">Archivo</h2><button data-fin>Cerrar</button></div>
+  <p>En el libro y en el tablero se juega la misma aventura. Cada pregunta mueve a Mariane una diagonal hacia la fila 8. Tras siete pasos, la última decisión cierra el relato. Al cerrar el octavo folio, defiende tus conclusiones ante Fox Malapinta para obtener una plaza honorífica. Puedes consultar «Mi libro» durante la prueba.</p>
+  <p><strong id="codigo"></strong></p><p>Esta clave recupera el misterio, los pasos y las decisiones. Guarda el libro para conservar las aportaciones del taller y el sello del gremio.</p>
+  <p id="firmaAutor"></p>
+  <p id="continuar" hidden></p>
+  <details><summary>Recuperar partida JSON y ajustar el reloj</summary>
+  <label>Abrir una partida de Fox (.json)<input id="importar" type="file" accept=".json,application/json"></label>
+  <p id="errorCarga" role="status"></p>
+  <label>Objetivo de rapidez antes de la primera elección
+    <select id="objetivo"><option value="0">Sin objetivo</option><option value="180000">3 minutos</option><option value="300000">5 minutos</option><option value="480000">8 minutos</option></select>
+  </label><p>El objetivo es opcional. La ronda sigue abierta aunque lo superes.</p></details>
+  <form id="cargar"><label for="clave">Recuperar una aventura por su clave</label>
+    <div class="fila"><input id="clave" placeholder="F7-8C417A52-132" maxlength="20" required pattern="[Ff]7-[0-9a-fA-F]{8}(-[1-4]{1,8})?" title="F7, ocho caracteres hexadecimales y, si hay decisiones, de 1 a 8 cifras entre 1 y 4" autocomplete="off"><button>Abrir</button></div>
+  </form>
+  <p><button id="nuevo">Nueva aventura</button></p><details id="anterior"><summary>Ediciones anteriores e iPXE</summary><a href="cuervo.html">La hora del cuervo · Claves G</a><a href="domingo.html">El domingo robado · Claves numéricas</a><a href="guardia.html">Tablero clásico</a><a href="gemma.ipxe" download>La hora del cuervo en iPXE</a><a href="zorro.ipxe" download>La caza clásica en iPXE</a><a href="jugar.html">Pasarela de Ei</a></details>
+  <details id="miradas" hidden><summary>Las cuatro miradas de esta partida</summary><div id="detalle"></div></details>
+  <details id="taller" hidden>
+    <summary>Taller de escritura con IA para adultos</summary>
+    <p>El libro funciona sin IA. Cada consulta envía solo la última escena y la elección a Ask Jeeves. Insertcoin las comparte con el proveedor elegido y puede tener coste. La clave API no se guarda. Revisad el texto antes de añadirlo.</p>
+    <form id="consultas" autocomplete="off">
+      <label>Voz<select id="voz"><option>Mariane</option><option>Miniyo.v2</option><option>Puck</option></select></label>
+      <label>Modelo<select id="modelo"></select></label>
+      <div id="api" hidden>
+        <label>Modelo exacto<input id="exacto"></label>
+        <label>Clave API para esta consulta<input type="password" id="token" autocomplete="off"></label>
+      </div>
+      <button id="proponer">Pedir una propuesta</button>
+    </form>
+    <p id="respuesta" role="status"></p><button id="incluir" hidden>Añadir al libro</button>
+  </details>
+
+</dialog>
+<dialog id="cambio" aria-labelledby="preg"><h2 id="preg">¿Abrir otra aventura?</h2><p>Se sustituirá la partida activa. Conserva su clave para retomarla o descarga «Mi libro» si quieres guardar también el sello y las aportaciones del taller.</p>
+  <div class="fila"><button data-fin autofocus>Cancelar</button><button id="cambiar" class="verde">Abrir aventura</button></div>
+</dialog>
+</body>
+</html>

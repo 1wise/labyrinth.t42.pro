@@ -1,0 +1,23 @@
+{
+  "formato": "t42-central-v1",
+  "id": "otra-finca",
+  "nombre": "La finca del norte",
+  "territorio": "AD",
+  "revision": 2,
+  "uso": "propia",
+  "licencia": "Ficción propia para uso local",
+  "avisos": [
+    {
+      "id": "GN-002",
+      "fecha": "2026-12-19",
+      "tema": "cambio",
+      "prioridad": "media"
+    },
+    {
+      "id": "GN-004",
+      "fecha": "2026-12-21",
+      "tema": "mensajes",
+      "prioridad": "alta"
+    }
+  ]
+}

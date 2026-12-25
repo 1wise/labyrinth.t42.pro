@@ -1,0 +1,134 @@
+{
+  "tr_id": "el-recibo-que-falta",
+  "titulo": "El recibo que falta",
+  "jrn_act": 1,
+  "rev_arb": 1,
+  "nod_ini": "guardia",
+  "presupuesto": 12,
+  "nodos": [
+    {
+      "id": "guardia",
+      "titulo": "Cambio de guardia",
+      "jrn_act": 1,
+      "rev_arb": 1,
+      "txt_base": "A las seis, en Alpine, la impresora soltó una hoja tibia. En la pantalla seguía el encargo de Mateo: Miniyo.v2 debía ordenar las compilaciones del taller Gentoo para dos clases de máquina. Alguien había escrito «Ya está fuera» en el margen. Nadie había firmado.",
+      "ram_tab": [
+        {
+          "id": "leer-compilacion",
+          "lbl_tab": "Leer la hoja del taller",
+          "nod_dst": "compilacion",
+          "cst_opr": 1,
+          "ret_raiz": false,
+          "rec_emite": [
+            "G41"
+          ]
+        },
+        {
+          "id": "oir-testigos",
+          "lbl_tab": "Preguntar a los dos Miniyos",
+          "nod_dst": "testigos",
+          "cst_opr": 1,
+          "ret_raiz": false,
+          "rec_emite": [
+            "D41"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "compilacion",
+      "titulo": "Hoja G41",
+      "jrn_act": 1,
+      "rev_arb": 1,
+      "txt_base": "Gentoo, lote G41. Dos destinos: x86‑64 y ARM64. Compilación ARM64 terminada. Recepción: sin constancia. Ejecución: sin verificar. El papel dice dónde podría funcionar el resultado, no dónde estuvo.",
+      "ram_tab": [
+        {
+          "id": "anotar-estado",
+          "lbl_tab": "Anotar qué consta y qué no",
+          "nod_dst": "umbral",
+          "cst_opr": 1,
+          "ret_raiz": false
+        }
+      ]
+    },
+    {
+      "id": "testigos",
+      "titulo": "Dos declaraciones",
+      "jrn_act": 1,
+      "rev_arb": 1,
+      "txt_base": "Miniyo deja su declaración en el cuaderno: «Puse el cuaderno en la bandeja». En la página enfrentada, Miniyo.v2 escribió: «Lo esperaba». Lees dos declaraciones, no un acuse de recibo.",
+      "ram_tab": [
+        {
+          "id": "anotar-declaraciones",
+          "lbl_tab": "Guardar las dos declaraciones sin unirlas",
+          "nod_dst": "umbral",
+          "cst_opr": 1,
+          "ret_raiz": false
+        }
+      ]
+    },
+    {
+      "id": "umbral",
+      "titulo": "La mesa de cotejo",
+      "jrn_act": 1,
+      "rev_arb": 1,
+      "txt_base": "En esta mesa, «salió» puede querer decir tres cosas: que se preparó una copia, que alguien la recibió o que algo se ejecutó en otra máquina. Una ficha permite consultar una sala de lectura de AlaWise; no certifica ninguna de las tres.",
+      "ram_tab": [
+        {
+          "id": "cerrar-parte",
+          "lbl_tab": "Dar por confirmada la fuga",
+          "nod_dst": "rectificacion",
+          "cst_opr": 1,
+          "ret_raiz": false
+        },
+        {
+          "id": "abrir-biblioteca",
+          "lbl_tab": "Dejar el parte abierto y consultar AlaWise",
+          "nod_dst": "biblioteca",
+          "cst_opr": 1,
+          "ret_raiz": false
+        }
+      ]
+    },
+    {
+      "id": "rectificacion",
+      "titulo": "Una casilla vacía",
+      "jrn_act": 1,
+      "rev_arb": 1,
+      "txt_base": "La casilla de recepción sigue en blanco. Mariane la señala con la uña: «Eso no dice que no llegara. Dice que aquí nadie puede firmarlo». El parte queda sin cerrar.",
+      "ram_tab": [
+        {
+          "id": "reabrir-parte",
+          "lbl_tab": "Reabrir el parte y consultar AlaWise",
+          "nod_dst": "biblioteca",
+          "cst_opr": 1,
+          "ret_raiz": false
+        }
+      ]
+    },
+    {
+      "id": "biblioteca",
+      "titulo": "La sala de lectura",
+      "jrn_act": 1,
+      "rev_arb": 1,
+      "txt_base": "Junto al catálogo de AlaWise hay una copia del parte del taller y una ficha de lectura: «Antes de dar por cierto un relato, señala qué observación lo sostiene». Miniyo.v2 encuentra su nota inicial, «Ha salido», y pide que no la borren.",
+      "ram_tab": [
+        {
+          "id": "conservar-versiones",
+          "lbl_tab": "Poner juntas la nota y la corrección",
+          "nod_dst": "dos-versiones",
+          "cst_opr": 1,
+          "ret_raiz": false
+        }
+      ]
+    },
+    {
+      "id": "dos-versiones",
+      "titulo": "Dos versiones, la misma hora",
+      "jrn_act": 1,
+      "rev_arb": 1,
+      "txt_base": "Miniyo.v2 cose otra hoja al parte sin retirar la primera. En una dice: «Ha salido». En la otra: «Confundí estar listo con haber llegado». Debajo deja una pregunta para el próximo turno: «¿Qué documento nos permitiría distinguir las dos cosas?». Mariane mira el reloj. «Ésa no venía en el encargo».",
+      "ram_tab": []
+    }
+  ]
+}

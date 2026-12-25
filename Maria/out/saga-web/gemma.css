@@ -1,0 +1,132 @@
+/* Timestamp: 2026-12-18 | Version: 0.7.1 | Author & Credits: https://www.alawise.es/1-s */
+*{box-sizing:border-box}
+:root{--mar:#155446;--papel:#fff8e6;--letra:#2c2a1f;--tinta:#854020;--oro:#deb978}
+body{margin:0;color:var(--papel);background:#102d26;
+  background-image:linear-gradient(180deg,rgba(10,36,30,.91),rgba(13,44,35,.86) 60%,rgba(6,29,23,.95)),url(assets/zorro.webp);
+  background-size:cover;background-attachment:fixed;background-position:center;min-height:100vh;
+  font:1.125rem/1.44 Georgia,'Times New Roman',serif}
+[hidden]{display:none!important}
+button,select,input,summary{font:600 1rem/1.32 system-ui,sans-serif;color:var(--mar)}
+button,summary{cursor:pointer}
+button,input,select{background:#fffdf4;border:1px solid #d6bf92;border-radius:12px;padding:11px 15px;min-height:46px}
+button:hover,button:focus-visible{border-color:var(--mar);background:#f4ead3}
+:focus-visible{outline:3px solid #d07c27;outline-offset:3px}
+h2:focus{outline:0}
+button:disabled{opacity:.55;cursor:wait}
+button.verde{background:var(--mar);border-color:var(--mar);color:white}
+button.verde:hover{background:#0b392d}
+header,nav,header a,nav button,.fila,#avance,#acciones button{display:flex;align-items:center;gap:10px}
+header{max-width:1180px;padding:12px 18px;margin:auto;justify-content:space-between;border-bottom:1px solid #ceb57c50}
+header a{font-size:1.22rem;text-decoration:none;color:#ffedc6}
+svg{fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;color:var(--oro)}
+nav button{background:transparent;color:#ffefc9;border:1px solid transparent;font-weight:500;padding:8px 11px}
+nav button:hover,nav button:focus-visible{background:#ffffff12;border-color:#c4b182}
+h1{text-align:center;font-size:clamp(2rem,4vw,3.6rem);font-weight:normal;letter-spacing:-.035em;line-height:1.1;margin:clamp(16px,3vh,32px) 0}
+h1 em{color:#f6d799;font-weight:normal}
+main{max-width:1156px;margin:auto;padding:0 24px 24px}
+#abierto{display:grid;grid-template-columns:48% 52%;color:var(--letra);background:var(--papel);
+ border-radius:9px 18px 18px 9px;box-shadow:0 2px 0 #c7ac78,0 5px 0 #f2d99e,0 8px 0 #af8446,0 11px 0 #63452a,0 20px 45px #0008}
+figure,section{min-width:0;padding:clamp(22px,2.5vw,36px)}
+figure{margin:0;display:flex;flex-direction:column;justify-content:center;gap:20px;
+ border-radius:9px 0 0 9px;background:linear-gradient(to left,#af915c80,#e8cd9340 5%,#fff9e600 20%),#faefd3}
+#dibujo,.estampa{width:100%;aspect-ratio:1;background-image:url(assets/estampas.webp);background-size:200% 200%;border-radius:4px;
+  box-shadow:0 0 0 4px #fff6de,0 0 0 5px #c3a676,0 2px 12px #36250f32}
+figcaption{text-align:center;font-style:italic;font-size:1.2rem;color:#6e452b;line-height:1.25}
+section{border-radius:0 18px 18px 0;background:linear-gradient(to right,#9d733e45,#d1ac5f10 5%,transparent 10%);display:flex;flex-direction:column;justify-content:center}
+#avance{color:#80512a;font:600 .92rem system-ui,sans-serif;letter-spacing:.035em;gap:6px}
+#avance span{margin-right:7px}
+#avance i{width:11px;height:11px;border-radius:100%;background:#e4d3ae}
+#avance .hecho{background:var(--mar)}
+h2,h3,p,blockquote{margin:0 0 .68em}
+h2{font-size:clamp(1.8rem,3vw,2.5rem);line-height:1.08;letter-spacing:-.03em;font-weight:normal;color:#173e31}
+#capitulo{margin:.32em 0}
+#texto{font-size:clamp(1.15rem,1.6vw,1.33rem);line-height:1.36}
+blockquote{font-style:italic;border-left:3px solid #bd8050;padding:2px 0 2px 14px;color:#763716}
+blockquote b{font-style:normal}
+#acciones{display:grid;gap:9px}
+#acciones button{width:100%;text-align:left;font-size:1.03rem;font-weight:550;border-radius:12px;box-shadow:0 2px 0 #8a68371f;padding:9px 13px}
+#acciones button.verde{justify-content:center;min-height:52px}
+#acciones small{font-size:.96rem;line-height:28px;text-align:center;min-width:28px;border-radius:50%;background:#f2e4c3;color:#734121}
+#acciones button:hover small{background:var(--mar);color:white}
+#estado{margin:22px 0 0;text-align:center}
+dialog{background:var(--papel);color:var(--letra);border:1px solid #ae8a51;border-radius:18px;width:min(92vw,570px);max-height:87dvh;
+  padding:clamp(22px,3vw,36px);box-shadow:0 10px 80px #0007;overscroll-behavior:contain}
+dialog::backdrop{background:#041916bc}
+dialog h2{font-size:2rem}
+dialog a{color:var(--mar)}
+.fila{flex-wrap:wrap;justify-content:space-between;margin-bottom:12px}
+.fila h2{margin:0}
+label,details{display:block;margin:15px 0}
+input,select{min-width:0;max-width:100%;display:block;flex:1}
+.fila input{width:8em}
+#leer{width:min(92vw,700px)}
+.estampa{width:42%;margin:1.2em auto}
+.hist{border-top:1px solid #d6bf92;padding-top:1em}
+#respuesta,.hist{overflow-wrap:anywhere}
+#respuesta{white-space:pre-line}
+#texto ul{list-style:none;padding:0;font-size:1.08rem}
+#texto li{border-left:5px solid;padding-left:12px;margin-bottom:8px}
+@media (max-width:780px){
+  header{flex-direction:column;gap:4px;padding:8px 4px 2px}
+  nav{gap:2px;flex-wrap:wrap;justify-content:center}
+  nav button{padding:5px 8px;font-size:.94rem;gap:5px}
+  h1{font-size:clamp(1.5rem,6.3vw,2.3rem);margin:14px auto}
+  main{padding:0 12px 18px;max-width:590px}
+  #abierto{display:block;border-radius:14px}
+  figure{background:none;padding:17px 12px 0;gap:12px}
+  #dibujo{width:min(59%,230px)}
+  figcaption{display:none}
+  section{padding:20px 18px;background:none}
+  #acciones button{font-size:1rem;padding:9px}
+  #texto{font-size:1.14rem}
+}
+@media (max-width:365px){nav svg{display:none}}
+@media (prefers-reduced-motion:no-preference){
+  #acciones button{transition:background .15s}
+  #texto,.estampa{animation:abre .28s ease-out}
+  @keyframes abre{from{opacity:.35;transform:translateY(3px)}}
+}
+/* Timestamp: 2026-12-18 | Version: 0.7.1 | Author & Credits: https://www.alawise.es/1-s */
+body{background-color:#0e1715;background-image:linear-gradient(180deg,#08110fe3,#111815c9 55%,#0b1412ed),url(assets/zorro.webp)}
+h1{font-size:clamp(2.4rem,4.4vw,4.5rem)}
+h1 em{color:#ddbd83}
+#abierto{background:#f4e8ce;border-radius:3px;box-shadow:0 0 0 1px #af8b54,0 0 0 6px #1c2721,0 0 0 7px #976d36,0 18px 55px #0009;grid-template-columns:45% 55%}
+figure{background:radial-gradient(ellipse at center,#2a372f,#101e19 85%);border-radius:0;text-align:center;padding:3vw;box-shadow:inset -10px 0 22px #0005}
+#dibujo,.estampa{background-image:url(assets/estampas.webp);background-size:200% 300%;aspect-ratio:2;border-radius:0;box-shadow:0 0 0 4px #101c17,0 0 0 5px #b79353,0 4px 24px #0006}
+figcaption{color:#efd6a4;font-size:1.6rem;margin-top:8px}
+#nota{font-size:1.06rem;color:#d9ccb0;border-top:1px solid #ccaf6f66;padding-top:16px}
+#acciones button{font:normal 1.12rem/1.25 Georgia,serif;border-radius:3px;box-shadow:none;min-height:48px}
+#acciones button:not(.verde){background:#fcf5e4;color:#243b31}
+#acciones button:not(.verde):hover{background:#eadabc}
+#acciones small{border-radius:0;background:transparent;border-right:1px solid #ccad72;padding-right:10px;margin-right:3px}
+#acciones button:hover small{padding-left:6px}
+button,input,select{border-radius:4px}
+#avance i{height:3px;width:17px;border-radius:0}
+#texto{line-height:1.38}
+footer{text-align:center;font-size:1rem;letter-spacing:.06em;margin-top:30px;color:#e0cda5}
+footer a{color:inherit;text-decoration-color:#ba9e63;text-underline-offset:4px}
+.premio #dibujo{background:transparent url(assets/fox-malapinta.webp) center/contain no-repeat;aspect-ratio:1;width:85%;align-self:center;box-shadow:none}
+#historia img{max-width:100%;margin:18px auto;display:block}
+#historia .acta{padding:20px;border:4px double #916c37;text-align:center}
+#historia .acta img{width:46%}
+.estampa{width:70%;box-shadow:0 0 0 1px #b79353}
+@media(max-width:780px){
+  body{background-attachment:scroll}
+  main{padding:0 18px 24px}
+  h1{font-size:2.25rem;margin:20px 0 23px}
+  #abierto{display:block}
+  figure{padding:18px}
+  #dibujo{width:100%}
+  .premio #dibujo{max-width:176px}
+  #nota{display:none}
+  .premio #nota,.premio figcaption{display:block}
+  #acciones button{font-size:1.06rem}
+  #avance i{width:12px}
+  .estampa{width:98%}
+}
+
+.voz{font:600 .94rem/1.5 system-ui,sans-serif;letter-spacing:.03em;color:#38503c}
+/* Match the book's ink, paper and keyboard focus on both reading surfaces. */
+.pasarela{color:var(--mar);text-underline-offset:.2em}
+#acciones .pasarela{display:block;text-align:center;padding:12px 10px;color:#ffedc6;background:#15392e;border:1px solid #be9a5b;border-radius:3px;font:1.08rem/1.35 Georgia,serif}
+#acciones .pasarela:hover,#acciones .pasarela:focus-visible{color:white;background:#245245}

@@ -1,0 +1,43 @@
+{
+  "esquema": "t42.directorio-editorial-fuentes/1",
+  "proyecto": "Mama Office · La saga del Laberinto",
+  "verificado_el": "2026-12-22",
+  "idioma_editorial": "es",
+  "uso": "Directorio editorial de enlaces oficiales. No es un catálogo de casos ni se importa directamente en Central 1.1. No activa descargas, suscripciones, modelos ni conexiones desde el juego.",
+  "criterio_editorial": "Revisar cada pieza antes de adaptar; conservar URL, editor, fecha, licencia y cambios. Publicar solo ficción revisada y la atribución aplicable. No importar relatos personales ni datos de partidas.",
+  "categoria": "avisos-tecnicos",
+  "proposito": "Entrenar inventario, evaluación de si aplica un aviso, actualización segura y verificación del servicio en sistemas ficticios.",
+  "limite": "No importar código de explotación, procedimientos de ataque, datos de objetivos ni detalles reproducibles. Un aviso externo no activa acciones sobre ningún sistema.",
+  "fuentes": [
+    {
+      "id": "redhat-security-data",
+      "editor": "Red Hat Product Security",
+      "idioma": "en",
+      "tipo": "avisos del fabricante y datos estructurados CSAF/VEX",
+      "url": "https://access.redhat.com/security/data",
+      "condiciones_url": "https://access.redhat.com/security/data",
+      "documentacion": "https://docs.redhat.com/en/documentation/red_hat_security_data_api/1.0/html/red_hat_security_data_api/overview",
+      "licencia": "CC BY 4.0 Internacional para los recursos de datos enlazados en esa página y sus representaciones en la API. No extrapolar a todos los textos del portal.",
+      "uso_editorial": "Primera fuente técnica. Revisar manualmente estado y actualización recomendada; no extrapolar datos de RHEL a Fedora. Trasladar solo la decisión defensiva a un entorno ficticio."
+    },
+    {
+      "id": "cert-eu-avisos",
+      "editor": "CERT-EU",
+      "idioma": "en",
+      "tipo": "avisos técnicos",
+      "url": "https://cert.europa.eu/publications/security-advisories/",
+      "condiciones_url": "https://www.cert.europa.eu/legal-notice",
+      "licencia": "Verificar la cobertura de CC BY 4.0 y las exclusiones en cada pieza antes de adaptar.",
+      "uso_editorial": "Consulta y enlace por defecto. Confirmar una corrección con el fabricante y no republicar detalles explotables."
+    },
+    {
+      "id": "cve-identificadores",
+      "editor": "CVE Program",
+      "idioma": "en",
+      "tipo": "referencia de identificadores",
+      "url": "https://www.cve.org/About/Overview?lang=en",
+      "licencia": "No evaluada aquí para redistribución masiva.",
+      "uso_editorial": "Consulta y enlace. Un identificador no prueba que un equipo esté afectado ni sustituye el aviso del fabricante."
+    }
+  ]
+}

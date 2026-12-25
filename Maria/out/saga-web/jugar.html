@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- Timestamp: 2026-12-18 | Version: 0.7.1 | Author & Credits: https://www.alawise.es/1-s -->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Juega a LSDLaberinto. Entra en la Pasarela, explora el Laberinto y contrasta lo que sabes en el cuaderno.">
+  <meta name="theme-color" content="#141914">
+  <title>Jugar · La saga del Laberinto</title><link rel="icon" type="image/svg+xml" href="assets/tetera.svg">
+  <link rel="stylesheet" href="saga.css">
+</head>
+<body>
+  <a class="skip" href="#contenido">Saltar al contenido</a>
+  <header class="mast">
+    <a class="brand" href="index.html"><span aria-hidden="true">◎</span> La saga del Laberinto</a>
+    <nav aria-label="Principal"><a href="index.html#rellano">Prólogo</a><a href="libro.html">Caza del zorro</a><a href="#equipos">Jugar en equipo</a><a href="index.html#cuaderno">Cuaderno del rellano</a></nav>
+  </header>
+
+  <main class="game" id="contenido">
+    <section class="game-room" aria-labelledby="juego">
+      <div class="game-head wrap">
+        <div>
+          <h1 id="juego">La Pasarela de Ei</h1>
+          <p>Mariane te espera en el segundo tomo. Usa la clave de tu libro o el billete del jardín para continuar.</p>
+        </div>
+        <a class="button quiet" href="https://labyrinth.t42.pro/" target="_blank" rel="noopener">Abrir el Laberinto en otra pestaña</a>
+      </div>
+      <div class="game-frame">
+        <iframe
+          title="Partida LSDLaberinto de Ei"
+          src="https://labyrinth.t42.pro/"
+          referrerpolicy="no-referrer"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox">
+        </iframe>
+      </div>
+      <p class="game-note wrap">El cuaderno de la partida vive dentro de la beta. Para trasladar el progreso a otra sesión, usa la opción de exportar e importar de <strong>Descargas</strong>.</p>
+    </section>
+
+    <section class="game-teams threshold wrap" id="equipos" aria-labelledby="equipos-titulo">
+      <div><p class="label">AUX · Netboot &amp; Rescue</p><h2 id="equipos-titulo">Jugar en equipo</h2></div>
+      <div>
+        <p>En una instalación de AUX con <strong>t42d 0.4.0</strong>, cada participante cruza primero el jardín. Después puede crear un dúo o cuarteto, invitar por código y elegir una plaza. La compañía comparte el expediente de la Pasarela.</p>
+        <p>El equipo tiene su propia sesión de arranque. La partida web conserva un cuaderno independiente.</p>
+        <div class="actions"><a class="button primary" href="https://aux.1-s.es/">Abrir AUX</a><a class="button quiet" href="zorro.ipxe" download>Descargar la caza iPXE</a></div>
+      </div>
+    </section>
+  </main>
+  <footer class="site-foot"><div class="wrap"><a href="index.html#rellano">Volver al 4.3</a><a href="https://www.alawise.es/edipo-rey/">Leer en AlaWise</a><a href="https://github.com/1wise/labyrinth.t42.pro">Repositorio T42</a></div></footer>
+</body>
+</html>
