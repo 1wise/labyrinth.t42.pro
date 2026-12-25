@@ -47,8 +47,11 @@ interface T42ConfigFile {
   fox_pasarela?: {
     dominio?: string;
     url?: string;
+    urlAlternativa?: string;
     repositorioPropio?: boolean;
     githubUrl?: string;
+    ramaOrigen?: string;
+    versionEsperada?: string;
     libroUrl?: string;
     cazaUrl?: string;
     jugarUrl?: string;
@@ -104,6 +107,9 @@ interface T42ConfigFile {
     gemmaLocalModel?: string;
     motorHistorias?: string;
     rag?: {
+      storyDir?: string;
+      storyMaxChunks?: number;
+      storyMaxChars?: number;
       qwenDir?: string;
       qwenMaxChunks?: number;
       qwenMaxChars?: number;
@@ -286,7 +292,6 @@ function sanitizeLoopbackOrHttpsUrl(raw: string | undefined): string {
 
 type ExcaliburLocalModelId =
   | 'local_gemma'
-  | 'local_qwen'
   | 'local_deepseek'
   | 'local_ministral'
   | 'local_gpt_oss'
@@ -301,6 +306,7 @@ interface ExcaliburLocalModelSpec {
   defaultModel: string;
   defaultBaseUrl: string;
   role: string;
+  primaryTriad: boolean;
 }
 
 const DEFAULT_EXCALIBUR_LOCAL_MODELS: Record<ExcaliburLocalModelId, ExcaliburLocalModelSpec> = {
@@ -312,17 +318,8 @@ const DEFAULT_EXCALIBUR_LOCAL_MODELS: Record<ExcaliburLocalModelId, ExcaliburLoc
     envKeyName: '',
     defaultModel: 'gemma-3-12b-it-Q4_K_M.gguf',
     defaultBaseUrl: 'http://127.0.10.1:17001/v1',
-    role: 'Motor de Historias (Mariane · Pasarela · RAG completo rag/qwen/)',
-  },
-  local_qwen: {
-    id: 'local_qwen',
-    name: 'Excalibur · Qwen3 4B (RETIRADO)',
-    vendor: 'llama-server (17002) — modelo retirado',
-    protocol: 'openai_compat',
-    envKeyName: '',
-    defaultModel: 'Qwen3-4B-Q4_K_M.gguf',
-    defaultBaseUrl: 'http://127.0.10.1:17002/v1',
-    role: 'RETIRADO — tareas de historias delegadas a local_gemma (:17001)',
+    role: 'Motor de Historias (Mariane · Pasarela · RAG completo)',
+    primaryTriad: true,
   },
   local_deepseek: {
     id: 'local_deepseek',
@@ -333,16 +330,7 @@ const DEFAULT_EXCALIBUR_LOCAL_MODELS: Record<ExcaliburLocalModelId, ExcaliburLoc
     defaultModel: 'DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf',
     defaultBaseUrl: 'http://127.0.10.1:17003/v1',
     role: 'Miniyo.v2 · Laberinto /subroot, reacción mimética, poda y delirio controlado (selecciones Core RAG Alawise)',
-  },
-  local_ministral: {
-    id: 'local_ministral',
-    name: 'Excalibur · Ministral 3 8B',
-    vendor: 'llama-server (17004)',
-    protocol: 'openai_compat',
-    envKeyName: '',
-    defaultModel: 'Ministral-3-8B-Instruct-2512-Q4_K_M.gguf',
-    defaultBaseUrl: 'http://127.0.10.1:17004/v1',
-    role: 'Síntesis narrativa y lectura del margen',
+    primaryTriad: true,
   },
   local_gpt_oss: {
     id: 'local_gpt_oss',
@@ -353,6 +341,18 @@ const DEFAULT_EXCALIBUR_LOCAL_MODELS: Record<ExcaliburLocalModelId, ExcaliburLoc
     defaultModel: 'gpt-oss-20b-MXFP4.gguf',
     defaultBaseUrl: 'http://127.0.10.1:17005/v1',
     role: 'Puck · el Ángel, Las Pruebas y motor de indicios visuales (selecciones Core RAG Alawise)',
+    primaryTriad: true,
+  },
+  local_ministral: {
+    id: 'local_ministral',
+    name: 'Excalibur · Ministral 3 8B',
+    vendor: 'llama-server (17004)',
+    protocol: 'openai_compat',
+    envKeyName: '',
+    defaultModel: 'Ministral-3-8B-Instruct-2512-Q4_K_M.gguf',
+    defaultBaseUrl: 'http://127.0.10.1:17004/v1',
+    role: 'Opcional · Síntesis narrativa y lectura del margen',
+    primaryTriad: false,
   },
   local_llama: {
     id: 'local_llama',
@@ -362,7 +362,8 @@ const DEFAULT_EXCALIBUR_LOCAL_MODELS: Record<ExcaliburLocalModelId, ExcaliburLoc
     envKeyName: '',
     defaultModel: 'Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf',
     defaultBaseUrl: 'http://127.0.10.1:17006/v1',
-    role: 'Memoria de campo y contraste del laberinto',
+    role: 'Opcional · Memoria de campo y contraste del laberinto',
+    primaryTriad: false,
   },
 };
 
@@ -418,6 +419,7 @@ const EXCALIBUR_LOCAL_MODELS: Record<ExcaliburLocalModelId, ExcaliburLocalModelS
       defaultModel: (envModelVar || cfg?.defaultModel || legacyCfgModel || def.defaultModel).trim(),
       defaultBaseUrl: resolvedBaseUrl,
       role: (cfg?.role || def.role).trim(),
+      primaryTriad: def.primaryTriad,
     };
     return acc;
   },
@@ -443,9 +445,22 @@ const LOCAL_IMAGE_URL = sanitizeLoopbackOrHttpsUrl(process.env.LOCAL_IMAGE_URL |
 
 const ragStore = new LocalRagStore({
   rootDir: __dirname,
-  qwenDir: process.env.QWEN_RAG_DIR || fileConfig.zorro_ia?.rag?.qwenDir || 'rag/qwen',
-  qwenMaxChunks: Number(process.env.QWEN_RAG_MAX_CHUNKS) || fileConfig.zorro_ia?.rag?.qwenMaxChunks || 6,
-  qwenMaxChars: Number(process.env.QWEN_RAG_MAX_CHARS) || fileConfig.zorro_ia?.rag?.qwenMaxChars || 3200,
+  qwenDir:
+    process.env.MARIANE_RAG_DIR ||
+    process.env.QWEN_RAG_DIR ||
+    fileConfig.zorro_ia?.rag?.storyDir ||
+    fileConfig.zorro_ia?.rag?.qwenDir ||
+    'rag/qwen',
+  qwenMaxChunks:
+    Number(process.env.MARIANE_RAG_MAX_CHUNKS || process.env.QWEN_RAG_MAX_CHUNKS) ||
+    fileConfig.zorro_ia?.rag?.storyMaxChunks ||
+    fileConfig.zorro_ia?.rag?.qwenMaxChunks ||
+    6,
+  qwenMaxChars:
+    Number(process.env.MARIANE_RAG_MAX_CHARS || process.env.QWEN_RAG_MAX_CHARS) ||
+    fileConfig.zorro_ia?.rag?.storyMaxChars ||
+    fileConfig.zorro_ia?.rag?.qwenMaxChars ||
+    3200,
   otrosDir: process.env.OTROS_RAG_DIR || fileConfig.zorro_ia?.rag?.otrosDir || 'rag/otros',
   otrosMaxChunks: Number(process.env.OTROS_RAG_MAX_CHUNKS) || fileConfig.zorro_ia?.rag?.otrosMaxChunks || 2,
   otrosMaxChars: Number(process.env.OTROS_RAG_MAX_CHARS) || fileConfig.zorro_ia?.rag?.otrosMaxChars || 850,
@@ -563,12 +578,30 @@ async function startServer() {
   }
   app.disable('x-powered-by');
   app.use(express.json({ limit: '2mb' }));
+  app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (err && typeof err === 'object' && 'type' in err && (err as { type?: string }).type === 'entity.parse.failed') {
+      res.status(400).json({
+        ok: false,
+        error: 'Cuerpo JSON malformado en la petición. Verifica comillas y sintaxis UTF-8.',
+      });
+      return;
+    }
+    if (err instanceof SyntaxError && 'status' in err && (err as { status?: number }).status === 400) {
+      res.status(400).json({
+        ok: false,
+        error: 'Cuerpo JSON inválido en la petición.',
+      });
+      return;
+    }
+    next(err);
+  });
 
   const TRUSTED_HANDOFF_ORIGINS = new Set<string>([
     ...(Array.isArray(fileConfig.fox_pasarela?.origenesConfianza)
       ? fileConfig.fox_pasarela.origenesConfianza
       : []),
     'https://fox.t42.pro',
+    'https://fox.malapina.es',
     'https://pxe.t42.pro',
     'https://labyrinth.t42.pro',
     'https://t42.pro',
@@ -579,7 +612,13 @@ async function startServer() {
     if (TRUSTED_HANDOFF_ORIGINS.has(origin)) return true;
     try {
       const u = new URL(origin);
-      if (u.protocol === 'https:' && (u.hostname === 't42.pro' || u.hostname.endsWith('.t42.pro'))) {
+      if (
+        u.protocol === 'https:' &&
+        (u.hostname === 't42.pro' ||
+          u.hostname.endsWith('.t42.pro') ||
+          u.hostname === 'malapina.es' ||
+          u.hostname.endsWith('.malapina.es'))
+      ) {
         return true;
       }
       if (
@@ -677,7 +716,7 @@ async function startServer() {
     const rag_mod: QwenRagMode =
       rawMod === 'core_alawise' || rawCrp === 'core'
         ? 'core_alawise'
-        : rawMod === 'qwen_formacion' || rawCrp === 'linux_foundation'
+        : rawMod === 'qwen_formacion' || rawMod === 'mariane_formacion' || rawCrp === 'linux_foundation'
           ? 'qwen_formacion'
           : 'qwen_triage';
     const rag_crp: DualCorpusId | undefined =
@@ -900,15 +939,27 @@ async function startServer() {
       ? rawBody.bookChapters
       : Array.isArray(rawBody.capitulos)
         ? rawBody.capitulos
-        : Array.isArray(bookObj.chapters)
-          ? bookObj.chapters
-          : Array.isArray(bookObj.capitulos)
-            ? bookObj.capitulos
-            : Array.isArray(bookObj.pages)
-              ? bookObj.pages
-              : Array.isArray(bookObj.paginas)
-                ? bookObj.paginas
-                : [];
+        : Array.isArray(rawBody.sections)
+          ? rawBody.sections
+          : Array.isArray(rawBody.entries)
+            ? rawBody.entries
+            : Array.isArray(bookObj.chapters)
+              ? bookObj.chapters
+              : Array.isArray(bookObj.capitulos)
+                ? bookObj.capitulos
+                : Array.isArray(bookObj.pages)
+                  ? bookObj.pages
+                  : Array.isArray(bookObj.paginas)
+                    ? bookObj.paginas
+                    : Array.isArray(bookObj.sections)
+                      ? bookObj.sections
+                      : Array.isArray(bookObj.scenes)
+                        ? bookObj.scenes
+                        : Array.isArray(bookObj.entries)
+                          ? bookObj.entries
+                          : Array.isArray(bookObj.history)
+                            ? bookObj.history
+                            : [];
 
     const bookChapters: StoredFoxBookChapter[] = [];
     for (let i = 0; i < rawChapters.length && bookChapters.length < 160; i++) {
@@ -921,7 +972,7 @@ async function startServer() {
         });
       } else if (ch && typeof ch === 'object') {
         const c = ch as Record<string, unknown>;
-        const content = pickFirstStr(c.content, c.texto, c.body, c.cuerpo, c.text);
+        const content = pickFirstStr(c.content, c.texto, c.body, c.cuerpo, c.text, c.contenido);
         const title = pickFirstStr(c.title, c.titulo, c.heading) || `Capítulo ${i + 1}`;
         const choice = pickFirstStr(c.choice, c.eleccion, c.decision);
         if (content || title) {
@@ -939,6 +990,7 @@ async function startServer() {
       rawBody.bookFullText,
       rawBody.libroCompleto,
       rawBody.textoCompleto,
+      rawBody.fullText,
       typeof rawBody.libro === 'string' ? rawBody.libro : '',
       typeof rawBody.book === 'string' ? rawBody.book : '',
       bookObj.fullText,
@@ -946,6 +998,7 @@ async function startServer() {
       bookObj.text,
       bookObj.texto,
       bookObj.markdown,
+      bookObj.content,
       bookObj.contenido,
     );
 
@@ -965,7 +1018,9 @@ async function startServer() {
           ? bookObj.choices
           : Array.isArray(bookObj.elecciones)
             ? bookObj.elecciones
-            : [];
+            : Array.isArray(bookObj.decisions)
+              ? bookObj.decisions
+              : [];
     const bookChoices = rawChoices
       .map((x) => String(x ?? '').trim().slice(0, 140))
       .filter(Boolean)
@@ -975,13 +1030,19 @@ async function startServer() {
       ? rawBody.teamMembers
       : Array.isArray(rawBody.integrantes)
         ? rawBody.integrantes
-        : Array.isArray(teamObj.members)
-          ? teamObj.members
-          : Array.isArray(teamObj.integrantes)
-            ? teamObj.integrantes
-            : typeof rawBody.teamMembers === 'string'
-              ? rawBody.teamMembers.split(/[,;\n]/)
-              : [];
+        : Array.isArray(rawBody.jugadores)
+          ? rawBody.jugadores
+          : Array.isArray(teamObj.members)
+            ? teamObj.members
+            : Array.isArray(teamObj.integrantes)
+              ? teamObj.integrantes
+              : Array.isArray(teamObj.jugadores)
+                ? teamObj.jugadores
+                : Array.isArray(teamObj.players)
+                  ? teamObj.players
+                  : typeof rawBody.teamMembers === 'string'
+                    ? rawBody.teamMembers.split(/[,;\n]/)
+                    : [];
     const teamMembers = rawMembers
       .map((m) =>
         typeof m === 'string'
@@ -996,6 +1057,7 @@ async function startServer() {
     const teamName = pickFirstStr(
       rawBody.teamName,
       rawBody.nombreEquipo,
+      rawBody.nombre_equipo,
       typeof rawBody.equipo === 'string' ? rawBody.equipo : '',
       typeof rawBody.team === 'string' ? rawBody.team : '',
       teamObj.name,
@@ -1005,6 +1067,7 @@ async function startServer() {
     const bookTitle = pickFirstStr(
       rawBody.bookTitle,
       rawBody.tituloLibro,
+      rawBody.titulo_libro,
       bookObj.title,
       bookObj.titulo,
     ).slice(0, 160);
@@ -1012,9 +1075,19 @@ async function startServer() {
     const bookEdition = pickFirstStr(
       rawBody.bookEdition,
       rawBody.edicion,
+      rawBody.version,
       bookObj.edition,
       bookObj.edicion,
+      bookObj.version,
     ).slice(0, 96);
+
+    const rawRoomCode = pickFirstStr(
+      rawBody.roomCode,
+      rawBody.room_code,
+      rawBody.sala,
+      teamObj.roomCode,
+      teamObj.sala,
+    ).slice(0, 32);
 
     const rawExtra =
       rawBody.extraData ??
@@ -1023,7 +1096,10 @@ async function startServer() {
       rawBody.extra ??
       bookObj.extraData ??
       undefined;
-    const extraData = sanitizeExtraData(rawExtra);
+    const sanitizedExtra = sanitizeExtraData(rawExtra);
+    const extraData = rawRoomCode
+      ? { ...(sanitizedExtra || {}), roomCode: rawRoomCode }
+      : sanitizedExtra;
 
     const handoffId = `hx_${crypto.randomBytes(10).toString('hex')}`;
     const now = Date.now();
@@ -1033,11 +1109,33 @@ async function startServer() {
       sourceServer: pickFirstStr(rawBody.sourceServer, rawBody.origen, fallbackSource).slice(0, 120) || 'fox.t42.pro',
       receivedAt: new Date(now).toISOString(),
       expiresAt: new Date(now + FOX_HANDOFF_TTL_MS).toISOString(),
-      clave: pickFirstStr(rawBody.clave, rawBody.bookKey, rawBody.bookKeyGrouped, rawBody.foxKey, rawBody.key).slice(0, 220) || undefined,
+      clave:
+        pickFirstStr(
+          rawBody.clave,
+          rawBody.clave_libro,
+          rawBody.bookKey,
+          rawBody.book_key,
+          rawBody.bookKeyGrouped,
+          rawBody.foxKey,
+          rawBody.fox_key,
+          rawBody.key,
+          bookObj.clave,
+          bookObj.key,
+          bookObj.bookKey,
+        ).slice(0, 220) || undefined,
       sello: pickFirstStr(rawBody.sello, rawBody.seal, rawBody.ticketSeal).slice(0, 48) || undefined,
       receta: pickFirstStr(rawBody.receta, rawBody.recipe).slice(0, 48) || undefined,
       estacion: pickFirstStr(rawBody.estacion, rawBody.station, rawBody.stationName).slice(0, 96) || undefined,
-      alias: pickFirstStr(rawBody.alias, rawBody.viajero, rawBody.travelerAlias, rawBody.usuario).slice(0, 64) || undefined,
+      alias:
+        pickFirstStr(
+          rawBody.alias,
+          rawBody.viajero,
+          rawBody.travelerAlias,
+          rawBody.usuario,
+          rawBody.username,
+          rawBody.player,
+          rawBody.nombre_usuario,
+        ).slice(0, 64) || undefined,
       bookTitle: bookTitle || undefined,
       bookEdition: bookEdition || undefined,
       bookFullText: synthesizedFullText ? synthesizedFullText.slice(0, 500_000) : undefined,
@@ -1138,17 +1236,19 @@ async function startServer() {
       protocol: 't42-fox-handoff-v2',
       backwardsCompatibleWith: ['t42-fox-handoff-v1'],
       prerequisiteOrigin: fileConfig.fox_pasarela?.url || 'https://fox.t42.pro',
+      alternativeFoxOrigin: fileConfig.fox_pasarela?.urlAlternativa || 'https://fox.malapina.es',
       independentRepositories: {
         separated: fileConfig.fox_pasarela?.repositorioPropio !== false,
         foxRepo: fileConfig.fox_pasarela?.githubUrl || 'https://github.com/1wise/fox.t42.pro',
-        foxBranch: 'edicion/aventuras-0.7.0',
-        foxVersion: '0.7.0',
+        foxBranch: fileConfig.fox_pasarela?.ramaOrigen || 'edicion/aventuras-0.7.0',
+        foxVersion: fileConfig.fox_pasarela?.versionEsperada || '0.7.1',
         labyrinthRepo: fileConfig.repositorio?.githubUrl || 'https://github.com/1wise/labyrinth.t42.pro',
-        labyrinthBranch: fileConfig.repositorio?.ramaPrincipal || 'integration/labyrinth-t42d',
+        labyrinthBranch: fileConfig.repositorio?.ramaPrincipal || 'main',
         labyrinthWebSubdir: fileConfig.repositorio?.subdirectorioWeb ?? '',
       },
       trustedOrigins: fileConfig.fox_pasarela?.origenesConfianza || [
         'https://fox.t42.pro',
+        'https://fox.malapina.es',
         'https://pxe.t42.pro',
         'https://t42.pro',
       ],
@@ -1912,7 +2012,6 @@ async function startServer() {
     | 'ask_jeeves'
     | 'openai'
     | 'deepseek'
-    | 'qwen'
     | 'mistral'
     | 'anthropic'
     | 'xai';
@@ -2033,17 +2132,6 @@ async function startServer() {
       envKeyName: 'DEEPSEEK_API_KEY',
       defaultModel: fileConfig.facciones_ia?.angelitos?.confucio_deepseek?.modelo || 'deepseek-chat',
       defaultBaseUrl: fileConfig.facciones_ia?.angelitos?.confucio_deepseek?.baseUrl || 'https://api.deepseek.com/v1',
-    },
-    qwen: {
-      id: 'qwen',
-      name: 'Qwen (BYOK servidor)',
-      vendor: 'Alibaba DashScope',
-      protocol: 'openai_compat',
-      envKeyName: 'QWEN_API_KEY',
-      defaultModel: fileConfig.facciones_ia?.angelitos?.francisco_qwen?.modelo || 'qwen-plus',
-      defaultBaseUrl:
-        fileConfig.facciones_ia?.angelitos?.francisco_qwen?.baseUrl ||
-        'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
     },
     mistral: {
       id: 'mistral',
@@ -2336,6 +2424,8 @@ async function startServer() {
             id: spec.id,
             name: spec.name,
             vendor: spec.vendor,
+            role: spec.role,
+            primaryTriad: spec.primaryTriad,
             baseUrl: spec.defaultBaseUrl,
             configuredModel: spec.defaultModel,
             reachable: resp.ok,
@@ -2348,6 +2438,8 @@ async function startServer() {
             id: spec.id,
             name: spec.name,
             vendor: spec.vendor,
+            role: spec.role,
+            primaryTriad: spec.primaryTriad,
             baseUrl: spec.defaultBaseUrl,
             configuredModel: spec.defaultModel,
             reachable: false,
@@ -2360,13 +2452,17 @@ async function startServer() {
         }
       }),
     );
+    const triadChecks = checks.filter((c) => c.primaryTriad);
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
       parallelMode: EXCALIBUR_PARALLEL_LLMS,
       timeoutSec: LOCAL_LLM_TIMEOUT_SEC,
+      triadReachableCount: triadChecks.filter((c) => c.reachable).length,
+      triadTotalCount: triadChecks.length,
       reachableCount: checks.filter((c) => c.reachable).length,
       totalCount: checks.length,
+      retiredModels: ['local_qwen (:17002 apagado -> delegado a local_gemma :17001)'],
       models: checks,
     });
   });
@@ -2619,6 +2715,7 @@ Reglas estrictas de contexto:
           systemPrompt: `${systemInstruction}\nDevuelve SOLO JSON: {"reply":"2 a 4 frases claras en español","gemSuggested":"dogma|etica|moral|libertad|alawise"}`,
           userPrompt: ragEnrichedUserPrompt,
           maxTokens: 420,
+          expectJson: true,
           enableThinking: spec.id === 'local_deepseek' ? false : undefined,
         });
 
@@ -2825,6 +2922,7 @@ Reglas:
           systemPrompt: `${systemInstruction}\nDevuelve SOLO JSON: {"reply":"...","newlyResolvedPillars":["id"],"pluginMood":"cauteloso|defensivo|vacilante|sereno","nextHint":"...","surrendered":false}`,
           userPrompt: userAuditInput,
           maxTokens: 460,
+          expectJson: true,
         });
 
         if (!llmRes.ok) {
@@ -3070,7 +3168,7 @@ Reglas:
         return EXCALIBUR_LOCAL_MODELS[mapped];
       }
     }
-    return EXCALIBUR_LOCAL_MODELS[fallbackId === 'local_qwen' ? 'local_gemma' : fallbackId];
+    return EXCALIBUR_LOCAL_MODELS[fallbackId];
   }
 
   const VOICE_DEFAULT_EXCALIBUR_MODEL: Record<'Mariane' | 'Puck' | 'Miniyo.v2', ExcaliburLocalModelId> = {
@@ -3109,32 +3207,105 @@ Reglas:
     return text;
   }
 
+  function escapeRawNewlinesInJsonStrings(input: string): string {
+    let out = '';
+    let inString = false;
+    let escaped = false;
+    for (let i = 0; i < input.length; i++) {
+      const ch = input[i];
+      if (inString) {
+        if (escaped) {
+          out += ch;
+          escaped = false;
+        } else if (ch === '\\') {
+          out += ch;
+          escaped = true;
+        } else if (ch === '"') {
+          out += ch;
+          inString = false;
+        } else if (ch === '\n') {
+          out += '\\n';
+        } else if (ch === '\r') {
+          out += '';
+        } else if (ch === '\t') {
+          out += '\\t';
+        } else {
+          out += ch;
+        }
+      } else {
+        if (ch === '"') inString = true;
+        out += ch;
+      }
+    }
+    return out;
+  }
+
+  function extractBalancedJsonObjects(text: string): string[] {
+    const candidates: string[] = [];
+    for (let start = 0; start < text.length; start++) {
+      if (text[start] !== '{') continue;
+      let depth = 0;
+      let inString = false;
+      let escaped = false;
+      for (let i = start; i < text.length; i++) {
+        const ch = text[i];
+        if (inString) {
+          if (escaped) {
+            escaped = false;
+          } else if (ch === '\\') {
+            escaped = true;
+          } else if (ch === '"') {
+            inString = false;
+          }
+          continue;
+        }
+        if (ch === '"') {
+          inString = true;
+        } else if (ch === '{') {
+          depth += 1;
+        } else if (ch === '}') {
+          depth -= 1;
+          if (depth === 0) {
+            candidates.push(text.slice(start, i + 1));
+            start = i;
+            break;
+          }
+        }
+      }
+    }
+    return candidates;
+  }
+
   function extractJsonFromLlmText(rawText: string): Record<string, unknown> | null {
     const cleaned = stripLlmReasoningWrappers(rawText);
     if (!cleaned) return null;
+
+    const coerceRecord = (value: unknown): Record<string, unknown> | null => {
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        return value as Record<string, unknown>;
+      }
+      if (Array.isArray(value) && value.length === 1 && value[0] && typeof value[0] === 'object' && !Array.isArray(value[0])) {
+        return value[0] as Record<string, unknown>;
+      }
+      return null;
+    };
+
     const tryParse = (candidate: string): Record<string, unknown> | null => {
+      const trimmed = candidate.trim();
+      if (!trimmed) return null;
       try {
-        const parsed = JSON.parse(candidate);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          return parsed as Record<string, unknown>;
-        }
+        return coerceRecord(JSON.parse(trimmed));
       } catch {
-        // Tolerant repair: strip trailing commas before } or ] and close missing brace
-        const repaired = candidate
+        // Tolerant repair: escape literal newlines inside strings, strip trailing commas, remove control chars
+        const repaired = escapeRawNewlinesInJsonStrings(trimmed)
           .replace(/,\s*([}\]])/g, '$1')
-          .replace(/[\u0000-\u0019]+/g, ' ');
+          .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]+/g, ' ');
         try {
-          const parsed = JSON.parse(repaired);
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            return parsed as Record<string, unknown>;
-          }
+          return coerceRecord(JSON.parse(repaired));
         } catch {
           if (repaired.startsWith('{') && !repaired.endsWith('}')) {
             try {
-              const parsed = JSON.parse(`${repaired}}`);
-              if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-                return parsed as Record<string, unknown>;
-              }
+              return coerceRecord(JSON.parse(`${repaired}}`));
             } catch {
               return null;
             }
@@ -3142,16 +3313,33 @@ Reglas:
           return null;
         }
       }
-      return null;
     };
 
     const direct = tryParse(cleaned);
     if (direct) return direct;
 
+    // 1) Try explicit markdown ```json ... ``` blocks first (preferring the last one in case of commentary)
+    const fencedMatches = Array.from(cleaned.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi));
+    for (let i = fencedMatches.length - 1; i >= 0; i--) {
+      const parsed = tryParse(fencedMatches[i][1] || '');
+      if (parsed) return parsed;
+    }
+
+    // 2) Scan balanced {...} JSON objects (preferring the largest / last valid object)
+    const balanced = extractBalancedJsonObjects(cleaned);
+    for (let i = balanced.length - 1; i >= 0; i--) {
+      const parsed = tryParse(balanced[i]);
+      if (parsed) return parsed;
+    }
+
+    // 3) Fallback: greedy first '{' to last '}' (handles truncated outer JSON)
     const firstBrace = cleaned.indexOf('{');
     const lastBrace = cleaned.lastIndexOf('}');
     if (firstBrace >= 0 && lastBrace > firstBrace) {
       return tryParse(cleaned.slice(firstBrace, lastBrace + 1));
+    }
+    if (firstBrace >= 0) {
+      return tryParse(cleaned.slice(firstBrace));
     }
     return null;
   }
@@ -3308,7 +3496,6 @@ Reglas:
   }
 
   const REASONING_LOCAL_MODEL_IDS = new Set<ExcaliburLocalModelId>([
-    'local_qwen',
     'local_gpt_oss',
     'local_deepseek',
   ]);
@@ -3357,6 +3544,8 @@ Reglas:
     topK?: number;
     presencePenalty?: number;
     enableThinking?: boolean;
+    /** Set true ONLY when the prompt explicitly requests a JSON object response. */
+    expectJson?: boolean;
   }): Promise<
     | {
         ok: true;
@@ -3374,7 +3563,7 @@ Reglas:
 
     const effectiveTimeoutMs = params.timeoutMs ?? LOCAL_LLM_TIMEOUT_MS;
     const isReasoningModel = REASONING_LOCAL_MODEL_IDS.has(params.spec.id);
-    // Enforce Qwen3 stability rule: NEVER allow temperature 0.0 (floor at 0.1)
+    // Keep sampling stable (never temperature 0.0 -> floor at 0.1)
     const effectiveTemp =
       typeof params.temperature === 'number' && Number.isFinite(params.temperature)
         ? Math.max(0.1, Math.min(1.35, params.temperature))
@@ -3405,9 +3594,10 @@ Reglas:
           ],
         };
         if (opts.includeOptionalControls) {
-          // Never combine strict json_object GBNF grammar with reasoning/thinking models
-          // (Qwen3, GPT-OSS Harmony, DeepSeek-R1), as llama-server can return HTTP 500 or empty content.
-          if (!isReasoningModel && params.enableThinking !== true) {
+          // Only request json_object GBNF grammar when the caller explicitly asks for JSON,
+          // and never combine it with reasoning/thinking models (GPT-OSS Harmony, DeepSeek-R1),
+          // where llama-server can return HTTP 500 or empty content.
+          if (params.expectJson === true && !isReasoningModel && params.enableThinking !== true) {
             payload.response_format = { type: 'json_object' };
           }
           if (typeof params.topP === 'number' && Number.isFinite(params.topP)) {
@@ -3418,10 +3608,6 @@ Reglas:
           }
           if (typeof params.presencePenalty === 'number' && Number.isFinite(params.presencePenalty)) {
             payload.presence_penalty = Math.max(-2.0, Math.min(2.0, params.presencePenalty));
-          }
-          if (params.spec.id === 'local_qwen') {
-            const wantThinking = opts.forceDisableThinking ? false : params.enableThinking === true;
-            payload.chat_template_kwargs = { enable_thinking: wantThinking };
           }
         }
         const upstream = await fetch(endpoint, {
@@ -3526,13 +3712,9 @@ Reglas:
 
       // If a thinking model returned empty direct content (burned tokens on reasoning), retry cleanly with higher budget
       if (parsed.parsedOk && !parsed.hadDirectContent && isReasoningModel) {
-        const retryPrompt =
-          params.spec.id === 'local_qwen'
-            ? `/no_think\n${params.userPrompt}`
-            : params.userPrompt;
         const secondAttempt = await doFetch({
           includeOptionalControls: false,
-          userPromptOverride: retryPrompt,
+          userPromptOverride: params.userPrompt,
           maxTokensOverride: Math.min(1600, Math.max(params.maxTokens + 280, 520)),
           forceDisableThinking: true,
         });
@@ -3591,7 +3773,7 @@ Reglas:
       guidance?: string;
       engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
       localModel?: string;
-      ragMod?: 'qwen_triage' | 'qwen_formacion' | 'core_alawise' | 'story';
+      ragMod?: 'qwen_triage' | 'qwen_formacion' | 'mariane_triage' | 'mariane_formacion' | 'core_alawise' | 'story';
       comFlt?: 0 | 1;
       incCor?: 0 | 1;
       context?: 'laberinto' | 'alpine';
@@ -3616,9 +3798,13 @@ Reglas:
     const engine = body.engine || 'guion_local';
     const modelSpec = resolveExcaliburModelSpec(body.localModel, 'local_gemma');
     const ragMod: 'qwen_triage' | 'qwen_formacion' | 'core_alawise' | 'story' =
-      body.ragMod === 'qwen_triage' || body.ragMod === 'qwen_formacion' || body.ragMod === 'core_alawise'
-        ? body.ragMod
-        : 'story';
+      body.ragMod === 'qwen_triage' || body.ragMod === 'mariane_triage'
+        ? 'qwen_triage'
+        : body.ragMod === 'qwen_formacion' || body.ragMod === 'mariane_formacion'
+          ? 'qwen_formacion'
+          : body.ragMod === 'core_alawise'
+            ? 'core_alawise'
+            : 'story';
     const comFlt: 0 | 1 = body.comFlt === 0 ? 0 : 1;
     const incCor: 0 | 1 = body.incCor === 1 ? 1 : 0;
     const cwd = (body.cwd || '/subroot').slice(0, 120);
@@ -3788,6 +3974,7 @@ Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedComman
         topK: isStoryEngine ? qwenSampling.top_k_sampling : undefined,
         presencePenalty: isStoryEngine ? qwenSampling.presence_penalty : undefined,
         enableThinking: isStoryEngine ? false : undefined,
+        expectJson: true,
       });
 
       if (!result.ok) {
@@ -4032,6 +4219,7 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`;
             userPrompt: userInput,
             maxTokens: 380,
             enableThinking: spec.id === 'local_deepseek' ? false : undefined,
+            expectJson: true,
           });
           if (!r.ok) {
             return { voice: v, spec, ok: false as const, error: r.error };
@@ -4117,6 +4305,7 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`;
         userPrompt: userInput,
         maxTokens: 420,
         enableThinking: spec.id === 'local_deepseek' ? false : undefined,
+        expectJson: true,
       });
 
       if (!result.ok) {
@@ -4771,7 +4960,7 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
   interface ForgeProgressUpdate {
     stage: string;
     progressPct?: number;
-    engineKey?: 'qwen' | 'gpt_oss' | 'gemma' | 'image';
+    engineKey?: 'mariane' | 'puck' | 'miniyo' | 'image';
     engineStatus?: 'pending' | 'running' | 'done' | 'fallback';
   }
 
@@ -5057,7 +5246,7 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
         opts?.onProgress?.({
           stage: `Ensamblando guion determinista adaptado a ${subjectLabel}...`,
           progressPct: 55,
-          engineKey: 'qwen',
+          engineKey: 'mariane',
           engineStatus: 'done',
         });
         const bookSnippet = (hydratedFoxBook.bookFullText || '').replace(/\s+/g, ' ').trim().slice(0, 140);
@@ -5098,7 +5287,7 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
         opts?.onProgress?.({
           stage: 'Pruebas y salas del laberinto listas en modo guion local.',
           progressPct: 85,
-          engineKey: 'gemma',
+          engineKey: 'miniyo',
           engineStatus: 'done',
         });
         enginesUsed = ['guion-local-3-motores'];
@@ -5133,11 +5322,11 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
                 ? 'MODO FISURA (SOLO CORE RAG): Mutación inquietante de /subroot con ecos y sombras dobles de la biblioteca de AlaWise. En visualPrompt describe estética editorial oscura con reflejos dobles y grietas doradas (no text).'
                 : 'MODO RONDA PERFECTA INTACTA (SOLO CORE RAG): Recrea /subroot con atmósfera editorial oscura (verde oliva, oro ámbar y salvia, sin texto en visualPrompt), entretejiendo tus selecciones del Core RAG de AlaWise con el libro completo y el equipo.';
 
-        // Motor 1 · MOTOR DE HISTORIAS (Mariane · Gemma 3 12B :17001 + RAG completo rag/qwen/) -> Ancla lúcida que recrea la historia y LA PASARELA (B17/R17/P22/T-02)
-        const sysMariane = `Protocolo v3 (<=8000 tok) · Motor 1 · MOTOR DE HISTORIAS: Gemma 3 12B (Mariane, narradora protagonista) con RAG COMPLETO de rag/qwen/.
+        // Motor 1 · MOTOR DE HISTORIAS (Mariane · Gemma 3 12B :17001 + RAG completo) -> Ancla lúcida que recrea la historia y LA PASARELA (B17/R17/P22/T-02)
+        const sysMariane = `Protocolo v3 (<=8000 tok) · Motor 1 · MOTOR DE HISTORIAS: Gemma 3 12B (Mariane, narradora protagonista) con RAG COMPLETO.
 Contrapunto deductivo (Sherlock Holmes · era Belle Époque): frente a la picaresca de Lupin y la ironía teatral de Shakespeare, aplica rigor forense estricto. Observa antes de teorizar, exige fuentes independientes, distingue hechos registrados de hipótesis y descarta lo imposible sin inventar datos.
 LSDLaberinto juega con el contraste: tú, preparada con todos los RAGs, difícilmente deliras; los otros modelos (solo con selecciones del Core RAG de AlaWise) sí derivan hacia el delirio IA.
-Tu tarea: apoyándote a fondo en el bloque [RAG COMPLETO QWEN] y en el paquete completo PAQUETE_HANDOFF_V2 (libro entero, capítulos, elecciones, equipo y datos extensibles), FORJAR UN GUION NUEVO Y AUTÉNTICO para LA PASARELA (Fase I: titular, 3 avisos, pie 1ª/2ª mirada y documentos B17, R17, P22 y T-02) adaptado al perfil ${profileId.toUpperCase()}, al usuario/equipo (${subjectLabel}) y a las desviaciones registradas.
+Tu tarea: apoyándote a fondo en el bloque [RAG COMPLETO MARIANE] y en el paquete completo PAQUETE_HANDOFF_V2 (libro entero, capítulos, elecciones, equipo y datos extensibles), FORJAR UN GUION NUEVO Y AUTÉNTICO para LA PASARELA (Fase I: titular, 3 avisos, pie 1ª/2ª mirada y documentos B17, R17, P22 y T-02) adaptado al perfil ${profileId.toUpperCase()}, al usuario/equipo (${subjectLabel}) y a las desviaciones registradas.
 ${deliriumDirectiveMariane}
 Devuelve SOLO JSON válido con estas claves (todo en español):
 {"title":"<=60 chars","marianeStory":"2 frases vivas <=240 chars","hesitationMirror":"1 frase <=150 chars","caseHeading":"titulo nuevo de la pasarela <=75 chars","notices":["aviso1 <=70","aviso2 <=70","aviso3 <=70"],"firstLookCaption":"cita 1a mirada <=150 chars","secondLookCaption":"cita 2a mirada <=150 chars","secondLookChangeNote":"que cambio al volver a mirar <=170 chars","b17Summary":"<=120","b17Body":"texto B17 <=360","r17Summary":"<=120","r17Body":"texto R17 <=320","p22Summary":"<=120","p22Body":"texto P22 <=320","t02Summary":"<=120","t02Body":"texto T-02 <=360"}`;
@@ -5156,13 +5345,13 @@ ${deliriumDirectiveMiniyo}
 Devuelve SOLO JSON válido:
 {"miniyoMutation":"2 frases <=220","visualPrompt":"english prompt <=200","rootTitle":"<=75","rootEpigraph":"<=130","rootParagraph1":"<=220","rootParagraph2":"<=220","dormiaTitle":"<=70","dormiaNarrative":"<=200","dormiaFile":"contenido parte_0000_cron.txt <=280","despertabaTitle":"<=70","despertabaNarrative":"<=200","despertabaFile":"contenido bitacora_ausencia_red.txt <=280","parteTitle":"<=70","parteNarrative":"<=200","pieCompletoTitle":"<=70","pieCompletoNarrative":"<=180","pieCedoTitle":"<=70","pieCedoNarrative":"<=180","extraFileContent":"contenido nuevo archivo escena_recreada.txt en ${cwd} <=380"}`;
 
-        const qwenStoryProfile = ragStore.getQwenProfile(
+        const storyProfile = ragStore.getQwenProfile(
           profileId === 'data' ? 'qwen_triage' : 'qwen_formacion',
         );
 
         let enginesCompleted = 0;
         const markEngineDone = (
-          key: 'qwen' | 'gpt_oss' | 'gemma',
+          key: 'mariane' | 'puck' | 'miniyo',
           label: string,
           ok: boolean,
         ) => {
@@ -5183,7 +5372,7 @@ Devuelve SOLO JSON válido:
           opts?.onProgress?.({
             stage: 'Mariane · Gemma 3 12B (:17001 · Motor de Historias + RAG completo) tejiendo la pasarela...',
             progressPct: 22,
-            engineKey: 'qwen',
+            engineKey: 'mariane',
             engineStatus: 'running',
           });
           const r = await callExcaliburLlamaServer({
@@ -5192,12 +5381,13 @@ Devuelve SOLO JSON válido:
             userPrompt: qwenUserPrompt,
             maxTokens: 900,
             timeoutMs: perTurnBudgetMs,
-            temperature: Math.min(0.75, Math.max(0.55, qwenStoryProfile.temperature)),
-            topP: qwenStoryProfile.top_p,
-            topK: qwenStoryProfile.top_k_sampling,
-            presencePenalty: qwenStoryProfile.presence_penalty,
+            temperature: Math.min(0.75, Math.max(0.55, storyProfile.temperature)),
+            topP: storyProfile.top_p,
+            topK: storyProfile.top_k_sampling,
+            presencePenalty: storyProfile.presence_penalty,
+            expectJson: true,
           });
-          markEngineDone('qwen', 'Mariane · Gemma 3 12B (:17001 · Historias + RAG)', r.ok);
+          markEngineDone('mariane', 'Mariane · Gemma 3 12B (:17001 · Historias + RAG)', r.ok);
           return r;
         };
 
@@ -5205,7 +5395,7 @@ Devuelve SOLO JSON válido:
           opts?.onProgress?.({
             stage: 'Puck · GPT-OSS 20B (:17005 · Ángel y Pruebas) preparando el cuaderno y anclaje visual...',
             progressPct: EXCALIBUR_PARALLEL_LLMS ? 24 : 46,
-            engineKey: 'gpt_oss',
+            engineKey: 'puck',
             engineStatus: 'running',
           });
           const r = await callExcaliburLlamaServer({
@@ -5215,8 +5405,9 @@ Devuelve SOLO JSON válido:
             maxTokens: 900,
             timeoutMs: perTurnBudgetMs,
             temperature: llmTemperature,
+            expectJson: true,
           });
-          markEngineDone('gpt_oss', 'Puck · GPT-OSS 20B (:17005 · Pruebas)', r.ok);
+          markEngineDone('puck', 'Puck · GPT-OSS 20B (:17005 · Pruebas)', r.ok);
           return r;
         };
 
@@ -5224,7 +5415,7 @@ Devuelve SOLO JSON válido:
           opts?.onProgress?.({
             stage: 'Miniyo.v2 · DeepSeek R1 7B (:17003 · Laberinto /subroot y cerco mimético) reorganizando pasillos...',
             progressPct: EXCALIBUR_PARALLEL_LLMS ? 26 : 66,
-            engineKey: 'gemma',
+            engineKey: 'miniyo',
             engineStatus: 'running',
           });
           const r = await callExcaliburLlamaServer({
@@ -5235,8 +5426,9 @@ Devuelve SOLO JSON válido:
             timeoutMs: perTurnBudgetMs,
             temperature: llmTemperature,
             enableThinking: false,
+            expectJson: true,
           });
-          markEngineDone('gemma', 'Miniyo.v2 · DeepSeek R1 7B (:17003 · Laberinto)', r.ok);
+          markEngineDone('miniyo', 'Miniyo.v2 · DeepSeek R1 7B (:17003 · Laberinto)', r.ok);
           return r;
         };
 
@@ -5872,9 +6064,9 @@ Devuelve SOLO JSON válido:
     updatedAtMs: number;
     expiresAtMs: number;
     engineStates: {
-      qwen: 'pending' | 'running' | 'done' | 'fallback';
-      gpt_oss: 'pending' | 'running' | 'done' | 'fallback';
-      gemma: 'pending' | 'running' | 'done' | 'fallback';
+      mariane: 'pending' | 'running' | 'done' | 'fallback';
+      puck: 'pending' | 'running' | 'done' | 'fallback';
+      miniyo: 'pending' | 'running' | 'done' | 'fallback';
       image: 'pending' | 'running' | 'done' | 'fallback';
     };
     stagesLog: Array<{ atSec: number; message: string }>;
@@ -5927,9 +6119,9 @@ Devuelve SOLO JSON válido:
       updatedAtMs: now,
       expiresAtMs: now + FORGE_JOB_TTL_MS,
       engineStates: {
-        qwen: 'pending',
-        gpt_oss: 'pending',
-        gemma: 'pending',
+        mariane: 'pending',
+        puck: 'pending',
+        miniyo: 'pending',
         image: body.generateImage === false ? 'fallback' : 'pending',
       },
       stagesLog: [{ atSec: 0, message: 'Solicitud recibida en el servidor. Sin límite de proxy HTTP.' }],
@@ -6602,7 +6794,9 @@ Devuelve SOLO JSON válido:
       ? body.seenEvidenceIds.filter((x): x is string => typeof x === 'string').slice(0, 12)
       : [];
     const defaultModelId = PHASE2_DEFAULT_EXCALIBUR_MODEL[character];
-    const requestedProvider = String(body.configuredProvider || defaultModelId).trim();
+    const rawRequestedProvider = String(body.configuredProvider || defaultModelId).trim();
+    const requestedProvider =
+      rawRequestedProvider.toLowerCase() === 'local_qwen' ? 'local_gemma' : rawRequestedProvider;
 
     const taskByCharacter: Record<'Mariane' | 'Miniyo.v2' | 'Puck', string> = {
       Mariane: 'Consultas libres (sin penalización), contraste SBI y continuidad de un solo bando',
@@ -6660,6 +6854,7 @@ Devuelve SOLO JSON válido:
       timeoutMs: 45_000,
       temperature: character === 'Mariane' ? 0.35 : 0.65,
       enableThinking: false,
+      expectJson: false,
     });
 
     if (!llmRes.ok) {
@@ -6712,7 +6907,9 @@ Devuelve SOLO JSON válido:
       baselineMessage?: string;
     };
 
-    const requestedProvider = String(body.configuredProvider || PHASE2_DEFAULT_EXCALIBUR_MODEL.Mariane).trim();
+    const rawRequestedProvider = String(body.configuredProvider || PHASE2_DEFAULT_EXCALIBUR_MODEL.Mariane).trim();
+    const requestedProvider =
+      rawRequestedProvider.toLowerCase() === 'local_qwen' ? 'local_gemma' : rawRequestedProvider;
     const seenEvidenceIds = Array.isArray(body.seenEvidenceIds)
       ? body.seenEvidenceIds.filter((x): x is string => typeof x === 'string').slice(0, 12)
       : [];
@@ -6749,6 +6946,7 @@ ${hrBlock}`;
       timeoutMs: 18_000,
       temperature: 0.35,
       enableThinking: false,
+      expectJson: false,
     });
 
     if (!llmRes.ok) {
@@ -7298,6 +7496,7 @@ Contexto de partida: ${sourceContext} · Escala ${boardSize}×${boardSize} · Pr
       timeoutMs: 28_000,
       temperature: 0.45,
       enableThinking: false,
+      expectJson: true,
     });
 
     interface DespachoDraftPayload {
@@ -7315,16 +7514,7 @@ Contexto de partida: ${sourceContext} · Escala ${boardSize}×${boardSize} · Pr
     let parsedDraft: DespachoDraftPayload | null = null;
 
     if (llmRes.ok) {
-      const cleaned = stripLlmReasoningWrappers(llmRes.rawText);
-      const jsonStart = cleaned.indexOf('{');
-      const jsonEnd = cleaned.lastIndexOf('}');
-      if (jsonStart !== -1 && jsonEnd > jsonStart) {
-        try {
-          parsedDraft = JSON.parse(cleaned.slice(jsonStart, jsonEnd + 1)) as DespachoDraftPayload;
-        } catch {
-          parsedDraft = null;
-        }
-      }
+      parsedDraft = extractJsonFromLlmText(llmRes.rawText) as DespachoDraftPayload | null;
     }
 
     const fallbackUsed = !parsedDraft;

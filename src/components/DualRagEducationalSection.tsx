@@ -185,10 +185,11 @@ export function DualRagEducationalSection() {
             Arquitectura 3-RAG · Directrices 1wise / AlaWise ({manifest?.version || '2026.12.1'}) · Compuerta Legal SPDX
           </p>
           <h2 id="dual-rag-edu-title" className="font-editorial text-2xl font-semibold text-[#f3eddc]">
-            4. Directrices de Triaje Humano, Formación Linux y Biblioteca Core Alawise (Qwen3)
+            4. Directrices de Triaje Humano, Formación Linux y Biblioteca Core Alawise (Mariane · Gemma 3 12B)
           </h2>
           <p className="text-sm leading-relaxed text-[#c6c8b6]">
-            En <code className="text-[#f3eddc]">labyrinth.t42.pro</code>, Qwen opera con{' '}
+            En <code className="text-[#f3eddc]">labyrinth.t42.pro</code>, Mariane (Gemma 3 12B en{' '}
+            <code className="text-[#f3eddc]">:17001</code>) opera con{' '}
             <strong className="text-[#f3eddc]">tres corpus físicamente aislados</strong> (<code>human_research</code>,{' '}
             <code>linux_foundation</code> y <code>core</code>), compuerta legal{' '}
             <strong className="text-[#a7dca4]">SPDX</strong>, perfiles de muestreo calibrados,{' '}
@@ -200,10 +201,10 @@ export function DualRagEducationalSection() {
 
         <div className="flex flex-wrap items-center gap-2 font-terminal text-[11px]">
           <span className="rounded-md border border-[#e1be7a]/50 bg-[#252216] px-2.5 py-1 text-[#e1be7a]">
-            qwen_triage · human_research
+            mariane_triage · human_research
           </span>
           <span className="rounded-md border border-[#a7dca4]/50 bg-[#17261a] px-2.5 py-1 text-[#a7dca4]">
-            qwen_formacion · linux_foundation
+            mariane_formacion · linux_foundation
           </span>
           <span className="rounded-md border border-[#8ecae6]/50 bg-[#15222b] px-2.5 py-1 text-[#8ecae6]">
             core_alawise · core (29 obras)
@@ -219,7 +220,7 @@ export function DualRagEducationalSection() {
             <div className="flex items-center gap-2 text-[#e1be7a]">
               <Scale className="h-4 w-4 shrink-0" aria-hidden="true" />
               <h3 className="font-editorial text-lg font-semibold text-[#f3eddc]">
-                A. Triaje e Investigación Humana (<code>qwen_triage</code>)
+                A. Triaje e Investigación Humana (<code>mariane_triage</code>)
               </h3>
             </div>
             <span className="font-terminal text-[10px] text-[#c6c8b6]">T=0.7 · top_p=0.8 · think=false</span>
@@ -253,7 +254,7 @@ export function DualRagEducationalSection() {
             <div className="flex items-center gap-2 text-[#a7dca4]">
               <Terminal className="h-4 w-4 shrink-0" aria-hidden="true" />
               <h3 className="font-editorial text-lg font-semibold text-[#f3eddc]">
-                B. Formación Linux y Bare-Metal (<code>qwen_formacion</code>)
+                B. Formación Linux y Bare-Metal (<code>mariane_formacion</code>)
               </h3>
             </div>
             <span className="font-terminal text-[10px] text-[#c6c8b6]">T=0.6 · top_p=0.95 · think=true</span>
@@ -273,9 +274,10 @@ export function DualRagEducationalSection() {
             </li>
             <li>
               <strong className="text-[#a7dca4]">Bare-Metal iPXE offline:</strong>{' '}
-              <code className="text-[#f3eddc]">pxe.t42.pro/t42.ipxe</code> y servicios loopback{' '}
-              <code className="text-[#e1be7a]">:17005</code> Qwen3-Embedding-0.6B (<code>--pooling last</code>) y{' '}
-              <code className="text-[#e1be7a]">:17006</code> bge-reranker-v2-m3 (<code>--pooling rank</code>).
+              <code className="text-[#f3eddc]">pxe.t42.pro/t42.ipxe</code> y tríada loopback en Excalibur:{' '}
+              <code className="text-[#e1be7a]">:17001</code> Gemma 3 12B (Mariane),{' '}
+              <code className="text-[#e1be7a]">:17003</code> DeepSeek R1 7B (Miniyo.v2) y{' '}
+              <code className="text-[#e1be7a]">:17005</code> GPT-OSS 20B (Puck).
             </li>
           </ul>
         </article>
@@ -370,12 +372,12 @@ export function DualRagEducationalSection() {
           </ul>
         </article>
 
-        {/* Card 5: 3-Way Isolation & Qwen3 Sampling Discipline */}
+        {/* Card 5: 3-Way Isolation & Mariane Sampling Discipline */}
         <article className="rounded-xl border border-[#3a4236] bg-[#141914] p-5 space-y-3">
           <div className="flex items-center gap-2 text-[#8ecae6]">
             <SlidersHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
             <h3 className="font-editorial text-lg font-semibold text-[#f3eddc]">
-              E. Aislamiento a 3 Bandas, Abstención y Muestreo Qwen3
+              E. Aislamiento a 3 Bandas, Abstención y Muestreo Mariane
             </h3>
           </div>
           <ul className="space-y-1.5 text-xs text-[#dfdfd0] list-disc pl-4">
@@ -385,7 +387,7 @@ export function DualRagEducationalSection() {
               <code>isolation_adversarial.jsonl</code>) y se abstienen explícitamente sugiriendo conmutar de modo.
             </li>
             <li>
-              <strong className="text-[#e1be7a]">Nunca <code>temperature: 0.0</code> en Qwen3:</strong> mínimo{' '}
+              <strong className="text-[#e1be7a]">Nunca <code>temperature: 0.0</code> en Mariane (Gemma 3 12B):</strong> mínimo{' '}
               <code>0.1</code> en código; perfiles calibrados: Triaje (<code>0.7 / 0.8 / think=false</code>), Formación
               (<code>0.6 / 0.95 / think=true</code>) y Core Alawise (<code>0.65 / 0.90 / think=true</code>).
             </li>
@@ -520,7 +522,7 @@ export function DualRagEducationalSection() {
               <div className="flex flex-wrap items-center gap-2">
                 {queryResult.sampling && (
                   <span>
-                    Qwen3: T={queryResult.sampling.temperature} · top_p={queryResult.sampling.top_p} · thinking=
+                    Mariane: T={queryResult.sampling.temperature} · top_p={queryResult.sampling.top_p} · thinking=
                     {String(queryResult.sampling.enable_thinking)}
                   </span>
                 )}

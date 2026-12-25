@@ -51,7 +51,7 @@ interface FoxGuidePanelProps {
 }
 
 const ENGINE_OPTIONS: Array<{ id: FoxGuideEngine; label: string; hint: string }> = [
-  { id: 'gemma_local', label: 'Excalibur 8K', hint: '6 llama-server locales en Excalibur (127.0.10.1:17001-17006 · ≤8000 tok)' },
+  { id: 'gemma_local', label: 'Excalibur 8K', hint: 'Tríada activa Excalibur (:17001 Gemma · :17003 DeepSeek · :17005 GPT-OSS · ≤8000 tok)' },
   { id: 'gemini_api', label: 'Gemini API', hint: 'Proxy seguro en servidor · Protocolo v2' },
   { id: 'guion_local', label: 'Guion local', hint: 'Sin conexión · Protocolo v2' },
 ];
@@ -92,7 +92,7 @@ export function FoxGuidePanel({
   const lastTurn = foxCompanion.history[foxCompanion.history.length - 1] ?? null;
   const lsAliasActive = !state.neutralizedAliases.includes('ls');
   const activeLocalModel: LocalLlmModelId =
-    !foxCompanion.localModel || foxCompanion.localModel === 'local_qwen'
+    !foxCompanion.localModel || (foxCompanion.localModel as string) === 'local_qwen'
       ? 'local_gemma'
       : foxCompanion.localModel;
 
@@ -203,12 +203,12 @@ export function FoxGuidePanel({
         </div>
       )}
 
-      {/* Qwen 3-Corpus RAG Selector (Historia / Triaje / Formación / Core Alawise) + com_flt + inc_cor */}
+      {/* Mariane 3-Corpus RAG Selector (Historia / Triaje / Formación / Core Alawise) + com_flt + inc_cor */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#363f32] bg-[#141914] px-3 py-2">
         <div className="inline-flex flex-wrap items-center gap-1" role="group" aria-label="Corpus RAG de Mariane">
           {(
             [
-              { id: 'story', label: 'Historia (rag/qwen/)' },
+              { id: 'story', label: 'Historia (RAG Mariane)' },
               { id: 'qwen_triage', label: 'Mariane Triaje (Human Research)' },
               { id: 'qwen_formacion', label: 'Mariane Formación (Linux Foundation)' },
               { id: 'core_alawise', label: 'Core (Biblioteca Alawise)' },

@@ -34,9 +34,9 @@ export interface LabyrinthTransitionOverlayProps {
   elapsedSec: number;
   engineMode: 'gemma_local' | 'gemini_api' | 'guion_local';
   engineStates: {
-    qwen: ForgeEngineStatus;
-    gpt_oss: ForgeEngineStatus;
-    gemma: ForgeEngineStatus;
+    mariane: ForgeEngineStatus;
+    puck: ForgeEngineStatus;
+    miniyo: ForgeEngineStatus;
     image: ForgeEngineStatus;
   };
   stagesLog: Array<{ atSec: number; message: string }>;
@@ -77,22 +77,22 @@ export function LabyrinthTransitionOverlay({
 
   const engines = [
     {
-      key: 'qwen' as const,
+      key: 'mariane' as const,
       name: 'Mariane · Gemma 3 12B (:17001)',
       role: 'Motor de Historias + RAG completo + libro íntegro',
-      st: engineStates.qwen,
+      st: engineStates.mariane,
     },
     {
-      key: 'gpt_oss' as const,
-      name: 'Puck · GPT-OSS (:17005)',
+      key: 'puck' as const,
+      name: 'Puck · GPT-OSS 20B (:17005)',
       role: 'Pruebas F31/A31/R31 y cuaderno del equipo',
-      st: engineStates.gpt_oss,
+      st: engineStates.puck,
     },
     {
-      key: 'gemma' as const,
+      key: 'miniyo' as const,
       name: 'Miniyo.v2 · DeepSeek R1 7B (:17003)',
       role: 'Salas, archivos, cerco mimético y reflejos de /subroot',
-      st: engineStates.gemma,
+      st: engineStates.miniyo,
     },
   ];
 

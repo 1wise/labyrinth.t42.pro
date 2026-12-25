@@ -35,7 +35,6 @@ export type Phase2ProviderId =
   | 'local_gemma'
   | 'local_deepseek'
   | 'local_gpt_oss'
-  | 'local_qwen'
   | 'local_ministral'
   | 'local_llama'
   | 'guion_local'
@@ -44,8 +43,7 @@ export type Phase2ProviderId =
   | 'anthropic'
   | 'xai'
   | 'mistral'
-  | 'deepseek'
-  | 'qwen';
+  | 'deepseek';
 
 export const INVARIANT_BRANCHES: readonly InvariantBranch[] = [
   'data',

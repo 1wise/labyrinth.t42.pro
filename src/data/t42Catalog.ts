@@ -144,13 +144,6 @@ export const PROVIDER_CATALOG: ProviderOptionProfile[] = [
     shortNote: 'Requiere DEEPSEEK_API_KEY en el servidor. Sin desvío silencioso si no está disponible.',
   },
   {
-    id: 'qwen',
-    name: 'Qwen (BYOK servidor)',
-    vendor: 'Alibaba DashScope',
-    kind: 'direct_api',
-    shortNote: 'Requiere QWEN_API_KEY en el servidor. Sin desvío silencioso si no está disponible.',
-  },
-  {
     id: 'mistral',
     name: 'Mistral (BYOK servidor)',
     vendor: 'Mistral AI',

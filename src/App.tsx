@@ -469,9 +469,9 @@ export function App() {
     engineMode: FoxGuideEngine;
     fromSshBridge: boolean;
     engineStates: {
-      qwen: ForgeEngineStatus;
-      gpt_oss: ForgeEngineStatus;
-      gemma: ForgeEngineStatus;
+      mariane: ForgeEngineStatus;
+      puck: ForgeEngineStatus;
+      miniyo: ForgeEngineStatus;
       image: ForgeEngineStatus;
     };
     stagesLog: Array<{ atSec: number; message: string }>;
@@ -486,7 +486,7 @@ export function App() {
     elapsedSec: 0,
     engineMode: 'gemma_local',
     fromSshBridge: false,
-    engineStates: { qwen: 'pending', gpt_oss: 'pending', gemma: 'pending', image: 'fallback' },
+    engineStates: { mariane: 'pending', puck: 'pending', miniyo: 'pending', image: 'fallback' },
     stagesLog: [],
     bookSummary: {
       handoffId: null,
@@ -1139,9 +1139,9 @@ export function App() {
       engineMode: engineRequested,
       fromSshBridge,
       engineStates: {
-        qwen: 'pending',
-        gpt_oss: 'pending',
-        gemma: 'pending',
+        mariane: 'pending',
+        puck: 'pending',
+        miniyo: 'pending',
         image: 'fallback',
       },
       stagesLog: [{ atSec: 0, message: 'Iniciando transición Pasarela iPXE → /subroot...' }],
@@ -1218,9 +1218,9 @@ export function App() {
         stage?: string;
         progressPct?: number;
         engineStates?: {
-          qwen: ForgeEngineStatus;
-          gpt_oss: ForgeEngineStatus;
-          gemma: ForgeEngineStatus;
+          mariane: ForgeEngineStatus;
+          puck: ForgeEngineStatus;
+          miniyo: ForgeEngineStatus;
           image: ForgeEngineStatus;
         };
         stagesLog?: Array<{ atSec: number; message: string }>;

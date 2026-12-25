@@ -6,7 +6,7 @@ EXCALIBUR(8)               Manual de Sysadmin t42.pro               EXCALIBUR(8)
 
 ## NOMBRE
 
-**excalibur** — suite de daemons nativos `systemd`, proxy inverso `Nginx`/`Caddy`, rotación de logs, tuning de kernel `sysctl` y 6 servidores locales `llama-server` para **labyrinth.t42.pro** (hierro puro Linux, **CERO Docker**).
+**excalibur** — suite de daemons nativos `systemd`, proxy inverso `Nginx`/`Caddy`, rotación de logs, tuning de kernel `sysctl` y la tríada local `llama-server` para **labyrinth.t42.pro** (hierro puro Linux, **CERO Docker**).
 
 ## SINOPSIS
 
@@ -14,8 +14,8 @@ EXCALIBUR(8)               Manual de Sysadmin t42.pro               EXCALIBUR(8)
 # Instalación completa (daemons systemd + Nginx + logrotate + sysctl + /etc/hosts)
 sudo bash deploy/excalibur/install-daemons.sh --all
 
-# Arranque selectivo de la tríada mínima (Mariane/DeepSeek + Puck/GPT-OSS + Miniyo.v2/Gemma)
-sudo systemctl enable --now excalibur-llm@deepseek excalibur-llm@gpt-oss excalibur-llm@gemma
+# Arranque selectivo de la tríada activa (Mariane/Gemma :17001 + Miniyo.v2/DeepSeek :17003 + Puck/GPT-OSS :17005)
+sudo systemctl enable --now excalibur-llm@gemma excalibur-llm@deepseek excalibur-llm@gpt-oss
 sudo systemctl enable --now t42-lsdlaberinto.service t42-rag-healthcheck.timer
 
 # Actualización live desde GitHub sin parar el mundo
@@ -31,8 +31,8 @@ Excalibur es un servidor Linux **live** que ejecuta `labyrinth.t42.pro` directam
 
 Reglas de oro de la casa:
 1. **Sin contenedores innecesarios**: Node 20+ y `llama-server` hablan por loopback local a latencia sub-milisegundo.
-2. **RAG asimétrico**: `excalibur-llm@deepseek` (`:17003`, Mariane · Confucio, tareas delegadas de Qwen retirado) bebe de todo `rag/qwen/` para mantenerse lúcida; los otros modelos reciben únicamente selecciones del Core RAG (Biblioteca Alawise) para que el jugador detecte y juegue con su delirio controlado.
-3. **Privacidad de serie**: `DISABLE_GEMINI_API=1` por defecto; el libro de `fox.t42.pro` se importa en el navegador del jugador sin almacenarlo en servidores intermedios.
+2. **RAG asimétrico**: `excalibur-llm@gemma` (`:17001`, **Mariane**, Motor de Historias) recibe el RAG completo (`rag/qwen/` + `rag/human_research_shared/` + `rag/mariane_hr/`) para mantenerse lúcida; `excalibur-llm@deepseek` (`:17003`, **Miniyo.v2**) y `excalibur-llm@gpt-oss` (`:17005`, **Puck**) reciben únicamente selecciones del Core RAG (Biblioteca Alawise) para jugar con su delirio controlado.
+3. **Privacidad de serie**: `DISABLE_GEMINI_API=1` por defecto; el libro de `fox.t42.pro` / `fox.malapina.es` se importa en el navegador del jugador sin almacenarlo en servidores intermedios.
 4. **Repositorios separados**: `1wise/fox.t42.pro` vive en su propio repo y jamás se toca desde aquí.
 
 ## MAPA DE PUERTOS (`127.0.10.1`)
@@ -41,16 +41,16 @@ Reglas de oro de la casa:
 | ------ | ------------------ | -------------- | ------------- |
 | `443`  | `nginx` / `caddy`  | TLS público (`labyrinth.t42.pro`), `/api/` sin buffering (600s), subida 4 MB | Proxy inverso |
 | `3000` | `t42-lsdlaberinto.service` | Express + Vite + Motor Fase 2 Go + Bibliotecas estáticas | Motor RAG |
-| `17001` | `llama-gemma.service` | **Miniyo.v2** (Gemma 3 12B · Laberinto `/subroot`, tablero Go, poda por chat y delirio controlado) | Core RAG |
-| `17002` | *(RETIRADO)* | Qwen3 4B retirado del servidor; tareas delegadas a `:17003` | — |
-| `17003` | `llama-deepseek.service` | **Mariane · Confucio** (DeepSeek R1 Distill Qwen 7B · Motor de Historias, continuidad y rigor Holmes) | `rag/qwen/` + `rag/human_research_shared/` + `rag/mariane_hr/` |
-| `17005` | `llama-gpt.service` | **Puck** (GPT-OSS 20B · el Ángel, Las Pruebas, Shakespeare & Lupin e indicios visuales) | Core RAG |
+| `17001` | `excalibur-llm@gemma.service` | **Mariane** (Gemma 3 12B · Motor de Historias, continuidad, rigor Holmes y contraste SBI) | RAG completo (`rag/qwen/` + `rag/human_research_shared/` + `rag/mariane_hr/`) |
+| `17002` | *(APAGADO / RETIRADO)* | Antiguo puerto Qwen3 4B apagado en Excalibur; no se arranca ni se sondea | — |
+| `17003` | `excalibur-llm@deepseek.service` | **Miniyo.v2** (DeepSeek R1 7B · Laberinto `/subroot`, reacción mimética, poda y delirio controlado) | Core RAG |
+| `17005` | `excalibur-llm@gpt-oss.service` | **Puck** (GPT-OSS 20B · el Ángel, Las Pruebas, Despacho de Expedientes, Shakespeare & Lupin e indicios visuales) | Core RAG |
 | `7860`  | `excalibur-sd.service` | **Visual Engine SD 1.5** (`dreamshaper_8.safetensors` · perfil Holmes nítido `steps:18 cfg:7.0 euler_a 512x512`) | Cambio de fase / reorganización |
 
 ## SERVICIOS DEL SISTEMA INCLUIDOS
 
 - **Systemd (`deploy/excalibur/daemons/`)**:
-  - `excalibur-llm@.service` + `excalibur-llms.target` + 6 archivos `env/*.env` en `/etc/excalibur-llms/`.
+  - `excalibur-llm@.service` + `excalibur-llms.target` (tríada activa: `gemma`, `deepseek`, `gpt-oss`; opcionales: `ministral`, `llama`).
   - `t42-lsdlaberinto.service` endurecido (`NoNewPrivileges`, `PrivateTmp`, `ProtectSystem=strict`).
   - `t42-rag-healthcheck.{service,timer}` que vigila `/api/ai/local-health` cada 5 minutos.
 - **Nginx (`deploy/excalibur/nginx-t42.conf`)**:
@@ -83,8 +83,8 @@ curl -fsS http://127.0.10.1:3000/api/ai/local-health | jq .
 ## FALLOS CONOCIDOS Y HUMOR OPERATIVO
 
 - **¿`nginx -t` protesta por `fullchain.pem` la primera vez?** Normal si aún no emitiste certificado: ejecuta `sudo certbot --nginx -d labyrinth.t42.pro -m jeeves@t42.pro --agree-tos`.
-- **¿Qué pasó con Qwen (`:17002`)?** Fue retirado del servidor Excalibur y sus tareas (Motor de Historias + RAG completo) se delegaron a DeepSeek · Confucio (`:17003`).
-- **¿Un modelo delira sobre algo fuera del libro?** No es un bug, es la mecánica de la mesa: solo Mariane (DeepSeek · Confucio) lleva los RAG completos.
+- **¿Qué pasó con Qwen (`:17002`)?** El servicio `:17002` está apagado y retirado de `excalibur-llms.target` y de `/api/ai/local-health`; Mariane (Motor de Historias + RAG completo) corre en Gemma 3 12B (`:17001`).
+- **¿Un modelo delira sobre algo fuera del libro?** No es un bug, es la mecánica de la mesa: solo Mariane (Gemma 3 12B `:17001`) lleva los RAG completos.
 
 ## VÉASE TAMBIÉN
 

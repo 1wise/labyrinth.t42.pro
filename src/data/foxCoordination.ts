@@ -83,6 +83,7 @@ export function createDemoFoxBookBundle(travelerAlias?: string): import('../type
 
 export const TRUSTED_FOX_ORIGINS = new Set<string>([
   'https://fox.t42.pro',
+  'https://fox.malapina.es',
   'https://pxe.t42.pro',
   'https://t42.pro',
 ]);
@@ -160,6 +161,20 @@ export function detectEmbeddedFrame(): boolean {
 
 export function isTrustedFoxOrigin(origin: string): boolean {
   if (TRUSTED_FOX_ORIGINS.has(origin)) return true;
+  try {
+    const u = new URL(origin);
+    if (
+      u.protocol === 'https:' &&
+      (u.hostname === 't42.pro' ||
+        u.hostname.endsWith('.t42.pro') ||
+        u.hostname === 'malapina.es' ||
+        u.hostname.endsWith('.malapina.es'))
+    ) {
+      return true;
+    }
+  } catch {
+    // ignore malformed origin
+  }
   if (typeof window !== 'undefined') {
     const isLocalHost =
       window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
@@ -198,12 +213,13 @@ export function validateFoxBookKey(rawInput: string): {
 
   const upperCompact = trimmed.replace(/\s+/g, '').toUpperCase();
 
-  // 1) Formato Fox 0.7.0 (aventura.mjs): F7-<8 HEX>(-<[1-4]{1,8}>)?
-  const f7Match = /^F7-?([0-9A-F]{8})(?:-?([1-4]{1,8}))?$/.exec(upperCompact);
+  // 1) Formato Fox 0.7.0+ (aventura.mjs): F7-<8 HEX>(-<[1-4]{1,16}>)? (también futuro F8/F9)
+  const f7Match = /^(F[7-9])-?([0-9A-F]{8})(?:-?([1-4]{1,16}))?$/.exec(upperCompact);
   if (f7Match) {
-    const seedHex = f7Match[1];
-    const choices = f7Match[2] || '';
-    const grouped = `F7-${seedHex}${choices ? `-${choices}` : ''}`;
+    const prefix = f7Match[1];
+    const seedHex = f7Match[2];
+    const choices = f7Match[3] || '';
+    const grouped = `${prefix}-${seedHex}${choices ? `-${choices}` : ''}`;
     return {
       ok: true,
       cleaned: grouped,
@@ -380,13 +396,25 @@ export function extractFoxBookBundle(payload: Record<string, unknown>): import('
     working.teamMembers ??
     working.miembros ??
     working.integrantes ??
+    working.jugadores ??
     working.members ??
     teamObj?.members ??
     teamObj?.miembros ??
-    teamObj?.integrantes;
+    teamObj?.integrantes ??
+    teamObj?.jugadores ??
+    teamObj?.players;
   const teamMembers = Array.isArray(rawMembers)
     ? rawMembers
-        .map((m) => sanitizeShortText(typeof m === 'string' ? m : (m as { name?: string; nombre?: string })?.name ?? (m as { nombre?: string })?.nombre, 40))
+        .map((m) =>
+          sanitizeShortText(
+            typeof m === 'string'
+              ? m
+              : (m as { name?: string; nombre?: string; alias?: string })?.name ??
+                  (m as { nombre?: string; alias?: string })?.nombre ??
+                  (m as { alias?: string })?.alias,
+            40,
+          ),
+        )
         .filter(Boolean)
         .slice(0, 24)
     : typeof rawMembers === 'string'
@@ -397,7 +425,20 @@ export function extractFoxBookBundle(payload: Record<string, unknown>): import('
           .slice(0, 24)
       : [];
 
-  const rawChapters = working.bookChapters ?? working.capitulos ?? working.chapters ?? bookObj?.chapters ?? bookObj?.capitulos ?? bookObj?.pages;
+  const rawChapters =
+    working.bookChapters ??
+    working.capitulos ??
+    working.chapters ??
+    working.sections ??
+    working.entries ??
+    bookObj?.chapters ??
+    bookObj?.capitulos ??
+    bookObj?.pages ??
+    bookObj?.paginas ??
+    bookObj?.sections ??
+    bookObj?.scenes ??
+    bookObj?.entries ??
+    bookObj?.history;
   const bookChapters: import('../types/game').FoxBookChapter[] = Array.isArray(rawChapters)
     ? rawChapters
         .slice(0, 120)
@@ -408,15 +449,21 @@ export function extractFoxBookBundle(payload: Record<string, unknown>): import('
           const rec = (item || {}) as Record<string, unknown>;
           return {
             index: Number(rec.index) || idx + 1,
-            title: sanitizeShortText(rec.title ?? rec.titulo ?? `Capítulo ${idx + 1}`, 96) || `Capítulo ${idx + 1}`,
-            choice: sanitizeShortText(rec.choice ?? rec.eleccion ?? '', 96) || undefined,
-            text: sanitizeLongBookText(rec.text ?? rec.texto ?? rec.content ?? rec.body ?? rec.contenido ?? '', 8000),
+            title: sanitizeShortText(rec.title ?? rec.titulo ?? rec.heading ?? `Capítulo ${idx + 1}`, 96) || `Capítulo ${idx + 1}`,
+            choice: sanitizeShortText(rec.choice ?? rec.eleccion ?? rec.decision ?? '', 96) || undefined,
+            text: sanitizeLongBookText(rec.text ?? rec.texto ?? rec.content ?? rec.body ?? rec.contenido ?? rec.cuerpo ?? '', 8000),
           };
         })
         .filter((ch) => ch.text.length > 0 || ch.title.length > 0)
     : [];
 
-  const rawChoices = working.bookChoices ?? working.elecciones ?? working.choices ?? bookObj?.choices ?? bookObj?.elecciones;
+  const rawChoices =
+    working.bookChoices ??
+    working.elecciones ??
+    working.choices ??
+    bookObj?.choices ??
+    bookObj?.elecciones ??
+    bookObj?.decisions;
   const bookChoices = Array.isArray(rawChoices)
     ? rawChoices.map((c) => sanitizeShortText(String(c), 96)).filter(Boolean).slice(0, 120)
     : [];
@@ -430,6 +477,7 @@ export function extractFoxBookBundle(payload: Record<string, unknown>): import('
       bookObj?.fullText ??
       bookObj?.text ??
       bookObj?.texto ??
+      bookObj?.markdown ??
       bookObj?.content ??
       bookObj?.contenido ??
       bookStr,
@@ -443,24 +491,32 @@ export function extractFoxBookBundle(payload: Record<string, unknown>): import('
   }
 
   const bookTitle = sanitizeShortText(
-    working.bookTitle ?? working.titulo_libro ?? bookObj?.title ?? bookObj?.titulo,
+    working.bookTitle ?? working.titulo_libro ?? working.tituloLibro ?? bookObj?.title ?? bookObj?.titulo,
     120,
   );
   const bookEdition = sanitizeShortText(
-    working.bookEdition ?? working.edicion ?? bookObj?.edition ?? bookObj?.edicion,
+    working.bookEdition ?? working.edicion ?? working.version ?? bookObj?.edition ?? bookObj?.edicion ?? bookObj?.version,
     60,
   );
   const sourceServer = sanitizeShortText(
-    working.sourceServer ?? working.servidor_origen ?? working.from,
+    working.sourceServer ?? working.servidor_origen ?? working.origen ?? working.from,
     64,
   );
   const handoffId = sanitizeShortText(working.handoffId ?? working.handoff_id ?? working.transfer_id, 64);
 
+  const rawRoomCode = sanitizeShortText(
+    working.roomCode ?? working.room_code ?? working.sala ?? teamObj?.roomCode ?? teamObj?.sala,
+    32,
+  );
   const rawExtra = working.extraData ?? working.datosExtra ?? working.extra ?? working.metadata;
-  const extraData =
+  const baseExtra =
     rawExtra && typeof rawExtra === 'object' && !Array.isArray(rawExtra)
-      ? (rawExtra as Record<string, unknown>)
+      ? ({ ...(rawExtra as Record<string, unknown>) })
       : undefined;
+  const extraData =
+    rawRoomCode
+      ? { ...(baseExtra || {}), roomCode: rawRoomCode }
+      : baseExtra;
 
   const hasContent = Boolean(
     bookTitle ||
@@ -497,11 +553,35 @@ export function parseFoxHandoffPayload(
   payload: Record<string, unknown>,
   method: 'handoff_url' | 'handoff_postmessage' | 'handoff_server_transfer',
 ): ParsedFoxHandoff | null {
-  const rawKey = payload.clave ?? payload.key ?? payload.fox_key;
-  const rawSeal = payload.sello ?? payload.billete ?? payload.seal;
+  const nestedBook =
+    payload.libro && typeof payload.libro === 'object'
+      ? (payload.libro as Record<string, unknown>)
+      : payload.book && typeof payload.book === 'object'
+        ? (payload.book as Record<string, unknown>)
+        : null;
+  const rawKey =
+    payload.clave ??
+    payload.clave_libro ??
+    payload.bookKey ??
+    payload.book_key ??
+    payload.bookKeyGrouped ??
+    payload.key ??
+    payload.fox_key ??
+    nestedBook?.clave ??
+    nestedBook?.key ??
+    nestedBook?.bookKey;
+  const rawSeal = payload.sello ?? payload.billete ?? payload.seal ?? payload.ticketSeal;
   const rawRecipe = payload.receta ?? payload.recipe;
-  const rawStation = payload.estacion ?? payload.destino ?? payload.station;
-  const rawAlias = payload.alias ?? payload.exlibris ?? payload.viajero;
+  const rawStation = payload.estacion ?? payload.destino ?? payload.station ?? payload.stationName;
+  const rawAlias =
+    payload.alias ??
+    payload.exlibris ??
+    payload.viajero ??
+    payload.travelerAlias ??
+    payload.username ??
+    payload.player ??
+    payload.usuario ??
+    payload.nombre_usuario;
   const rawAuto = payload.auto ?? payload.autoEnter ?? payload.fase;
   const rawHandoffId = payload.handoffId ?? payload.handoff_id ?? payload.transfer_id;
 
@@ -579,6 +659,9 @@ export function parseFoxHandoffFromLocation(): {
   const keys = [
     'from',
     'clave',
+    'clave_libro',
+    'bookKey',
+    'book_key',
     'key',
     'fox_key',
     'sello',
@@ -587,6 +670,9 @@ export function parseFoxHandoffFromLocation(): {
     'estacion',
     'destino',
     'alias',
+    'username',
+    'roomCode',
+    'sala',
     'bundle_b64',
     'libro_b64',
     'equipo',

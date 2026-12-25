@@ -20,7 +20,7 @@ import {
 
 export interface InsertCoinConfig {
   enabled: boolean;
-  provider: 'gemini' | 'openai' | 'deepseek' | 'claude' | 'grok' | 'mistral' | 'qwen';
+  provider: 'gemini' | 'openai' | 'deepseek' | 'claude' | 'grok' | 'mistral';
   apiKeyInRam: string;
   disclosureAccepted: boolean;
 }
@@ -46,7 +46,6 @@ const INSERT_COIN_PROVIDERS: Array<{
   { id: 'claude', label: 'Anthropic Claude', endpointHint: 'api.anthropic.com' },
   { id: 'grok', label: 'xAI Grok', endpointHint: 'api.x.ai' },
   { id: 'mistral', label: 'Mistral AI', endpointHint: 'api.mistral.ai' },
-  { id: 'qwen', label: 'Qwen / DashScope', endpointHint: 'dashscope-intl.aliyuncs.com' },
 ];
 
 export const PortableGatewayModal: React.FC<PortableGatewayModalProps> = ({

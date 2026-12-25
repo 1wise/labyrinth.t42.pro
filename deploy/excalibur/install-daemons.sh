@@ -2,15 +2,15 @@
 # ==============================================================================
 # install-daemons.sh(8) — Instalador completo de daemons y servicios en Excalibur
 #
-# "Do one thing and do it well — excepto cuando hay 6 LLMs locales, Nginx,
+# "Do one thing and do it well — excepto cuando hay una triada LLM local, Nginx,
 #  logrotate, sysctl y un laberinto entero esperando su taza de te."
 #
 # Instala (servidor LIVE bare-metal, SIN Docker):
 #   - /etc/systemd/system/excalibur-llm@.service   (plantilla llama-server)
-#   - /etc/systemd/system/excalibur-llms.target    (objetivo maestro de 6 LLMs)
+#   - /etc/systemd/system/excalibur-llms.target    (triada activa :17001/:17003/:17005)
 #   - /etc/systemd/system/t42-lsdlaberinto.service (web + API + RAG en :3000)
 #   - /etc/systemd/system/t42-rag-healthcheck.{service,timer} (sonda cada 5m)
-#   - /etc/excalibur-llms/{gemma,qwen,deepseek,ministral,gpt-oss,llama}.env
+#   - /etc/excalibur-llms/{gemma,deepseek,gpt-oss,ministral,llama}.env (qwen.env omitido/retirado)
 #   - (--install-nginx)    /etc/nginx/sites-available/labyrinth.t42.pro + reload
 #   - (--install-services) /etc/logrotate.d/labyrinth-t42, /etc/sysctl.d/99-excalibur-t42.conf
 #                          y entrada loopback 127.0.10.1 en /etc/hosts
@@ -19,7 +19,7 @@
 #   sudo bash deploy/excalibur/install-daemons.sh [opciones]
 #
 # Opciones:
-#   --enable-llms      Activa y arranca excalibur-llms.target (17001..17006)
+#   --enable-llms      Activa y arranca excalibur-llms.target (:17001 Gemma · :17003 DeepSeek · :17005 GPT-OSS)
 #   --enable-web       Activa y arranca t42-lsdlaberinto.service + healthcheck timer
 #   --install-nginx    Instala vhost Nginx de labyrinth.t42.pro, valida (nginx -t) y recarga
 #   --install-services Instala logrotate, sysctl (vm.swappiness=10) y asegura 127.0.10.1 en /etc/hosts
@@ -87,11 +87,15 @@ install -m 0644 "${DAEMONS_DIR}/t42-rag-healthcheck.timer" "${SYSTEMD_DIR}/t42-r
 install -m 0644 "${SCRIPT_DIR}/t42-lsdlaberinto.service" "${SYSTEMD_DIR}/t42-lsdlaberinto.service"
 echo "[OK] Unidades systemd instaladas en ${SYSTEMD_DIR}."
 
-# 3. Copiar configuraciones de los 6 LLMs locales sin pisar ediciones propias
+# 3. Copiar configuraciones de los LLMs locales activos (omitiendo qwen.env retirado) sin pisar ediciones propias
 install -d -m 0755 "${ETC_LLM_DIR}"
 install -d -m 0750 -o t42 -g t42 /var/log/excalibur-llms
 for env_src in "${DAEMONS_DIR}"/env/*.env; do
   base="$(basename "${env_src}")"
+  if [[ "${base}" == "qwen.env" ]]; then
+    echo "[SKIP] Omitiendo ${base} (servicio :17002 retirado/apagado en Excalibur)."
+    continue
+  fi
   dest="${ETC_LLM_DIR}/${base}"
   if [[ -f "${dest}" ]]; then
     echo "[SKIP] Conservando ${dest} existente (usa diff si quieres ver novedades)."

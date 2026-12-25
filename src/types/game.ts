@@ -36,7 +36,6 @@ export type ProviderId =
   | 'ask_jeeves'
   | 'openai'
   | 'deepseek'
-  | 'qwen'
   | 'mistral'
   | 'anthropic'
   | 'xai';
@@ -262,10 +261,9 @@ export interface LivingBookState {
 /** Motores de Mariane y reescritura del libro: LLM local (<=8K), Gemini API en servidor o Guion local */
 export type FoxGuideEngine = 'gemma_local' | 'gemini_api' | 'guion_local';
 
-/** Modelos locales de Excalibur (llama-server 127.0.10.1:17001..17006 · ventana <=8000 tokens) */
+/** Modelos locales activos de Excalibur (tríada :17001 Gemma · :17003 DeepSeek · :17005 GPT-OSS + opcionales :17004/:17006) */
 export type LocalLlmModelId =
   | 'local_gemma'
-  | 'local_qwen'
   | 'local_deepseek'
   | 'local_ministral'
   | 'local_gpt_oss'
@@ -274,7 +272,7 @@ export type LocalLlmModelId =
 /** Voces del libro vivo: Mariane (Gemma 3 12B · Motor de Historias), Puck (GPT-OSS · Ángel), Miniyo.v2 (DeepSeek R1 7B · Laberinto) o Conjunto */
 export type BookRewriteVoice = 'Mariane' | 'Puck' | 'Miniyo.v2' | 'Conjunto';
 
-/** Modos RAG disponibles en el panel de Qwen (Motor de Historias, Triaje Humano, Formación Linux o Core Alawise) */
+/** Modos RAG disponibles en el panel de Mariane (Motor de Historias, Triaje Humano, Formación Linux o Core Alawise) */
 export type QwenGuideRagMode = 'story' | 'qwen_triage' | 'qwen_formacion' | 'core_alawise';
 
 export interface DualRagCitationHit {
