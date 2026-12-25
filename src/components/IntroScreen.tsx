@@ -15,12 +15,14 @@ import {
   Lock,
   Play,
   RotateCcw,
+  Shield,
   ShieldCheck,
   Sparkles,
   Terminal,
   Ticket,
   Upload,
   UserCheck,
+  Users,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -88,6 +90,8 @@ interface IntroScreenProps {
   onEnterFromPrologue: (target: 'ipxe' | 'libro') => void;
   onOpenImportGuide: () => void;
   onOpenEiGo1?: (mode: 'solo_all_branches' | 'multiplayer_tab') => void;
+  onOpenMamaOffice?: () => void;
+  onOpenEquipos?: () => void;
   activeSquad?: ActiveSquadSelection | null;
   onAttachSquad?: (squad: ActiveSquadSelection) => void;
   onLaunchSquadRoom?: (squad: ActiveSquadSelection) => void;
@@ -118,6 +122,8 @@ export function IntroScreen({
   onEnterFromPrologue,
   onOpenImportGuide,
   onOpenEiGo1,
+  onOpenMamaOffice,
+  onOpenEquipos,
   activeSquad = null,
   onAttachSquad,
   onLaunchSquadRoom,
@@ -468,16 +474,37 @@ export function IntroScreen({
               La saga del Laberinto
             </span>
 
-            <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-[#c6c8b6]">
+            <nav className="hidden md:flex items-center gap-5 text-xs font-medium text-[#c6c8b6]">
               <a href="#fox-gate" className="hover:text-[#f3eddc] transition-colors whitespace-nowrap shrink-0">
                 Ingreso
               </a>
-              <a
-                href="#equipos-reclutamiento"
-                className="hover:text-[#f3eddc] transition-colors whitespace-nowrap shrink-0"
-              >
-                Equipos
-              </a>
+              {onOpenMamaOffice && (
+                <button
+                  type="button"
+                  onClick={onOpenMamaOffice}
+                  className="inline-flex items-center gap-1.5 text-[#e1be7a] hover:text-[#f3eddc] transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+                  Mama Office
+                </button>
+              )}
+              {onOpenEquipos ? (
+                <button
+                  type="button"
+                  onClick={onOpenEquipos}
+                  className="inline-flex items-center gap-1.5 text-[#a7dca4] hover:text-[#f3eddc] transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                  {activeSquad ? `Equipo · ${activeSquad.teamName}` : 'Gestión de Equipos'}
+                </button>
+              ) : (
+                <a
+                  href="#equipos-reclutamiento"
+                  className="hover:text-[#f3eddc] transition-colors whitespace-nowrap shrink-0"
+                >
+                  Equipos
+                </a>
+              )}
               <a href="#training-profiles" className="hover:text-[#f3eddc] transition-colors whitespace-nowrap shrink-0">
                 Perfiles
               </a>
@@ -569,7 +596,7 @@ export function IntroScreen({
                   para sesiones IA-less y exporta la pasarela portátil offline.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => onOpenEiGo1('solo_all_branches')}
@@ -587,6 +614,28 @@ export function IntroScreen({
                   <Sparkles className="h-4 w-4 text-[#e1be7a]" aria-hidden="true" />
                   <span>Multijugador por Pestaña</span>
                 </button>
+                {onOpenMamaOffice && (
+                  <button
+                    type="button"
+                    onClick={onOpenMamaOffice}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-[#e1be7a]/45 bg-[#241d14] px-4 py-2 text-xs font-semibold text-[#f3eddc] transition hover:border-[#e1be7a] hover:text-[#e1be7a]"
+                    title="Abrir Central de Alertas (ANC-AD · CCN-CERT) y Biblioteca Mama Office Tomo I"
+                  >
+                    <Shield className="h-4 w-4 text-[#e1be7a]" aria-hidden="true" />
+                    <span>Mama Office · Alertas</span>
+                  </button>
+                )}
+                {onOpenEquipos && (
+                  <button
+                    type="button"
+                    onClick={onOpenEquipos}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-[#a7dca4]/45 bg-[#162318] px-4 py-2 text-xs font-semibold text-[#d6f5d5] transition hover:border-[#a7dca4] hover:text-[#ffffff]"
+                    title="Crear equipo, abrir/pausar reclutamiento o unirte a una escuadra sysadmin"
+                  >
+                    <Users className="h-4 w-4 text-[#a7dca4]" aria-hidden="true" />
+                    <span>{activeSquad ? `Equipo · ${activeSquad.teamName}` : 'Gestión de Equipos'}</span>
+                  </button>
+                )}
               </div>
             </div>
           </section>

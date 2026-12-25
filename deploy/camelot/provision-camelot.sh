@@ -102,9 +102,9 @@ if [[ "${DO_USER}" -eq 1 ]]; then
 
   if ! grep -q "127.0.10.1" /etc/hosts 2>/dev/null; then
     if [[ "${DRY_RUN}" -eq 1 ]]; then
-      echo "[DRY-RUN] Añadir '127.0.10.1 labyrinth.t42.pro camelot.1wise.es t42' a /etc/hosts"
+      echo "[DRY-RUN] Añadir '127.0.10.1 labyrinth.t42.pro camelot.t42.pro camelot.1wise.es t42' a /etc/hosts"
     else
-      echo "127.0.10.1 labyrinth.t42.pro camelot.1wise.es t42" >> /etc/hosts
+      echo "127.0.10.1 labyrinth.t42.pro camelot.t42.pro camelot.1wise.es t42" >> /etc/hosts
     fi
   fi
 

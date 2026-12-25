@@ -803,8 +803,8 @@ async function startServer() {
       },
       ovhBaremetal: {
         activo: T42_PLATFORM_MODE === 'ovh_baremetal' || Boolean(fileConfig.ovh_baremetal?.activo),
-        region: fileConfig.ovh_baremetal?.region || 'OVH Francia',
-        dominio: fileConfig.ovh_baremetal?.dominio || 'baremetal.t42.pro',
+        region: fileConfig.ovh_baremetal?.region || 'Camelot · OVH Canadá Este (BHS2 · 192.99.35.15)',
+        dominio: fileConfig.ovh_baremetal?.dominio || 'camelot.t42.pro',
       },
       concurso: {
         nombreEvento: fileConfig.concurso?.nombreEvento || 't42 / LSDLaberinto · Proyecto AlaWise',

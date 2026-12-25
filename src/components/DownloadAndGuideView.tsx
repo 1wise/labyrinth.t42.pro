@@ -53,8 +53,8 @@ interface PublicPlatformInfo {
 const DEFAULT_INFO: PublicPlatformInfo = {
   version: 'Ei-go-1',
   excaliburDomain: 'labyrinth.t42.pro',
-  ovhDomain: 'baremetal.t42.pro',
-  ovhActive: false,
+  ovhDomain: 'camelot.t42.pro',
+  ovhActive: true,
   githubUrl: 'https://github.com/1wise/labyrinth.t42.pro',
   branch: 'main',
   webSubdir: '',
@@ -389,7 +389,7 @@ export function DownloadAndGuideView({
             Material abierto de <strong className="text-[#E8E6E1]">t42 · Tea for Two</strong> para familias, docentes,
             logopedas y mentores técnicos. Reúne el código fuente para desplegar{' '}
             <code className="text-[#E8E6E1]">{platformInfo.excaliburDomain}</code> en Excalibur y{' '}
-            <code className="text-[#E8E6E1]">{platformInfo.ovhDomain}</code> en OVH Francia, junto al desglose
+            <code className="text-[#E8E6E1]">{platformInfo.ovhDomain}</code> en Camelot (OVH BHS2 · 192.99.35.15), junto al desglose
             logopédico y científico adaptado a{' '}
             <strong className="text-[#E5A93C]">Modo Novicio (desde 8 años)</strong> y{' '}
             <strong className="text-[#52B788]">Modo Senior (desde 12 años)</strong>.
@@ -644,12 +644,13 @@ export function DownloadAndGuideView({
             </div>
             <div className="rounded-lg border border-[#3a4236] bg-[#141914] p-4 space-y-1.5">
               <p className="font-terminal text-[11px] text-[#a7dca4]">
-                Plataforma 2 · {platformInfo.ovhActive ? 'Activa' : 'Próxima fase'}
+                Plataforma 2 · {platformInfo.ovhActive ? 'Activa en Camelot' : 'Camelot · En despliegue'}
               </p>
-              <p className="text-sm font-semibold text-[#f3eddc]">VPS OVH Francia · Bare-Metal</p>
+              <p className="text-sm font-semibold text-[#f3eddc]">Camelot · Bare-Metal (OVH BHS2 · 192.99.35.15)</p>
               <p className="text-xs leading-relaxed text-[#c6c8b6]">
-                Dominio <code className="text-[#f3eddc]">{platformInfo.ovhDomain}</code> con arranque{' '}
-                <code className="text-[#f3eddc]">t42.ipxe</code> real y SSH 2222 para el{' '}
+                Servidor <code className="text-[#f3eddc]">camelot.1wise.es</code> (Fedora 45 testing, KVM/QEMU sobre SSD
+                sin Docker, <code className="text-[#f3eddc]">{platformInfo.ovhDomain}</code> y{' '}
+                <code className="text-[#f3eddc]">fox.malapina.es</code>) para el{' '}
                 <strong className="text-[#f3eddc]">Modo Senior (12+ años)</strong>.
               </p>
             </div>
@@ -777,7 +778,7 @@ export function DownloadAndGuideView({
                 <div>
                   <p className="text-xs font-semibold text-[#E8E6E1]">Plantilla config.json comentada</p>
                   <p className="mt-0.5 text-[11px] leading-relaxed text-[#939DA7]">
-                    Configuración central de Excalibur (127.0.10.1), OVH Francia y GitHub.
+                    Configuración central de Excalibur (127.0.10.1), Camelot (192.99.35.15 · OVH BHS2) y GitHub.
                   </p>
                 </div>
               </div>
@@ -972,7 +973,7 @@ export function DownloadAndGuideView({
                 <span className="font-terminal text-xs font-semibold text-[#52B788]">
                   MODO SENIOR · A PARTIR DE 12 AÑOS
                 </span>
-                <span className="font-terminal text-[11px] text-[#939DA7]">VPS OVH Francia · Bare-Metal</span>
+                <span className="font-terminal text-[11px] text-[#939DA7]">Camelot · Bare-Metal (OVH BHS2)</span>
               </div>
               <p className="text-sm leading-relaxed text-[#D4D8DC]">
                 Orientado a adolescentes desde 12 años (ESO, Bachillerato, FP y clubes de informática). Introduce la

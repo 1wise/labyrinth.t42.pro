@@ -92,7 +92,7 @@ export const TECHNICAL_SCIENCE_UNITS: TechnicalScienceUnit[] = [
     novice8Approach:
       'Usa el Emulador Web de Excalibur para ver cómo un ordenador sin disco duro pide un menú por red (t42.ipxe), elige un sistema pequeñito que cabe en 512 MB de RAM y arranca en segundos.',
     senior12Approach:
-      'Compara librerías del sistema (glibc frente a musl), perfiles de memoria (512 MB vs 850 MB), kernels netboot (vmlinuz-virt + initramfs-virt) y despliega clientes reales en QEMU, VirtualBox o PXE (OVH Bare-Metal).',
+      'Compara librerías del sistema (glibc frente a musl), perfiles de memoria (512 MB vs 850 MB), kernels netboot (vmlinuz-virt + initramfs-virt) y despliega clientes reales en KVM/QEMU, VirtualBox o PXE (Camelot · Bare-Metal OVH BHS2).',
     keyVocabulary: ['iPXE', 'RAM', 'Máquina virtual', 'Kernel', 'musl / ash'],
     realWorldTransfer: 'Fundamento de centros de datos, aulas informáticas en red, nube y contenedores ligeros.',
   },
@@ -182,7 +182,7 @@ export function generateLogopedicGuideMarkdown(repoUrl: string, domain: string):
     't42 es una mesa compartida donde personas y diferentes inteligencias artificiales conversan, estudian un asunto, contrastan razonamientos (incluso en el desacuerdo) y se conceden calma antes de actuar. **LSDLaberinto** es una de sus primeras aplicaciones: Cronista fabrica urgencia para empujar a precipitarse, y los participantes entrenan la pausa reflexiva bajo las cinco gemas de AlaWise (**Dogma, Ética, Moral, Libertad y AlaWise**).',
     '',
     `- **Plataforma Web (Modo Novicio · 8+ años):** https://${domain} (Excalibur)`,
-    `- **Plataforma Bare-Metal (Modo Senior · 12+ años):** Próxima fase en VPS OVH Francia`,
+    `- **Plataforma Bare-Metal (Modo Senior · 12+ años):** Camelot (camelot.1wise.es · 192.99.35.15 · OVH BHS2, Fedora 45 testing, KVM/QEMU sobre SSD sin Docker)`,
     `- **Repositorio GitHub:** ${repoUrl}`,
     '',
     '---',
@@ -191,7 +191,7 @@ export function generateLogopedicGuideMarkdown(repoUrl: string, domain: string):
     '',
     '- **Modo Novicio (a partir de 8 años · Filosofía Emulador en Excalibur):**',
     '  Todo funciona en el navegador sin instalar programas. Combina lectura guiada tipo «Elige tu propia aventura», emulación visual de `t42.ipxe` y Alpine Virt, autocompletado `[Tab]` y Cuaderno de deducciones paso a paso.',
-    '- **Modo Senior (a partir de 12 años · Filosofía Bare-Metal en VPS OVH Francia):**',
+    '- **Modo Senior (a partir de 12 años · Filosofía Bare-Metal en Camelot · OVH BHS2):**',
     '  Aborda la administración real de sistemas Linux: arranque PXE/QEMU con `t42.ipxe`, análisis de los dos daemons (`aux-pasarela-d` y `cronista-espejo-d`), auditoría de shell `ash`, endurecimiento de Alpine y verificación forense fuera de banda.',
     '',
     '---',

@@ -1,6 +1,11 @@
-# Plataforma 2 · VPS OVH Francia (Versión Bare-Metal de t42 — Próxima fase)
+# [OBSOLETO] Antiguo borrador VPS OVH Francia → sustituido por Camelot (`deploy/camelot/`)
 
-Esta carpeta reserva toda la configuración específica de la **Cátedra de Seniors (Filosofía Bare-Metal)** que se desplegará cuando esté en marcha la **VPS de OVH en Francia**:
+> **NO usar en producción (legacy Docker):** esta carpeta quedó sustituida por el servidor dedicado real **Camelot** (`camelot.1wise.es` · `192.99.35.15` · OVH Canadá Este BHS2 · KS-1 Xeon-D 1520 · Fedora 45 `testing`, **sin Docker**, KVM/QEMU nativo sobre SSD + WireGuard hacia Excalibur).  
+> Consulta el kit oficial y el manual operativo en [`deploy/camelot/CAMELOT.8.md`](../camelot/CAMELOT.8.md).
+
+---
+
+Esta carpeta conservaba el borrador histórico de la **Cátedra de Seniors** antes de aprovisionar Camelot:
 
 - Arranque de red real **`t42.ipxe`** sobre HTTP plano (`:80`, sin redirección 301 a HTTPS para ROMs BIOS/UEFI antiguas y `ipxe.iso`).
 - Dos daemons en vivo (`aux-pasarela-d` y `cronista-espejo-d`) coordinando el handshake B17/R17 → AUX-R2 (Alpine Virt 512 MB).

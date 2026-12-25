@@ -292,7 +292,7 @@ export function IpxeBootView({
             Fase I · t42 / LSDLaberinto ·{' '}
             {isNoviceTrack
               ? 'Plataforma Web Simplificada (Excalibur · Activa)'
-              : 'Plataforma Bare-Metal (VPS OVH Francia · Próxima fase)'}
+              : 'Plataforma Bare-Metal (Camelot · 192.99.35.15 · OVH BHS2)'}
           </p>
           <h1 className="mt-1.5 font-editorial text-3xl font-semibold text-[#E8E6E1]">
             {pasarelaData.caseHeading}
@@ -316,7 +316,7 @@ export function IpxeBootView({
             </button>
           )}
 
-          {/* Segmented Platform Control: Excalibur Web (Active) vs OVH France Bare-Metal (Upcoming) */}
+          {/* Segmented Platform Control: Excalibur Web (Active) vs Camelot Bare-Metal (OVH BHS2) */}
           <div className="inline-flex items-center rounded-lg border border-[#262E35] bg-[#151A1E] p-1">
             <button
               type="button"
@@ -336,7 +336,7 @@ export function IpxeBootView({
               }`}
             >
               <Server className="h-3.5 w-3.5" aria-hidden="true" />
-              Bare-Metal · OVH FR
+              Bare-Metal · Camelot
             </button>
           </div>
 
@@ -600,11 +600,11 @@ export function IpxeBootView({
         ) : (
           <p className="text-[#C8CFD6] leading-relaxed">
             <span className="font-semibold text-[#52B788]">
-              Plataforma Bare-Metal (VPS OVH Francia · En preparación):
+              Plataforma Bare-Metal (Camelot · camelot.1wise.es · 192.99.35.15 · OVH BHS2):
             </span>{' '}
-            especificación y avance del despliegue en la VPS de OVH (arranque PXE/QEMU real contra{' '}
-            <code className="text-[#E8E6E1]">GET /t42.ipxe</code> y pasarela SSH 2222 hacia contenedores Alpine
-            aislados). Mientras se pone en marcha la VPS, puedes completar toda la partida en la{' '}
+            despliegue bare-metal en Fedora 45 testing sin Docker (arranque PXE/KVM/QEMU real sobre SSD contra{' '}
+            <code className="text-[#E8E6E1]">GET /t42.ipxe</code> y pasarela SSH 2222 hacia VMs Fedora/Alpine
+            aisladas). Si prefieres jugar al instante desde el navegador, usa la{' '}
             <button
               type="button"
               onClick={() => handleSwitchPhilosophy('novice')}
@@ -1106,16 +1106,15 @@ export function IpxeBootView({
               <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold text-[#E8E6E1]">
-                    Plataforma Bare-Metal · VPS OVH Francia (PXE / QEMU / VirtualBox)
+                    Plataforma Bare-Metal · Camelot (PXE / KVM / QEMU · OVH BHS2)
                   </h2>
-                  <span className="font-terminal text-[11px] text-[#52B788]">Próximo despliegue en OVH Francia</span>
+                  <span className="font-terminal text-[11px] text-[#52B788]">camelot.1wise.es · 192.99.35.15</span>
                 </div>
                 <p className="text-xs leading-relaxed text-[#939DA7]">
-                  Esta arquitectura corresponde a la segunda plataforma que se activará en la{' '}
-                  <strong className="text-[#E8E6E1]">VPS de OVH en Francia</strong> (hardware PXE real, QEMU o
-                  VirtualBox contra <code className="text-[#E5A93C]">/t42.ipxe</code> y puerta SSH 2222 en contenedores
-                  Alpine reales). En <strong className="text-[#E8E6E1]">Excalibur</strong> corre actualmente la versión
-                  web simplificada.
+                  Esta arquitectura corresponde al servidor dedicado{' '}
+                  <strong className="text-[#E8E6E1]">Camelot (OVH Canadá Este BHS2 · KS-1 Xeon-D 1520 · Fedora 45 testing, sin Docker)</strong>{' '}
+                  con arranque PXE real, VMs KVM/QEMU sobre SSD contra <code className="text-[#E5A93C]">/t42.ipxe</code>,
+                  pasarela SSH 2222 y túnel WireGuard hacia <strong className="text-[#E8E6E1]">Excalibur</strong>.
                 </p>
                 {[
                   {

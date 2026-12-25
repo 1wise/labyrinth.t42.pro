@@ -103,6 +103,8 @@ export interface Phase2GoViewProps {
   onSyncCaseProgressToLab?: (event: CaseToLabSyncEvent) => void;
   onOpenAudience?: () => void;
   onBackToLab?: () => void;
+  mamaCentralTrigger?: number;
+  onOpenEquipos?: () => void;
 }
 
 interface RoomPlayerPresence {
@@ -304,6 +306,8 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
   onSyncCaseProgressToLab,
   onOpenAudience,
   onBackToLab,
+  mamaCentralTrigger = 0,
+  onOpenEquipos,
 }) => {
   const initialBootstrapRef = useRef<InitialPhase2Bootstrap | null>(null);
   if (!initialBootstrapRef.current) {
@@ -354,9 +358,15 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
   // Modals & side rails
   const [collectorOpen, setCollectorOpen] = useState(false);
   const [despachoOpen, setDespachoOpen] = useState(false);
-  const [mamaCentralOpen, setMamaCentralOpen] = useState(false);
+  const [mamaCentralOpen, setMamaCentralOpen] = useState(() => mamaCentralTrigger > 0);
   const [gatewayOpen, setGatewayOpen] = useState(false);
   const [railTab, setRailTab] = useState<'notebook' | 'novel'>('notebook');
+
+  useEffect(() => {
+    if (mamaCentralTrigger > 0) {
+      setMamaCentralOpen(true);
+    }
+  }, [mamaCentralTrigger]);
 
   // Pruning chat with Miniyo.v2
   const [pruneChatOpen, setPruneChatOpen] = useState(false);
@@ -1374,6 +1384,18 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
               <Shield className="h-3.5 w-3.5 text-amber-700" />
               <span>Central · Mama Office</span>
             </button>
+
+            {onOpenEquipos && (
+              <button
+                type="button"
+                onClick={onOpenEquipos}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${theme.cardBorder} ${theme.cardBg} hover:opacity-85`}
+                title="Gestión de equipos dispuestos a reclutar y salas compartidas"
+              >
+                <Users className="h-3.5 w-3.5 text-emerald-700" />
+                <span>Equipos</span>
+              </button>
+            )}
 
             <button
               type="button"

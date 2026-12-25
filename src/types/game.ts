@@ -4,6 +4,7 @@ export type ActiveView =
   | 'ipxe'
   | 'libro'
   | 'fase2_go'
+  | 'equipos'
   | 'workstation'
   | 'mesa_te'
   | 'cuaderno'

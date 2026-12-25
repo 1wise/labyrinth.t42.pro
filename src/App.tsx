@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Award, Clock, ExternalLink, RotateCcw } from 'lucide-react';
+import { Award, Clock, ExternalLink, RotateCcw, Shield, Users } from 'lucide-react';
 import { ConfrontationView } from './components/ConfrontationView';
 import { DefeatView } from './components/DefeatView';
 import { DossierView } from './components/DossierView';
@@ -13,6 +13,7 @@ import {
 } from './components/LabyrinthTransitionOverlay';
 import { NotebookView } from './components/NotebookView';
 import { Phase2GoView, type CaseToLabSyncEvent } from './components/Phase2GoView';
+import { SysadminSquadPanel } from './components/SysadminSquadPanel';
 import { TeaTableView } from './components/TeaTableView';
 import { TerminalWorkspace } from './components/TerminalWorkspace';
 import { VictoryView } from './components/VictoryView';
@@ -445,6 +446,7 @@ export function App() {
   );
   const [savedExists, setSavedExists] = useState<boolean>(initialLoaded.exists);
   const [activeSquad, setActiveSquad] = useState<ActiveSquadSelection | null>(null);
+  const [mamaCentralTrigger, setMamaCentralTrigger] = useState(0);
   const [handoffNotice, setHandoffNotice] = useState<string | null>(null);
   const [isConfrontLoading, setIsConfrontLoading] = useState(false);
   const [confrontError, setConfrontError] = useState<string | null>(null);
@@ -2695,6 +2697,23 @@ export function App() {
             }));
             playTone('click', state.soundEnabled);
           }}
+          onOpenMamaOffice={() => {
+            setMamaCentralTrigger((n) => n + 1);
+            setState((prev) => ({
+              ...prev,
+              mode: 'EXPLORING',
+              activeView: 'fase2_go',
+            }));
+            playTone('click', state.soundEnabled);
+          }}
+          onOpenEquipos={() => {
+            setState((prev) => ({
+              ...prev,
+              mode: 'EXPLORING',
+              activeView: 'equipos',
+            }));
+            playTone('click', state.soundEnabled);
+          }}
           activeSquad={activeSquad}
           onAttachSquad={handleAttachSquad}
           onLaunchSquadRoom={handleLaunchSquadRoom}
@@ -2709,10 +2728,21 @@ export function App() {
     );
   }
 
+  const handleOpenMamaOffice = () => {
+    setMamaCentralTrigger((n) => n + 1);
+    setState((prev) => ({
+      ...prev,
+      mode: 'EXPLORING',
+      activeView: 'fase2_go',
+    }));
+    playTone('click', state.soundEnabled);
+  };
+
   // ── Primary Navigation (Strict 3-Zone Top Bar · concise links + 1 CTA) ────
   const navLinks: Array<{ id: ActiveView; label: string }> = [
-    { id: 'fase2_go', label: `Mesa de Cerco · ${EI_GO_RELEASE}` },
-    { id: 'libro', label: 'Laberinto · /subroot' },
+    { id: 'fase2_go', label: `Mesa · ${EI_GO_RELEASE}` },
+    { id: 'equipos', label: activeSquad ? `Equipos · ${activeSquad.teamName}` : 'Equipos' },
+    { id: 'libro', label: 'Laberinto' },
     { id: 'dosier', label: 'Tomos' },
     { id: 'ipxe', label: 'Pasarela SSH' },
     { id: 'mesa_te', label: 'Voces' },
@@ -2720,7 +2750,7 @@ export function App() {
   ];
 
   const handleNavSelect = (view: ActiveView) => {
-    if (!state.foxAccess.verified && view !== 'descargas' && view !== 'fase2_go') {
+    if (!state.foxAccess.verified && view !== 'descargas' && view !== 'fase2_go' && view !== 'equipos') {
       setHandoffNotice('Acredita tu paso por fox.t42.pro o importa un cuaderno guardado antes de entrar a la partida.');
       setState((prev) => ({ ...prev, mode: 'INTRO' }));
       playTone('error', state.soundEnabled);
@@ -2787,7 +2817,7 @@ export function App() {
             </button>
           )}
 
-          {/* Zone 2: 5 concise single-line links */}
+          {/* Zone 2: Concise single-line links + Mama Office direct access */}
           <nav aria-label="Navegación principal" className="flex items-center gap-1 overflow-x-auto">
             {navLinks.map((item) => {
               const active =
@@ -2799,14 +2829,24 @@ export function App() {
                   key={item.id}
                   type="button"
                   onClick={() => handleNavSelect(item.id)}
-                  className={`min-h-[34px] rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     active ? 'bg-[#1c231b] text-[#e1be7a] border border-[#454d40]' : 'text-[#c6c8b6] hover:text-[#f3eddc]'
                   }`}
                 >
+                  {item.id === 'equipos' && <Users className="h-3.5 w-3.5 text-[#a7dca4]" aria-hidden="true" />}
                   {item.label}
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={handleOpenMamaOffice}
+              title="Abrir Central de Alertas (ANC-AD Andorra · CCN-CERT) y Biblioteca Mama Office Tomo I"
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-[#e1be7a]/40 bg-[#241d14] px-2.5 py-1.5 text-xs font-semibold text-[#e1be7a] transition-colors hover:border-[#e1be7a] hover:text-[#f3eddc] whitespace-nowrap shrink-0"
+            >
+              <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+              Mama Office
+            </button>
           </nav>
 
           {/* Zone 3: Compact 42h readout + Integrity/Delirium + 1 Primary CTA */}
@@ -3040,6 +3080,44 @@ export function App() {
               playTone('clue', state.soundEnabled);
             }}
           />
+        ) : state.activeView === 'equipos' ? (
+          <main className="mx-auto max-w-[1320px] px-4 py-6 sm:px-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#343c30] pb-4">
+              <div>
+                <p className="font-terminal text-xs text-[#a7dca4]">
+                  camelot.t42.pro · Pasarela fox.t42.pro ↔ labyrinth.t42.pro
+                </p>
+                <h1 className="mt-1 font-editorial text-2xl sm:text-3xl font-semibold text-[#f3eddc]">
+                  Gestión de Equipos y Reclutamiento Sysadmin
+                </h1>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleOpenMamaOffice}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#e1be7a]/45 bg-[#241d14] px-3.5 py-1.5 text-xs font-semibold text-[#e1be7a] hover:border-[#e1be7a]"
+                >
+                  <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+                  Abrir Mama Office
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleNavSelect('fase2_go')}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#e1be7a] px-3.5 py-1.5 text-xs font-semibold text-[#141914] hover:bg-[#ecd097]"
+                >
+                  Ir a Mesa de Cerco
+                </button>
+              </div>
+            </div>
+            <SysadminSquadPanel
+              originSource={state.foxAccess.verified ? 'fox_pasarela' : 'labyrinth_gate'}
+              defaultAlias={state.foxAccess.travelerAlias || ''}
+              defaultTeamName={state.foxAccess.fullBook?.teamName || activeSquad?.teamName || ''}
+              activeSquad={activeSquad}
+              onAttachSquad={handleAttachSquad}
+              onLaunchSquadRoom={handleLaunchSquadRoom}
+            />
+          </main>
         ) : state.activeView === 'fase2_go' ? (
           <Phase2GoView
             key={`${eiGoLaunchConfig.mode}_${eiGoLaunchConfig.roomCode}_${eiGoLaunchConfig.branch}`}
@@ -3047,6 +3125,8 @@ export function App() {
             initialRoomCode={eiGoLaunchConfig.roomCode}
             initialBranch={eiGoLaunchConfig.branch}
             initialTreeId={eiGoLaunchConfig.treeId}
+            mamaCentralTrigger={mamaCentralTrigger}
+            onOpenEquipos={() => handleNavSelect('equipos')}
             labState={state}
             onRunLabCommand={handleRunCommand}
             onSyncCaseProgressToLab={(event: CaseToLabSyncEvent) => {

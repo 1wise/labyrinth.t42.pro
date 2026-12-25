@@ -121,6 +121,8 @@ Antes de pedir certificados a Let's Encrypt, confirma que los registros DNS apun
 
 ```text
 Tipo  Nombre               Valor                    TTL
+A     camelot.t42.pro      192.99.35.15             300
+AAAA  camelot.t42.pro      2607:5300:60:4a0f::1     300
 A     camelot.1wise.es     192.99.35.15             300
 AAAA  camelot.1wise.es     2607:5300:60:4a0f::1     300
 A     labyrinth.t42.pro    192.99.35.15             300
@@ -134,8 +136,8 @@ AAAA  fox.malapina.es      2607:5300:60:4a0f::1     300
 Comprueba la propagación desde tu terminal antes de lanzar Certbot:
 
 ```bash
-dig +short A labyrinth.t42.pro fox.malapina.es camelot.1wise.es
-dig +short AAAA labyrinth.t42.pro fox.malapina.es camelot.1wise.es
+dig +short A camelot.t42.pro labyrinth.t42.pro fox.malapina.es camelot.1wise.es
+dig +short AAAA camelot.t42.pro labyrinth.t42.pro fox.malapina.es camelot.1wise.es
 ```
 
 ---
@@ -308,7 +310,7 @@ Qué hace exactamente `--apply`:
 # Opción A (la más limpia en Día 0 antes del primer arranque de Nginx):
 sudo systemctl stop nginx || true
 sudo certbot certonly --standalone \
-  -d labyrinth.t42.pro \
+  -d labyrinth.t42.pro -d camelot.t42.pro \
   -m jeeves@t42.pro --agree-tos --non-interactive
 sudo certbot certonly --standalone \
   -d fox.malapina.es \

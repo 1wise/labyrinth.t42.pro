@@ -7,11 +7,11 @@
   ],
 
   "plataforma": {
-    "_comentario": "Indica que plataforma esta sirviendo este nodo. Valores validos: 'excalibur_web' (version simplificada web activa ahora) o 'ovh_baremetal' (futura VPS en OVH Francia con PXE real y SSH 2222).",
+    "_comentario": "Indica que plataforma esta sirviendo este nodo. Valores validos: 'excalibur_web' (servidor Excalibur principal) o 'ovh_baremetal' (nodo bare-metal Camelot · camelot.1wise.es · 192.99.35.15 en OVH BHS2 Canada Este, Fedora 45 testing, KVM/QEMU sobre SSD sin Docker).",
     "version": "2.9.2",
     "releaseTag": "Ei-go-1",
     "modoActivo": "excalibur_web",
-    "_comentario_etiqueta": "Nombre interno de esta maquina que aparecera en /api/health (ej: 'excalibur' o 'ovh-fr').",
+    "_comentario_etiqueta": "Nombre interno de esta maquina que aparecera en /api/health (ej: 'excalibur' o 'camelot-ovh-bhs').",
     "etiquetaServidor": "excalibur",
     "_comentario_identidad": "Nombre y lema filosofico de la plataforma t42.pro (Arena IA & Tea for Two).",
     "nombrePlataforma": "t42.pro · Arena IA & Tea for Two",
@@ -123,29 +123,31 @@
       },
       {
         "id": "baremetal",
-        "nombre": "Bare-Metal · Catedra Seniors PXE + SSH",
-        "subdominio": "baremetal.t42.pro",
-        "url": "https://baremetal.t42.pro",
-        "estado": "proximamente",
-        "servidor": "VPS OVH Francia",
-        "descripcion": "Arranque real /t42.ipxe sobre HTTP plano y contenedores Alpine aislados por SSH 2222."
+        "nombre": "Bare-Metal · Camelot (Catedra Seniors PXE + KVM/QEMU)",
+        "subdominio": "camelot.t42.pro",
+        "url": "https://camelot.t42.pro",
+        "estado": "activo",
+        "servidor": "Camelot · camelot.t42.pro / camelot.1wise.es (192.99.35.15 · OVH BHS2 Canada Este)",
+        "descripcion": "Servidor bare-metal KS-1 (Xeon-D 1520, Fedora 45 testing, sin Docker): arranque /t42.ipxe, VMs KVM/QEMU sobre SSD (Fedora general + VM psicodelica), fox.malapina.es y tunel WireGuard hacia Excalibur."
       }
     ]
   },
 
   "ovh_baremetal": {
-    "_comentario": "Configuracion de la Plataforma 2: Version Bare-Metal en la futura VPS de OVH en Francia (PXE real t42.ipxe + contenedores Alpine por SSH 2222).",
-    "_comentario_activo": "Cambialo a true SOLO cuando pongas en marcha la VPS en OVH Francia.",
-    "activo": false,
-    "_comentario_region": "Region o referencia del servidor OVH (ej: 'OVH Francia · Gravelines / Roubaix / Strasbourg').",
-    "region": "OVH Francia",
-    "_comentario_dominio": "Subdominio que apuntara a la VPS de OVH Francia (ej: 'baremetal.t42.pro').",
-    "dominio": "baremetal.t42.pro",
-    "_comentario_ipxeHttpUrl": "URL HTTP plana (puerto 80 sin 301 a HTTPS) para ROMs PXE antiguas que no soportan TLS. Ejemplo: 'http://baremetal.t42.pro'. Dejala vacia '' para autodetectar.",
+    "_comentario": "Configuracion de la Plataforma 2: Servidor Bare-Metal Camelot (camelot.1wise.es · 192.99.35.15 · OVH BHS2 Canada Este · KS-1 Xeon-D 1520 · Fedora 45 testing · KVM/QEMU sobre SSD, SIN Docker).",
+    "_comentario_activo": "En true porque Camelot bare-metal esta provisionado y en servicio.",
+    "activo": true,
+    "servidor": "camelot.1wise.es",
+    "ip": "192.99.35.15",
+    "_comentario_region": "Region y datacenter del bare-metal Camelot en OVHcloud.",
+    "region": "Camelot · OVH Canada Este (BHS2 · 192.99.35.15)",
+    "_comentario_dominio": "Subdominio bare-metal oficial que apunta a Camelot (tambien sirve labyrinth.t42.pro y fox.malapina.es).",
+    "dominio": "camelot.t42.pro",
+    "_comentario_ipxeHttpUrl": "URL HTTP plana (puerto 80 sin 301 a HTTPS) para ROMs PXE antiguas que no soportan TLS. Ejemplo: 'http://camelot.t42.pro'. Dejala vacia '' para autodetectar.",
     "ipxeHttpUrl": "",
-    "_comentario_sshHost": "Host o IP publica que se inyecta automaticamente en /scripts/vm-bootstrap-ssh.sh para la pasarela SSH de Alpine.",
-    "sshHost": "baremetal.t42.pro",
-    "_comentario_sshPort": "Puerto TCP de la pasarela SSH hacia los contenedores Alpine /subroot (por defecto 2222).",
+    "_comentario_sshHost": "Host o IP publica de Camelot que se inyecta en /scripts/vm-bootstrap-ssh.sh para la pasarela SSH de las VMs KVM/Alpine.",
+    "sshHost": "camelot.t42.pro",
+    "_comentario_sshPort": "Puerto TCP de la pasarela SSH hacia las VMs aisladas de /subroot en Camelot (por defecto 2222).",
     "sshPort": 2222,
     "_comentario_sshUser": "Usuario por defecto del puente SSH en la VM cliente Alpine.",
     "sshUser": "angelito"
