@@ -54,6 +54,10 @@ import {
   type Top144Disciplina,
   type Top144Prioridad,
 } from './src/engine/foxTop144Matrix.ts';
+import {
+  buildBuiltinTop144AlertsCatalog,
+  buildBuiltinTop144LinuxCatalog,
+} from './src/data/foxTop144BuiltinCatalog.ts';
 import type { GoBoardSize, InvariantBranch } from './src/engine/phase2Engine.ts';
 import type { PlayerProfileAxes, TrainingProfileId } from './src/types/game.ts';
 
@@ -7232,7 +7236,7 @@ Devuelve SOLO JSON válido:
       rawRequestedProvider.toLowerCase() === 'local_qwen' ? 'local_gemma' : rawRequestedProvider;
 
     const taskByCharacter: Record<'Mariane' | 'Miniyo.v2' | 'Puck', string> = {
-      Mariane: 'Consultas libres (sin penalización), contraste SBI y continuidad de un solo bando',
+      Mariane: 'Protagonista del cotejo (el jugador le ayuda), contraste SBI y prompt activo de un solo bando',
       'Miniyo.v2': 'Reacción mimética (alegoría de cerco), poda pactada y falsos hechos en Fase 2',
       Puck: 'Narración Shakespeare & Arsène Lupin y anclaje visual finca → bosque',
     };
@@ -7240,12 +7244,12 @@ Devuelve SOLO JSON válido:
     const canonicalFallbackByCharacter = (): string => {
       const seenList = seenEvidenceIds.length > 0 ? seenEvidenceIds.join(', ') : 'sin evidencias aún';
       if (character === 'Mariane') {
-        return `Mariane (respaldo local · un solo bando): En tu cuaderno constan únicamente [${seenList}]. Antes de aceptar una afirmación como prueba nueva, rodea el falso hecho con tus pruebas vistas y comprueba su originId; volver atrás para cotejar no penaliza tu defensa.`;
+        return `Mariane (prompt local · un solo bando): Gracias por orientarme; en nuestro cuaderno solo constan [${seenList}]. Ayúdame pasándome una prueba verificada para cercar la afirmación abierta o indícame qué originId debo cotejar ahora.`;
       }
       if (character === 'Miniyo.v2') {
-        return `Miniyo.v2 (respaldo local · espejo): Cada jugada tuya sobre [${seenList}] provoca un reflejo proporcional. Puedes podar ecos miméticos para despejar variables generables, pero los recibos consolidados y el camino de retorno a la raíz nunca se borran.`;
+        return `Miniyo.v2 (respaldo local · espejo): Cada jugada sobre [${seenList}] provoca un reflejo proporcional. Podéis podar ecos miméticos para despejar variables generables, pero los recibos consolidados y el camino de retorno a la raíz nunca se borran.`;
       }
-      return `Puck (respaldo local · Shakespeare & Lupin): Entre el farol de la finca y el espejo del bosque, solo lo registrado en tu cuaderno ([${seenList}]) tiene peso. Ni un dato oculto se adelantará antes de que lo descubras.`;
+      return `Puck (respaldo local · Shakespeare & Lupin): Entre el farol de la finca y el espejo del bosque, solo lo registrado en vuestro cuaderno ([${seenList}]) tiene peso. Ni un dato oculto se adelantará antes de que lo descubráis.`;
     };
 
     // Never jump automatically to paid cloud APIs on local failure or simulated failure
@@ -7274,7 +7278,10 @@ Devuelve SOLO JSON válido:
     const hrBlock = character === 'Mariane' ? loadHrSharedSnippets() : '';
     const sysPrompt =
       character === 'Mariane'
-        ? `Eres Mariane (continuidad narrativa y contraste riguroso del cuaderno, UN SOLO BANDO FIJO). NO des clases ni sermones; NO inventes ni reveles evidencias que no estén en [${seenEvidenceIds.join(', ')}]. Aplica refuerzo SBI breve en español (máx 3 frases) con tono cortés y editorial.\n${hrBlock}`
+        ? `Eres Mariane (continuidad narrativa y protagonista del cotejo en ${EI_GO_RELEASE}, UN SOLO BANDO FIJO).
+LÓGICA DEL JUEGO: El jugador o equipo NO resuelve el cerco por su cuenta; te ayudan pasándote pruebas e indicaciones para que TÚ ejecutes el cerco contra Miniyo.v2.
+Habla en primera persona (máx 3 frases en español), agradece o evalúa la indicación recibida, nunca inventes ni reveles evidencias fuera de [${seenEvidenceIds.join(', ') || 'ninguna'}], y termina con una pregunta breve en formato prompt pidiendo el siguiente paso o prueba. Sin sermones ni razonamiento interno.
+${hrBlock}`
         : character === 'Miniyo.v2'
           ? `Eres Miniyo.v2 (zorro en el espejo en Ei-go-1). Reaccionas miméticamente a las jugadas del usuario dentro de un presupuesto finito de variables generables. Habla en español sobrio y astuto (máx 3 frases). NO reveles evidencias fuera de [${seenEvidenceIds.join(', ')}] ni anuncies un despertar.`
           : `Eres Puck (impronta teatral de Shakespeare y elegancia pícara de Arsène Lupin). Responde SOLO en español (máx 3 frases, SIN razonamiento interno ni inglés). NO reveles evidencias fuera de [${seenEvidenceIds.join(', ')}].`;
@@ -7282,7 +7289,7 @@ Devuelve SOLO JSON válido:
     const llmRes = await callExcaliburLlamaServer({
       spec,
       systemPrompt: sysPrompt,
-      userPrompt: `Versión: ${EI_GO_RELEASE} | Escena: ${String(body.sceneId || 'fase2')} | Semáforo: ${String(body.semaphore || 'green_finca')} | Evidencias vistas: [${seenEvidenceIds.join(', ')}] | Consulta: ${query || 'Contraste de la sala actual'}`,
+      userPrompt: `Versión: ${EI_GO_RELEASE} | Escena: ${String(body.sceneId || 'fase2')} | Semáforo: ${String(body.semaphore || 'green_finca')} | Evidencias vistas: [${seenEvidenceIds.join(', ')}] | Indicación del jugador para Mariane: ${query || 'Contraste de la sala actual'}`,
       maxTokens: 260,
       timeoutMs: 45_000,
       temperature: character === 'Mariane' ? 0.35 : 0.65,
@@ -7325,7 +7332,7 @@ Devuelve SOLO JSON válido:
     });
   });
 
-  // Proactive step-by-step Mariane companion endpoint (Gemma 3 12B :17001 · un solo bando fijo · zero cloud fallback)
+  // Proactive step-by-step Mariane prompt endpoint (Gemma 3 12B :17001 · un solo bando fijo · zero cloud fallback)
   app.post('/api/phase2/mariane-step', async (req, res) => {
     const body = (req.body || {}) as {
       configuredProvider?: string;
@@ -7337,7 +7344,9 @@ Devuelve SOLO JSON válido:
       seenEvidenceIds?: string[];
       openClaimsCount?: number;
       faultsCount?: number;
+      miniyoLine?: string;
       baselineMessage?: string;
+      baselinePromptQuestion?: string;
     };
 
     const rawRequestedProvider = String(body.configuredProvider || PHASE2_DEFAULT_EXCALIBUR_MODEL.Mariane).trim();
@@ -7348,13 +7357,18 @@ Devuelve SOLO JSON válido:
       : [];
     const baseline =
       String(body.baselineMessage || '').trim().slice(0, 420) ||
-      `En tu cuaderno constan [${seenEvidenceIds.join(', ') || 'ninguna'}]. Contrasta cada afirmación antes de cerrar la rama.`;
+      `Con las pruebas que llevamos en nuestro cuaderno ([${seenEvidenceIds.join(', ') || 'ninguna'}]) acabo de actualizar mi cotejo frente a Miniyo.v2.`;
+    const baselinePromptQuestion =
+      String(body.baselinePromptQuestion || '').trim().slice(0, 220) ||
+      '¿Qué folio me pasas ahora o qué afirmación quieres que contraste conmigo?';
+    const miniyoLine = String(body.miniyoLine || '').trim().slice(0, 260);
 
     if (requestedProvider === 'guion_local' || !(requestedProvider in EXCALIBUR_LOCAL_MODELS)) {
       res.json({
         ok: true,
         releaseTag: EI_GO_RELEASE,
         message: baseline,
+        promptQuestion: baselinePromptQuestion,
         source: 'guion_local',
         fallbackUsed: false,
         paidApiCalled: false,
@@ -7364,18 +7378,21 @@ Devuelve SOLO JSON válido:
 
     const spec = EXCALIBUR_LOCAL_MODELS[requestedProvider as ExcaliburLocalModelId];
     const hrBlock = loadHrSharedSnippets();
-    const sysPrompt = `Eres Mariane (Gemma 3 12B · Motor de Historias · UN SOLO BANDO FIJO, compañera lúcida del jugador en ${EI_GO_RELEASE}).
-A cada paso del jugador ofreces una intervención muy breve (máximo 2 frases en español, tono editorial cercano y claro): un aviso, observación o sugerencia práctica.
+    const sysPrompt = `Eres Mariane (Gemma 3 12B · Motor de Historias · UN SOLO BANDO FIJO en ${EI_GO_RELEASE}).
+LÓGICA CENTRAL DEL JUEGO: El jugador o los jugadores NO resuelven el cerco solos; te ayudan pasándote pruebas, señales y decisiones para que TÚ resuelvas el cerco frente a Miniyo.v2.
+En cada movimiento del cerco respondes en primera persona en dos líneas claras en español:
+- Línea 1: una frase breve reconociendo la ayuda recién recibida y respondiendo a la reacción de Miniyo.v2.
+- Línea 2: una pregunta directa (que empiece por ¿ y termine en ?) pidiendo al jugador o equipo tu siguiente pista, folio o autorización.
 REGLAS ESTRICTAS:
 - NUNCA menciones ni reveles evidencias que no estén en [${seenEvidenceIds.join(', ') || 'ninguna'}].
-- Sin sermones ni tecnicismos fríos. Sin etiquetas de razonamiento.
+- Sin sermones, sin etiquetas de razonamiento ni prefijos como assistantanalysis o reasoning:.
 ${hrBlock}`;
 
     const llmRes = await callExcaliburLlamaServer({
       spec,
       systemPrompt: sysPrompt,
-      userPrompt: `Paso recién ejecutado: "${String(body.stepTrigger || 'movimiento').slice(0, 120)}" | Escena: ${String(body.sceneId || 'fase2')} | Rama: ${String(body.branch || 'sys')} | Semáforo: ${String(body.semaphore || 'green_finca')} (${Number(body.saturationPct ?? 0)}%) | Afirmaciones abiertas: ${Number(body.openClaimsCount ?? 0)} | Faltas: ${Number(body.faultsCount ?? 0)} | Evidencias vistas: [${seenEvidenceIds.join(', ') || 'ninguna'}] | Guía base: ${baseline}`,
-      maxTokens: 160,
+      userPrompt: `Ayuda recién recibida del jugador: "${String(body.stepTrigger || 'movimiento').slice(0, 120)}" | Réplica de Miniyo.v2: "${miniyoLine || 'observando el tablero'}" | Escena: ${String(body.sceneId || 'fase2')} | Rama: ${String(body.branch || 'sys')} | Semáforo: ${String(body.semaphore || 'green_finca')} (${Number(body.saturationPct ?? 0)}%) | Afirmaciones abiertas: ${Number(body.openClaimsCount ?? 0)} | Faltas: ${Number(body.faultsCount ?? 0)} | Evidencias vistas: [${seenEvidenceIds.join(', ') || 'ninguna'}] | Guía base: ${baseline} | Prompt base: ${baselinePromptQuestion}`,
+      maxTokens: 180,
       timeoutMs: 18_000,
       temperature: 0.35,
       enableThinking: false,
@@ -7387,6 +7404,7 @@ ${hrBlock}`;
         ok: true,
         releaseTag: EI_GO_RELEASE,
         message: baseline,
+        promptQuestion: baselinePromptQuestion,
         source: 'guion_local',
         fallbackUsed: true,
         paidApiCalled: false,
@@ -7394,11 +7412,17 @@ ${hrBlock}`;
       return;
     }
 
-    const cleaned = stripLlmReasoningWrappers(llmRes.rawText).slice(0, 420) || baseline;
+    const cleanedRaw = stripLlmReasoningWrappers(llmRes.rawText).slice(0, 480);
+    const questionMatch = cleanedRaw.match(/¿[^¿?]{6,200}\?/);
+    const extractedPromptQuestion = questionMatch ? questionMatch[0].trim() : baselinePromptQuestion;
+    const cleanedMessage =
+      (questionMatch ? cleanedRaw.replace(questionMatch[0], '').trim() : cleanedRaw) || baseline;
+
     res.json({
       ok: true,
       releaseTag: EI_GO_RELEASE,
-      message: cleaned,
+      message: cleanedMessage.slice(0, 420),
+      promptQuestion: extractedPromptQuestion.slice(0, 220),
       source: 'local_gemma',
       respondingModel: spec.defaultModel,
       fallbackUsed: false,
@@ -8117,24 +8141,31 @@ Contexto de partida: ${sourceContext} · Escala ${boardSize}×${boardSize} · Pr
 
   // ── Fox Malapinta · Matriz 144×144 (Piezas Linux + Alertas Críticas) y Árbol Formativo Dirigido de Puck ──
   let cachedTop144Bundle: Top144CatalogBundle | null = null;
+  const readJsonIfExists = (candidates: string[]): unknown | null => {
+    for (const candidate of candidates) {
+      try {
+        if (fs.existsSync(candidate)) {
+          return JSON.parse(fs.readFileSync(candidate, 'utf8')) as unknown;
+        }
+      } catch {
+        // try next candidate
+      }
+    }
+    return null;
+  };
+
   const loadTop144CatalogBundle = (): Top144CatalogBundle => {
     if (cachedTop144Bundle) return cachedTop144Bundle;
-    const linuxPath = path.resolve(
-      __dirname,
-      'public',
-      'assets',
-      'aistudio',
-      'top144-linux-mantenimiento_0e3131f4.json',
-    );
-    const alertsPath = path.resolve(
-      __dirname,
-      'public',
-      'assets',
-      'aistudio',
-      'top144-alertas-criticas_65198f16.json',
-    );
-    const linuxRaw = JSON.parse(fs.readFileSync(linuxPath, 'utf8')) as unknown;
-    const alertsRaw = JSON.parse(fs.readFileSync(alertsPath, 'utf8')) as unknown;
+    const linuxRaw =
+      readJsonIfExists([
+        path.resolve(__dirname, 'data', 'fox-guild', 'top144-linux-mantenimiento.json'),
+        path.resolve(__dirname, 'public', 'assets', 'aistudio', 'top144-linux-mantenimiento_0e3131f4.json'),
+      ]) ?? buildBuiltinTop144LinuxCatalog();
+    const alertsRaw =
+      readJsonIfExists([
+        path.resolve(__dirname, 'data', 'fox-guild', 'top144-alertas-criticas.json'),
+        path.resolve(__dirname, 'public', 'assets', 'aistudio', 'top144-alertas-criticas_65198f16.json'),
+      ]) ?? buildBuiltinTop144AlertsCatalog();
     cachedTop144Bundle = validateTop144CatalogBundle(linuxRaw, alertsRaw);
     return cachedTop144Bundle;
   };
@@ -8256,6 +8287,26 @@ Contexto de partida: ${sourceContext} · Escala ${boardSize}×${boardSize} · Pr
         ok: false,
         error: err instanceof Error ? err.message : 'No se pudo cargar la matriz 144×144 de Fox Malapinta.',
       });
+    }
+  });
+
+  app.get('/api/fox-guild/top144/linux.json', (_req, res) => {
+    try {
+      const bundle = loadTop144CatalogBundle();
+      res.setHeader('Content-Disposition', 'attachment; filename="top144-linux-mantenimiento.json"');
+      res.json(bundle.linux);
+    } catch {
+      res.status(500).json({ ok: false, error: 'No se pudo servir top144-linux-mantenimiento.json.' });
+    }
+  });
+
+  app.get('/api/fox-guild/top144/alerts.json', (_req, res) => {
+    try {
+      const bundle = loadTop144CatalogBundle();
+      res.setHeader('Content-Disposition', 'attachment; filename="top144-alertas-criticas.json"');
+      res.json(bundle.alerts);
+    } catch {
+      res.status(500).json({ ok: false, error: 'No se pudo servir top144-alertas-criticas.json.' });
     }
   });
 

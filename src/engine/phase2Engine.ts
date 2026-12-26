@@ -456,6 +456,12 @@ export interface MarianeStepIntervention {
   kind: MarianeInterventionKind;
   headline: string;
   message: string;
+  /** Prompt directo con el que Mariane pide ayuda o siguiente indicación al jugador o equipo. */
+  promptQuestion: string;
+  /** Prefijo de prompt contextual en el cerco (ej. mariane@cerco:SYS$). */
+  promptHandle: string;
+  /** Resumen de la última reacción de Miniyo.v2 a la que responde Mariane. */
+  miniyoCounterSummary?: string;
   warning?: string;
   suggestedActions: MarianeSuggestedAction[];
   source: 'guion_local' | 'local_gemma';
@@ -1371,8 +1377,9 @@ export function applyMiniyoMimeticReaction(
 
 /**
  * Motor reactivo paso a paso de Mariane (un solo bando fijo · cero fugas de evidencias no vistas).
- * Genera en cada acción un aviso, sugerencia, alerta de saturación, acierto SBI o guía de rectificación
- * junto con acciones directas ejecutables por el jugador.
+ * Lógica cooperativa del juego: el jugador o equipo no resuelve el cerco en solitario,
+ * sino que aporta pistas, folios y decisiones para ayudar a Mariane a cercar los falsos hechos
+ * y contrarrestar las reacciones miméticas de Miniyo.v2. Cada movimiento genera un prompt vivo de Mariane.
  */
 export function buildMarianeStepIntervention(
   state: Phase2SessionState,
@@ -1392,6 +1399,9 @@ export function buildMarianeStepIntervention(
   const budget = computeGenerableBudget(state, scene.stage);
   const branchProgress = computeBranchProgress(state, tree);
   const completedCount = branchProgress.filter((b) => b.completed).length;
+  const latestMiniyo = state.mimeticReactions[0];
+  const promptBranchCode = BRANCH_META[state.activeBranch]?.shortCode || 'CERCO';
+  const promptHandle = `mariane@cerco:${promptBranchCode}$`;
 
   const scopedClaims =
     state.playMode === 'multiplayer_tab'
@@ -1399,7 +1409,7 @@ export function buildMarianeStepIntervention(
       : state.claims;
   const openClaims = scopedClaims.filter((c) => !c.discredited);
 
-  // Find any open claim that can ALREADY be surrounded with an evidence already seen in the notebook
+  // Find any open claim that Mariane can ALREADY surround with an evidence already seen in the notebook
   let readyPair: { claim: FalseClaimEntity; evidenceId: string; code: string } | null = null;
   for (const cl of openClaims) {
     for (const evId of state.seenEvidenceIds) {
@@ -1435,42 +1445,47 @@ export function buildMarianeStepIntervention(
   };
 
   let kind: MarianeInterventionKind = 'suggestion';
-  let headline = 'Sugerencia de Mariane para este paso';
+  let headline = 'Mariane espera tu siguiente indicación';
   let message = scene.marianeNote;
+  let promptQuestion = '¿Qué folio del cuaderno me acercas o qué sala revisamos ahora?';
   let warning: string | undefined;
 
   if (budget.semaphore === 'amber_linde') {
-    warning = `Aviso ámbar (${budget.saturationPct}%): Miniyo.v2 ya espeja tus argumentos actuales en lugar de abrir variables nuevas.`;
+    warning = `Aviso ámbar (${budget.saturationPct}%): Miniyo.v2 ya espeja nuestros argumentos actuales en lugar de abrir variables nuevas.`;
   } else if (budget.semaphore === 'red_bosque') {
-    warning = `Alerta roja (${budget.saturationPct}%): saturación crítica en ${state.boardSize}×${state.boardSize}. Pacta poda antes de perder visibilidad.`;
+    warning = `Alerta roja (${budget.saturationPct}%): saturación crítica en ${state.boardSize}×${state.boardSize}. Ayúdame a pactar una poda antes de perder visibilidad.`;
   }
 
   // Priority 1: All 4 branches completed!
   if (completedCount === 4) {
     kind = 'praise';
-    headline = 'Las 4 ramas invariantes han quedado cerradas';
-    message = `Has rodeado y desacreditado todos los falsos hechos y alucinaciones del caso «${tree.title}». Revisa tu Cuaderno en Novela o guarda tu crónica portátil Ei-go-1.`;
+    headline = 'Con vuestra ayuda cerré las 4 ramas invariantes';
+    message = `Gracias por sostenerme el cuaderno: acabo de desacreditar el último falso hecho de «${tree.title}» y dejar a Miniyo.v2 sin escapatoria. Podemos revisar juntos la crónica en Novela o exportar el expediente Ei-go-1.`;
+    promptQuestion = '¿Quieres que te redacte el balance final de cómo cerramos las 4 ramas juntos?';
     pushAction({
       id: 'act_ask_summary',
-      label: 'Pedir balance a Mariane',
+      label: 'Pedir balance final a Mariane',
       actionType: 'ask_mariane',
-      payload: 'Resume en 2 frases cómo cerramos las 4 ramas invariantes con nuestro cuaderno.',
+      payload: 'Resume en 2 frases cómo logramos cerrar juntas las 4 ramas invariantes con las pruebas que te pasé.',
     });
   }
   // Priority 2: Red saturation alert -> Pruning chat
   else if (budget.requiresPruningChat) {
     kind = 'alert';
-    headline = 'Aviso crítico: el espejo llegó a saturación roja';
-    message = `Miniyo.v2 ha llenado el ${budget.saturationPct}% del presupuesto ${state.boardSize}×${state.boardSize}. Abre el Chat de Poda para retirar ecos o ramas frías sin tocar tus recibos consolidados ni el retorno a la raíz.`;
+    headline = 'Necesito tu autorización: el espejo llegó a saturación roja';
+    message = `Miniyo.v2 acaba de llenar el ${budget.saturationPct}% del presupuesto ${state.boardSize}×${state.boardSize} y me bloquea el cotejo. No puedo podar sin tu visto bueno: ayúdame a retirar ecos o ramas frías mientras protejo nuestros recibos consolidados y el retorno a la raíz.`;
+    promptQuestion = openMimeticEcho
+      ? `¿Me autorizas a abrir la poda ahora o prefieres que coteje primero el originId (${openMimeticEcho.originId})?`
+      : '¿Me abres el Chat de Poda para despejar el ruido y seguir cercando?';
     pushAction({
       id: 'act_open_prune',
-      label: 'Abrir Chat de Poda',
+      label: 'Autorizar poda con Mariane',
       actionType: 'open_prune_chat',
     });
     if (openMimeticEcho) {
       pushAction({
         id: `act_audit_${openMimeticEcho.id}`,
-        label: `Cotejar origen (${openMimeticEcho.originId})`,
+        label: `Pedir a Mariane cotejar (${openMimeticEcho.originId})`,
         actionType: 'audit_echo',
         payload: openMimeticEcho.id,
       });
@@ -1479,16 +1494,19 @@ export function buildMarianeStepIntervention(
   // Priority 3: Immediate rectification after a mismatch or defense fault
   else if (contextHint?.justFailedClaim || contextHint?.justTriggeredFault || unrectifiedFault) {
     kind = 'rectification';
-    headline = 'Aviso de contraste: podemos rectificar sin perder el hilo';
+    headline = 'Freno a tiempo: probemos otro folio conmigo';
     if (contextHint?.justFailedClaim && contextHint.justFailedEvidenceId) {
-      message = `${contextHint.justFailedEvidenceId} no cierra la libertad de «${contextHint.justFailedClaim.title}». ${contextHint.justFailedClaim.rectificationHint} Volver a revisar el cuaderno nunca penaliza tu defensa.`;
+      message = `Intenté aplicar ${contextHint.justFailedEvidenceId} sobre «${contextHint.justFailedClaim.title}», pero no cierra su libertad pendiente. ${contextHint.justFailedClaim.rectificationHint} Tranquilo: retroceder para contrastar conmigo nunca penaliza nuestra defensa.`;
     } else if (unrectifiedFault) {
-      message = `Detecté una fractura en el cuaderno (${unrectifiedFault.detail}). Contrasta despacio tus pruebas vistas antes de dar una afirmación por válida; revisar pasos anteriores mantiene intacta tu credibilidad.`;
+      message = `Noté una fractura en nuestro cuaderno (${unrectifiedFault.detail}). Quédate conmigo en el contraste despacio antes de dar por buena otra afirmación; revisar pasos previos mantiene intacta nuestra defensa.`;
     }
+    promptQuestion = readyPair
+      ? `Tengo ${readyPair.code} a mano en el cuaderno: ¿quieres que lo use ahora en ${BRANCH_META[readyPair.claim.branch].label} o revisamos antes con mi Linterna de Sigilo?`
+      : '¿Qué otro folio del cuaderno me pasas para rectificar, o enciendo mi Linterna de Sigilo?';
     if (readyPair) {
       pushAction({
         id: `act_apply_${readyPair.claim.id}_${readyPair.evidenceId}`,
-        label: `Probar ${readyPair.code} en ${BRANCH_META[readyPair.claim.branch].label}`,
+        label: `Pasar ${readyPair.code} a Mariane (${BRANCH_META[readyPair.claim.branch].shortCode})`,
         actionType: 'apply_evidence',
         payload: `${readyPair.claim.id}::${readyPair.evidenceId}`,
       });
@@ -1501,40 +1519,55 @@ export function buildMarianeStepIntervention(
       });
     }
   }
-  // Priority 4: Just audited a mimetic echo or discredited a claim -> SBI praise + immediate next move
+  // Priority 4: Just audited a mimetic echo, discredited a claim, or pruned -> cooperative praise + prompt
   else if (contextHint?.justAuditedEcho || contextHint?.justDiscreditedClaim || (contextHint?.justPrunedCount ?? 0) > 0) {
     kind = 'praise';
     if (contextHint?.justAuditedEcho) {
-      headline = 'Bien visto: no caíste en el doble conteo';
-      message = `Al cotejar ${contextHint.justAuditedEcho.originId}, desmontaste el eco mimético de Miniyo.v2 como una sola prueba. ${
+      headline = 'Gracias por avisarme: desmonté el eco sin doble conteo';
+      message = `Con tu señal cotejé ${contextHint.justAuditedEcho.originId} y neutralicé el eco mimético de Miniyo.v2 como una sola fuente. ${
         readyPair
-          ? `Ahora ya tienes ${readyPair.code} en tu cuaderno para cercar «${readyPair.claim.title}».`
+          ? `Ahora ya puedo aplicar ${readyPair.code} sobre «${readyPair.claim.title}» si me das luz verde.`
           : openClaims.length > 0
-            ? `Aún quedan ${openClaims.length} afirmación(es) abierta(s) por desacreditar.`
-            : 'Esta rama quedó limpia; revisa las ramas restantes.'
+            ? `Todavía nos quedan ${openClaims.length} afirmación(es) abierta(s) por cercar.`
+            : 'Esta rama quedó despejada; pasemos a las ramas que aún resisten.'
       }`;
+      promptQuestion = readyPair
+        ? `¿Me pasas ${readyPair.code} para cercar ${BRANCH_META[readyPair.claim.branch].label}, o prefieres que exploremos otra pista?`
+        : openOtherBranch
+          ? `¿Cambiamos conmigo a la rama ${BRANCH_META[openOtherBranch.branch].label} para seguir el cerco?`
+          : '¿Cuál quieres que sea mi siguiente cotejo en el cerco?';
     } else if (contextHint?.justDiscreditedClaim) {
       const doneBranch = branchProgress.find((b) => b.branch === contextHint.justDiscreditedClaim!.branch)?.completed;
       headline = doneBranch
-        ? `Rama ${BRANCH_META[contextHint.justDiscreditedClaim.branch].label} completada`
-        : 'Afirmación desacreditada con prueba verificada';
-      message = `Dejaste «${contextHint.justDiscreditedClaim.title}» en 0 libertades. ${
+        ? `Rama ${BRANCH_META[contextHint.justDiscreditedClaim.branch].label} cerrada con tu ayuda`
+        : 'Afirmación cercada: la dejé en 0 libertades';
+      message = `Con la prueba que me acercaste acabo de dejar «${contextHint.justDiscreditedClaim.title}» sin libertades, aunque Miniyo.v2 acaba de reaccionar en el espejo. ${
         openMimeticEcho
-          ? 'Atención: Miniyo.v2 dejó un eco mimético activo en Análisis de Riesgo; conviene cotejar su originId.'
+          ? `Ojo: Miniyo.v2 proyectó un eco mimético en Análisis de Riesgo (${openMimeticEcho.originId}); ayúdame a cotejarlo antes de seguir.`
           : readyPair
-            ? `En tu cuaderno ya consta ${readyPair.code} para rodear la siguiente afirmación en ${BRANCH_META[readyPair.claim.branch].label}.`
+            ? `Veo que ya tenemos ${readyPair.code} en el cuaderno para que yo rodee la siguiente afirmación en ${BRANCH_META[readyPair.claim.branch].label}.`
             : nonRevisitOption
-              ? `Sigue avanzando en la escena para reunir las evidencias que faltan (${completedCount}/4 ramas cerradas).`
-              : `Progreso actual: ${completedCount}/4 ramas completadas.`
+              ? `Necesito que reunamos más folios en la escena para cerrar las ramas restantes (${completedCount}/4 completas).`
+              : `Llevamos ${completedCount}/4 ramas cerradas juntos.`
       }`;
+      promptQuestion = openMimeticEcho
+        ? `Miniyo.v2 ha respondido con un eco (${openMimeticEcho.originId}): ¿me indicas que coteje su origen ahora?`
+        : readyPair
+          ? `¿Me acercas ${readyPair.code} para atacar la afirmación abierta en ${BRANCH_META[readyPair.claim.branch].label}?`
+          : openOtherBranch
+            ? `¿Saltamos conmigo a ${BRANCH_META[openOtherBranch.branch].label} o buscamos más folios en la escena?`
+            : '¿Qué movimiento me indicas ahora para responder a Miniyo.v2?';
     } else {
-      headline = 'Poda pactada con seguridad';
-      message = `Miniyo.v2 retiró ${contextHint?.justPrunedCount} rama(s) de ruido sin tocar ningún recibo consolidado. Aprovecha el margen recuperado para cerrar las afirmaciones pendientes.`;
+      headline = 'Poda ejecutada contigo: recuperé visibilidad';
+      message = `Gracias a tu confirmación, Miniyo.v2 retiró ${contextHint?.justPrunedCount} rama(s) de ruido y mantuve blindados todos nuestros recibos consolidados. Ya puedo volver a cercar sin saturación.`;
+      promptQuestion = readyPair
+        ? `Aprovechemos el respiro: ¿me pasas ${readyPair.code} para cerrar ${BRANCH_META[readyPair.claim.branch].label}?`
+        : 'Ya vuelve a haber aire en el tablero: ¿qué afirmación o escena atacamos ahora conmigo?';
     }
     if (readyPair) {
       pushAction({
         id: `act_apply_${readyPair.claim.id}_${readyPair.evidenceId}`,
-        label: `Rodear ${BRANCH_META[readyPair.claim.branch].shortCode} con ${readyPair.code}`,
+        label: `Pasar ${readyPair.code} a Mariane (${BRANCH_META[readyPair.claim.branch].shortCode})`,
         actionType: 'apply_evidence',
         payload: `${readyPair.claim.id}::${readyPair.evidenceId}`,
       });
@@ -1542,7 +1575,7 @@ export function buildMarianeStepIntervention(
     if (openMimeticEcho) {
       pushAction({
         id: `act_audit_${openMimeticEcho.id}`,
-        label: 'Cotejar eco mimético (originId)',
+        label: `Pedir a Mariane cotejar (${openMimeticEcho.originId})`,
         actionType: 'audit_echo',
         payload: openMimeticEcho.id,
       });
@@ -1550,53 +1583,55 @@ export function buildMarianeStepIntervention(
     if (openOtherBranch && suggestedActions.length < 2) {
       pushAction({
         id: `act_branch_${openOtherBranch.branch}`,
-        label: `Pasar a rama ${BRANCH_META[openOtherBranch.branch].label}`,
+        label: `Llevar a Mariane a ${BRANCH_META[openOtherBranch.branch].label}`,
         actionType: 'switch_branch',
         payload: openOtherBranch.branch,
       });
     }
   }
   // Priority 5: Active mimetic echo warning!
-  else if (openMimeticEcho && state.mimeticReactions[0]?.reactionType === 'mirror_echo') {
+  else if (openMimeticEcho && latestMiniyo?.reactionType === 'mirror_echo') {
     kind = 'warning';
-    headline = 'Aviso de Mariane: Miniyo.v2 proyectó un eco mimético';
-    message = `Observa la última respuesta del espejo: ha duplicado el sello ${openMimeticEcho.originId} con distinta redacción para tentarte a contarlo como segunda prueba. Coteja su originId antes de seguir.`;
+    headline = 'Atención: Miniyo.v2 acaba de soltarme un eco mimético';
+    message = `Mira la última réplica del espejo: ha duplicado el sello ${openMimeticEcho.originId} con otro disfraz para inducirme a contarlo como segunda prueba. Ayúdame a cotejar su originId antes de que gane terreno.`;
+    promptQuestion = `¿Me das paso para cotejar ${openMimeticEcho.originId} ahora o prefieres encender primero mi Linterna de Sigilo?`;
     pushAction({
       id: `act_audit_${openMimeticEcho.id}`,
-      label: `Cotejar originId (${openMimeticEcho.originId})`,
+      label: `Pedir a Mariane cotejar (${openMimeticEcho.originId})`,
       actionType: 'audit_echo',
       payload: openMimeticEcho.id,
     });
     if (!state.marianeStealthLantern) {
       pushAction({
         id: 'act_lantern_on',
-        label: 'Encender Linterna de Sigilo',
+        label: 'Encender Linterna de Sigilo (coste 0)',
         actionType: 'toggle_lantern',
       });
     }
   }
-  // Priority 6: Player already holds a seen evidence that can immediately discredit an open claim!
+  // Priority 6: Player already holds a seen evidence that Mariane can immediately apply!
   else if (readyPair) {
     kind = 'suggestion';
-    headline = `Sugerencia: ya tienes ${readyPair.code} en tu cuaderno`;
-    message = `${scene.marianeNote} Con ${readyPair.code} ya registrado puedes rodear ahora mismo la afirmación abierta en ${BRANCH_META[readyPair.claim.branch].label} sin exponerte a ruido extra.`;
+    headline = `Puedo cercar ${BRANCH_META[readyPair.claim.branch].label} si me pasas ${readyPair.code}`;
+    message = `${scene.marianeNote} Ya tenemos ${readyPair.code} en nuestro cuaderno: si me lo pasas ahora puedo rodear la afirmación abierta en ${BRANCH_META[readyPair.claim.branch].label} antes de que Miniyo.v2 eleve la presión.`;
+    promptQuestion = `¿Me pasas ${readyPair.code} para cercar «${readyPair.claim.title.slice(0, 48)}${readyPair.claim.title.length > 48 ? '…' : ''}» o prefieres que miremos otra pista?`;
     pushAction({
       id: `act_apply_${readyPair.claim.id}_${readyPair.evidenceId}`,
-      label: `Rodear ${BRANCH_META[readyPair.claim.branch].shortCode} con ${readyPair.code}`,
+      label: `Pasar ${readyPair.code} a Mariane (${BRANCH_META[readyPair.claim.branch].shortCode})`,
       actionType: 'apply_evidence',
       payload: `${readyPair.claim.id}::${readyPair.evidenceId}`,
     });
     if (openMimeticEcho) {
       pushAction({
         id: `act_audit_${openMimeticEcho.id}`,
-        label: 'Cotejar eco mimético',
+        label: `Pedir a Mariane cotejar (${openMimeticEcho.originId})`,
         actionType: 'audit_echo',
         payload: openMimeticEcho.id,
       });
     } else if (nonRevisitOption) {
       pushAction({
         id: `act_opt_${nonRevisitOption.id}`,
-        label: `Explorar: ${nonRevisitOption.label.slice(0, 42)}${nonRevisitOption.label.length > 42 ? '…' : ''}`,
+        label: `Indicar paso a Mariane: ${nonRevisitOption.label.slice(0, 34)}${nonRevisitOption.label.length > 34 ? '…' : ''}`,
         actionType: 'choose_option',
         payload: nonRevisitOption.id,
       });
@@ -1606,15 +1641,20 @@ export function buildMarianeStepIntervention(
   else {
     kind = openMimeticEcho ? 'warning' : 'suggestion';
     headline = openMimeticEcho
-      ? 'Aviso: hay un eco mimético esperando cotejo'
-      : `Pista de paso en ${BRANCH_META[scene.branch].label}`;
+      ? 'Tengo un eco mimético esperando que me indiques el cotejo'
+      : `Necesito nuevos folios en ${BRANCH_META[scene.branch].label}`;
     message = openMimeticEcho
-      ? `${scene.marianeNote} Mientras reúnes más folios en las escenas, puedes desacreditar ya el eco de ${openMimeticEcho.originId} para aliviar el espejo.`
-      : `${scene.marianeNote} Todavía faltan folios en tu cuaderno para cerrar las ramas abiertas (${completedCount}/4); avanza por la escena o enciende mi Linterna de Sigilo (coste 0).`;
+      ? `${scene.marianeNote} Mientras buscamos más folios en las escenas, puedo desacreditar ya el eco de ${openMimeticEcho.originId} si me lo señalas.`
+      : `${scene.marianeNote} Con lo que llevo en el cuaderno aún no puedo cerrar las ramas pendientes (${completedCount}/4); acompáñame a explorar la escena o enciende mi Linterna de Sigilo (coste 0).`;
+    promptQuestion = openMimeticEcho
+      ? `¿Desmonto ahora el eco (${openMimeticEcho.originId}) o seguimos explorando la escena juntos?`
+      : nonRevisitOption
+        ? `¿Me indicas avanzar hacia «${nonRevisitOption.label.slice(0, 46)}${nonRevisitOption.label.length > 46 ? '…' : ''}» o tienes otra hipótesis para mí?`
+        : '¿Qué pista o dirección me sugieres comprobar ahora?';
     if (openMimeticEcho) {
       pushAction({
         id: `act_audit_${openMimeticEcho.id}`,
-        label: `Cotejar originId (${openMimeticEcho.originId})`,
+        label: `Pedir a Mariane cotejar (${openMimeticEcho.originId})`,
         actionType: 'audit_echo',
         payload: openMimeticEcho.id,
       });
@@ -1622,7 +1662,7 @@ export function buildMarianeStepIntervention(
     if (nonRevisitOption) {
       pushAction({
         id: `act_opt_${nonRevisitOption.id}`,
-        label: `Siguiente paso: ${nonRevisitOption.label.slice(0, 40)}${nonRevisitOption.label.length > 40 ? '…' : ''}`,
+        label: `Indicar paso a Mariane: ${nonRevisitOption.label.slice(0, 34)}${nonRevisitOption.label.length > 34 ? '…' : ''}`,
         actionType: 'choose_option',
         payload: nonRevisitOption.id,
       });
@@ -1643,6 +1683,9 @@ export function buildMarianeStepIntervention(
     kind,
     headline,
     message,
+    promptQuestion,
+    promptHandle,
+    miniyoCounterSummary: latestMiniyo?.miniyoLine,
     warning,
     suggestedActions,
     source: 'guion_local',
@@ -1779,8 +1822,8 @@ export function applyEvidenceToClaim(
   });
 
   const feedback = nowDiscredited
-    ? `Desacreditado en ${BRANCH_META[claim.branch].label}: «${claim.title}» se quedó con 0 puntos sin refutar gracias a ${ev?.code || evidenceId}.`
-    : `Libertad cerrada en «${claim.title}» con ${ev?.code || evidenceId}. Restan ${remaining.length} punto(s) sin refutar.`;
+    ? `Mariane cerró ${BRANCH_META[claim.branch].label} con tu ayuda: «${claim.title}» quedó en 0 libertades gracias a ${ev?.code || evidenceId}.`
+    : `Mariane cerró una libertad en «${claim.title}» con ${ev?.code || evidenceId}. Restan ${remaining.length} punto(s) sin refutar.`;
 
   next = {
     ...next,
@@ -1791,7 +1834,7 @@ export function applyEvidenceToClaim(
     marianeNovelNotes: [
       ...next.marianeNovelNotes,
       nowDiscredited
-        ? `Mariane (SBI): rodeaste la afirmación de ${BRANCH_META[claim.branch].label} con ${ev?.code || evidenceId} hasta dejarla sin libertades.`
+        ? `Mariane (SBI): con ${ev?.code || evidenceId} que me acercaste, dejé sin libertades la afirmación de ${BRANCH_META[claim.branch].label}.`
         : feedback,
     ].slice(-12),
     phase1Outcome: {
@@ -1802,10 +1845,10 @@ export function applyEvidenceToClaim(
   };
 
   const scene = getSceneById(next.currentSceneId, next.treeId, extraTrees);
-  const afterMiniyo = applyMiniyoMimeticReaction(next, `Rodear ${claim.branch} con ${ev?.code || evidenceId}`, claim.branch, scene.stage);
+  const afterMiniyo = applyMiniyoMimeticReaction(next, `Ayudar a Mariane en ${claim.branch} con ${ev?.code || evidenceId}`, claim.branch, scene.stage);
   return appendMarianeStepIntervention(
     afterMiniyo,
-    `Aplicar ${ev?.code || evidenceId} en ${BRANCH_META[claim.branch].label}`,
+    `Pasaste ${ev?.code || evidenceId} a Mariane (${BRANCH_META[claim.branch].label})`,
     extraTrees,
     nowDiscredited ? { justDiscreditedClaim: claim } : undefined,
   );
@@ -2178,7 +2221,7 @@ export function triggerJourneyReshuffle(state: Phase2SessionState): {
       state,
     };
   }
-  const notice = `Nueva jornada ${state.journeyNumber + 1}: reorganización amplia aplicada una sola vez. Todas tus evidencias vistas y pruebas resueltas sobreviven.`;
+  const notice = `Nueva jornada ${state.journeyNumber + 1}: reorganización amplia aplicada una sola vez. Todas nuestras evidencias vistas y pruebas resueltas sobreviven.`;
   const nextJourneyState = appendMarianeStepIntervention(
     {
       ...state,
@@ -2187,6 +2230,18 @@ export function triggerJourneyReshuffle(state: Phase2SessionState): {
       journeyReshuffleUsed: true,
       claims: [...state.claims].reverse(),
       lastNotice: notice,
+      mimeticReactions: [
+        {
+          id: `rx_journey_${Date.now()}`,
+          timestamp: nowShortTime(),
+          playerAction: `Nueva jornada ${state.journeyNumber + 1}`,
+          branch: state.activeBranch,
+          reactionType: 'mirror_reshuffle' as const,
+          miniyoLine: `Miniyo.v2 reordenó las salas al abrir la jornada ${state.journeyNumber + 1} sin tocar ningún recibo ya consolidado.`,
+          variablesDelta: 0,
+        },
+        ...state.mimeticReactions,
+      ].slice(0, 12),
     },
     `Nueva jornada ${state.journeyNumber + 1}`,
   );

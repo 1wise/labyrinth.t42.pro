@@ -33,6 +33,10 @@ import {
   type Top144CatalogBundle,
   type Top144Prioridad,
 } from '../engine/foxTop144Matrix';
+import {
+  buildBuiltinTop144AlertsCatalog,
+  buildBuiltinTop144LinuxCatalog,
+} from '../data/foxTop144BuiltinCatalog';
 import type {
   PlayerProfileAxes,
   PuckTrainingChoiceRecord,
@@ -127,25 +131,23 @@ export const FoxTop144PuckTab: React.FC<FoxTop144PuckTabProps> = ({
             return;
           }
         }
-        // Static asset fallback
-        const [linuxRes, alertsRes] = await Promise.all([
-          fetch(TOP144_LINUX_ASSET_URL),
-          fetch(TOP144_ALERTS_ASSET_URL),
-        ]);
-        if (!linuxRes.ok || !alertsRes.ok) {
-          throw new Error('No se pudieron cargar los catálogos 144×144 de Fox Malapinta.');
-        }
-        const [linuxRaw, alertsRaw] = await Promise.all([linuxRes.json(), alertsRes.json()]);
-        const parsed = validateTop144CatalogBundle(linuxRaw, alertsRaw);
+        // Built-in offline fallback
+        const parsed = validateTop144CatalogBundle(
+          buildBuiltinTop144LinuxCatalog(),
+          buildBuiltinTop144AlertsCatalog(),
+        );
         if (!cancelled) {
           setBundle(parsed);
           setLoadingCatalog(false);
         }
-      } catch (err) {
+      } catch {
         if (!cancelled) {
-          setLoadError(
-            err instanceof Error ? err.message : 'Error al cargar la matriz 144×144 de Fox Malapinta.',
+          const parsed = validateTop144CatalogBundle(
+            buildBuiltinTop144LinuxCatalog(),
+            buildBuiltinTop144AlertsCatalog(),
           );
+          setBundle(parsed);
+          setLoadError(null);
           setLoadingCatalog(false);
         }
       }

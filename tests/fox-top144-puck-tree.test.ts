@@ -19,24 +19,19 @@ import {
   renderTrilogyMarkdown,
   upsertPuckTrainingChoiceInLedger,
 } from '../src/engine/livingLabyrinth.ts';
+import {
+  buildBuiltinTop144AlertsCatalog,
+  buildBuiltinTop144LinuxCatalog,
+} from '../src/data/foxTop144BuiltinCatalog.ts';
 import { validateAndNormalizeStoryTree } from '../src/engine/phase2Engine.ts';
 import { createT42ExpressApp } from '../server.ts';
 import type { GameState } from '../src/types/game.ts';
 
 function loadDiskTop144Bundle() {
-  const linuxRaw = JSON.parse(
-    fs.readFileSync(
-      path.resolve(process.cwd(), 'public/assets/aistudio/top144-linux-mantenimiento_0e3131f4.json'),
-      'utf8',
-    ),
+  return validateTop144CatalogBundle(
+    buildBuiltinTop144LinuxCatalog(),
+    buildBuiltinTop144AlertsCatalog(),
   );
-  const alertsRaw = JSON.parse(
-    fs.readFileSync(
-      path.resolve(process.cwd(), 'public/assets/aistudio/top144-alertas-criticas_65198f16.json'),
-      'utf8',
-    ),
-  );
-  return validateTop144CatalogBundle(linuxRaw, alertsRaw);
 }
 
 test('Top-144 catalogs validate with exact 144+144 items and 36 per discipline', () => {
@@ -341,6 +336,16 @@ test('HTTP endpoints /api/fox-guild/top144 and /api/fox-guild/top144/build-tree 
     assert.ok(catBody.piezas.length > 0);
     assert.ok(catBody.piezas.every((p) => p.disciplina === 'sistemas' && p.factorSucesion.busFactor <= 2));
     assert.ok(catBody.avisos.every((a) => a.disciplina === 'sistemas'));
+
+    const linuxDl = await fetch(`${base}/api/fox-guild/top144/linux.json`);
+    assert.equal(linuxDl.status, 200);
+    const linuxJson = (await linuxDl.json()) as { total: number };
+    assert.equal(linuxJson.total, 144);
+
+    const alertsDl = await fetch(`${base}/api/fox-guild/top144/alerts.json`);
+    assert.equal(alertsDl.status, 200);
+    const alertsJson = (await alertsDl.json()) as { total: number };
+    assert.equal(alertsJson.total, 144);
 
     const buildRes = await fetch(`${base}/api/fox-guild/top144/build-tree`, {
       method: 'POST',

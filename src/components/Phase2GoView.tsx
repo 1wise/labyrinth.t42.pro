@@ -557,19 +557,37 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
         seenEvidenceIds: session.seenEvidenceIds,
         openClaimsCount: session.claims.filter((c) => !c.discredited).length,
         faultsCount: session.phase1Outcome.defenseFaults.length,
+        miniyoLine: latestMarianeStep.miniyoCounterSummary || session.mimeticReactions[0]?.miniyoLine || '',
         baselineMessage: latestMarianeStep.message,
+        baselinePromptQuestion: latestMarianeStep.promptQuestion,
       }),
     })
       .then((r) => (r.ok ? r.json() : null))
-      .then((data: { ok?: boolean; message?: string; source?: 'guion_local' | 'local_gemma' } | null) => {
-        if (!data?.ok || !data.message || data.source !== 'local_gemma') return;
-        setSession((prev) => ({
-          ...prev,
-          marianeFeed: prev.marianeFeed.map((item) =>
-            item.id === targetId ? { ...item, message: data.message!, source: 'local_gemma' } : item,
-          ),
-        }));
-      })
+      .then(
+        (
+          data: {
+            ok?: boolean;
+            message?: string;
+            promptQuestion?: string;
+            source?: 'guion_local' | 'local_gemma';
+          } | null,
+        ) => {
+          if (!data?.ok || !data.message || data.source !== 'local_gemma') return;
+          setSession((prev) => ({
+            ...prev,
+            marianeFeed: prev.marianeFeed.map((item) =>
+              item.id === targetId
+                ? {
+                    ...item,
+                    message: data.message!,
+                    promptQuestion: data.promptQuestion || item.promptQuestion,
+                    source: 'local_gemma',
+                  }
+                : item,
+            ),
+          }));
+        },
+      )
       .catch(() => {
         // Offline or aborted: keep instant local deterministic intervention cleanly
       })
@@ -1088,7 +1106,12 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
       };
       const replyText =
         data?.reply ||
-        `En tu cuaderno constan [${session.seenEvidenceIds.join(', ') || 'ninguna'}]. Contrasta siempre el originId antes de cerrar una rama.`;
+        `Gracias por indicármelo. En nuestro cuaderno solo constan [${session.seenEvidenceIds.join(', ') || 'ninguna'}]; dime qué prueba te paso a cotejar ahora.`;
+      const replyQuestionMatch = replyText.match(/¿[^¿?]{6,200}\?/);
+      const replyPromptQuestion =
+        replyQuestionMatch?.[0]?.trim() || '¿Qué folio del cuaderno me pasas ahora o qué afirmación atacamos conmigo?';
+      const replyBody =
+        (replyQuestionMatch ? replyText.replace(replyQuestionMatch[0], '').trim() : replyText) || replyText;
       const replySource: 'guion_local' | 'local_gemma' =
         data?.telemetry && !data.telemetry.fallbackUsed && provider === 'local_gemma' ? 'local_gemma' : 'guion_local';
       const replyId = `mar_chat_${Date.now()}`;
@@ -1100,10 +1123,13 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
           {
             id: replyId,
             timestamp: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-            stepTrigger: `Tu consulta: «${cleanPrompt.slice(0, 48)}${cleanPrompt.length > 48 ? '…' : ''}»`,
+            stepTrigger: `Tu indicación a Mariane: «${cleanPrompt.slice(0, 48)}${cleanPrompt.length > 48 ? '…' : ''}»`,
             kind: 'suggestion' as const,
-            headline: 'Respuesta de Mariane',
-            message: replyText,
+            headline: 'Mariane recoge tu indicación',
+            message: replyBody,
+            promptQuestion: replyPromptQuestion,
+            promptHandle: `mariane@cerco:${BRANCH_META[prev.activeBranch]?.shortCode || 'CERCO'}$`,
+            miniyoCounterSummary: prev.mimeticReactions[0]?.miniyoLine,
             suggestedActions: prev.marianeFeed[0]?.suggestedActions || [],
             source: replySource,
           },
@@ -1120,10 +1146,13 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
           {
             id: fallbackId,
             timestamp: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-            stepTrigger: `Tu consulta: «${cleanPrompt.slice(0, 48)}»`,
+            stepTrigger: `Tu indicación a Mariane: «${cleanPrompt.slice(0, 48)}»`,
             kind: 'suggestion' as const,
-            headline: 'Mariane (respaldo local)',
-            message: `Solo constan en tu cuaderno [${session.seenEvidenceIds.join(', ') || 'ninguna'}]. Revisa qué afirmación pendiente coincide con esos folios y coteja cualquier eco mimético.`,
+            headline: 'Mariane (prompt local)',
+            message: `Recibido. En nuestro cuaderno solo constan [${session.seenEvidenceIds.join(', ') || 'ninguna'}]; dime qué folio me acercas para cercar la afirmación pendiente o si cotejo primero un eco mimético.`,
+            promptQuestion: '¿Qué prueba verificada me pasas ahora para que yo cierre el cerco?',
+            promptHandle: `mariane@cerco:${BRANCH_META[prev.activeBranch]?.shortCode || 'CERCO'}$`,
+            miniyoCounterSummary: prev.mimeticReactions[0]?.miniyoLine,
             suggestedActions: prev.marianeFeed[0]?.suggestedActions || [],
             source: 'guion_local' as const,
           },
@@ -2000,15 +2029,15 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
                 <div>
                   <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-amber-700 dark:text-amber-400">
                     <Compass className="h-3.5 w-3.5" />
-                    <span>Mesa de Cerco y Desacreditación · Alegoría sin tablero literal</span>
+                    <span>Mesa de Cerco Cooperativo · Ayudas a Mariane frente a Miniyo.v2</span>
                   </div>
                   <h2 className="mt-1 font-serif text-2xl font-semibold">
-                    Rodea y desacredita falsos hechos y alucinaciones
+                    Ayuda a Mariane a cercar falsos hechos y alucinaciones
                   </h2>
                   <p className={`mt-1 text-xs leading-relaxed ${theme.textSecondary}`}>
-                    Aplica pruebas verificadas de tu cuaderno hasta dejar cada afirmación en <strong>0 libertades</strong>{' '}
-                    (0 puntos sin refutar). En los ecos miméticos, coteja su <code className="font-mono">originId</code>{' '}
-                    para no contar dos veces la misma fuente.
+                    No resuelves el cerco en solitario: pásale a <strong>Mariane</strong> pruebas verificadas del cuaderno
+                    para que cierre cada afirmación en <strong>0 libertades</strong>. Cada movimiento activa a la vez la
+                    réplica de Miniyo.v2 y el <strong>prompt de Mariane</strong> pidiéndote el siguiente paso.
                   </p>
                 </div>
 
@@ -2120,10 +2149,10 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
                                 }`}
                               >
                                 {alreadyApplied
-                                  ? `✓ ${ev.code}`
+                                  ? `✓ Mariane aplicó ${ev.code}`
                                   : ev.mimetic
                                     ? `Eco ${ev.code} (no sustituye recibo)`
-                                    : `Rodear con ${ev.code}`}
+                                    : `Pasar ${ev.code} a Mariane`}
                               </button>
                             );
                           })}
@@ -2135,7 +2164,7 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
                               className="inline-flex items-center gap-1.5 rounded-lg border border-amber-700/60 bg-amber-600/15 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-600/25 dark:text-amber-200"
                             >
                               <ShieldCheck className="h-3.5 w-3.5" />
-                              <span>Cotejar originId (sin doble conteo)</span>
+                              <span>Pedir a Mariane cotejar originId</span>
                             </button>
                           )}
 
@@ -2146,7 +2175,7 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
                               className="inline-flex items-center gap-1.5 rounded-lg border border-rose-600/50 bg-rose-600/15 px-3 py-1.5 text-xs font-semibold text-rose-900 hover:bg-rose-600/25 dark:text-rose-200"
                             >
                               <Scissors className="h-3.5 w-3.5" />
-                              <span>Abrir chat de poda con Miniyo.v2</span>
+                              <span>Ayudar a Mariane a pactar poda</span>
                             </button>
                           )}
 
@@ -2356,30 +2385,134 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
                 </div>
               )}
 
-              {/* Recent Mimetic Reactions Log */}
-              {session.mimeticReactions.length > 0 && (
-                <div className="mt-4 space-y-2">
-                  <div className={`text-[11px] font-semibold uppercase tracking-widest ${theme.textSecondary}`}>
-                    Últimas reacciones miméticas de Miniyo.v2
-                  </div>
-                  {session.mimeticReactions.slice(0, 3).map((rx) => (
-                    <div
-                      key={rx.id}
-                      className={`rounded-lg border px-3.5 py-2.5 text-xs ${theme.cardBorder} ${theme.subtleBg}`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] opacity-75">
-                        <span>
-                          {rx.timestamp} · {rx.playerAction}
-                        </span>
-                        <span>
-                          {rx.variablesDelta >= 0 ? `+${rx.variablesDelta}` : rx.variablesDelta} vars
+              {/* Pulso en dos voces: Prompt interactivo de Mariane ↔ Reacciones miméticas de Miniyo.v2 */}
+              <div className="mt-5 grid gap-4 xl:grid-cols-12">
+                {latestMarianeStep && (
+                  <div
+                    className={`rounded-xl border p-4 xl:col-span-7 ${
+                      isDarkTheme
+                        ? 'border-emerald-500/40 bg-emerald-950/30'
+                        : 'border-emerald-800/30 bg-emerald-50/75'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-700/20 pb-2">
+                      <div className="flex items-center gap-2">
+                        <Terminal className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-300" />
+                        <span className="font-mono text-xs font-semibold text-emerald-900 dark:text-emerald-200">
+                          {latestMarianeStep.promptHandle || `mariane@cerco:${BRANCH_META[session.activeBranch].shortCode}$`}
                         </span>
                       </div>
-                      <p className="mt-1 font-serif text-sm italic">«{rx.miniyoLine}»</p>
+                      <span className={`font-mono text-[11px] ${theme.textSecondary}`}>
+                        {latestMarianeStep.timestamp} ·{' '}
+                        {marianeEnrichingId === latestMarianeStep.id
+                          ? 'Gemma (:17001) respondiendo...'
+                          : latestMarianeStep.source === 'local_gemma'
+                            ? 'Gemma 3 12B (:17001)'
+                            : 'Guion local'}
+                      </span>
                     </div>
-                  ))}
-                </div>
-              )}
+
+                    <div className={`mt-2 text-[11px] font-medium ${theme.textSecondary}`}>
+                      Respuesta de Mariane tras: <span className="font-semibold">{latestMarianeStep.stepTrigger}</span>
+                    </div>
+
+                    <h3 className="mt-1 font-serif text-base font-semibold">{latestMarianeStep.headline}</h3>
+                    <p className={`mt-1 text-sm leading-relaxed ${theme.textPrimary}`}>{latestMarianeStep.message}</p>
+
+                    {/* Active Prompt Line asking player(s) to guide Mariane */}
+                    <div
+                      className={`mt-3 rounded-lg border px-3 py-2.5 font-mono text-xs leading-relaxed ${
+                        isDarkTheme
+                          ? 'border-emerald-400/35 bg-stone-950/75 text-emerald-200'
+                          : 'border-emerald-800/25 bg-white/90 text-emerald-950'
+                      }`}
+                    >
+                      <span className="mr-1.5 font-bold text-emerald-600 dark:text-emerald-400">❯</span>
+                      <span>
+                        {latestMarianeStep.promptQuestion ||
+                          '¿Qué prueba del cuaderno me pasas ahora o qué afirmación quieres que coteje?'}
+                      </span>
+                    </div>
+
+                    {/* Direct interactive prompt input to help/guide Mariane right inside the Cerco */}
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void askMarianeDirectly(marianeQuickReply);
+                      }}
+                      className="mt-2.5 flex gap-2"
+                    >
+                      <div
+                        className={`flex flex-1 items-center gap-2 rounded-lg border px-3 py-1.5 ${
+                          isDarkTheme
+                            ? 'border-emerald-500/35 bg-stone-950/70'
+                            : 'border-emerald-800/25 bg-white'
+                        }`}
+                      >
+                        <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">❯</span>
+                        <input
+                          type="text"
+                          value={marianeQuickReply}
+                          onChange={(e) => setMarianeQuickReply(e.target.value)}
+                          placeholder="Responde al prompt de Mariane para guiar su siguiente movimiento..."
+                          className="w-full bg-transparent text-xs focus:outline-none"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={marianeReplyBusy || !marianeQuickReply.trim()}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-800 px-3 py-1.5 text-xs font-semibold text-emerald-50 hover:bg-emerald-700 disabled:opacity-45"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        <span>Guiar</span>
+                      </button>
+                    </form>
+
+                    {latestMarianeStep.suggestedActions.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {latestMarianeStep.suggestedActions.map((act, idx) => (
+                          <button
+                            key={`cerco_${act.id}`}
+                            type="button"
+                            onClick={() => handleExecuteMarianeAction(act)}
+                            className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                              idx === 0
+                                ? 'bg-stone-900 text-amber-50 hover:bg-stone-800'
+                                : `border ${theme.cardBorder} ${theme.cardBg} hover:border-emerald-700`
+                            }`}
+                          >
+                            {act.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {session.mimeticReactions.length > 0 && (
+                  <div className="space-y-2 xl:col-span-5">
+                    <div className={`text-[11px] font-semibold uppercase tracking-widest ${theme.textSecondary}`}>
+                      Réplicas miméticas de Miniyo.v2
+                    </div>
+                    {session.mimeticReactions.slice(0, 3).map((rx) => (
+                      <div
+                        key={rx.id}
+                        className={`rounded-lg border px-3.5 py-2.5 text-xs ${theme.cardBorder} ${theme.subtleBg}`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] opacity-75">
+                          <span>
+                            {rx.timestamp} · {rx.playerAction}
+                          </span>
+                          <span>
+                            {rx.variablesDelta >= 0 ? `+${rx.variablesDelta}` : rx.variablesDelta} vars
+                          </span>
+                        </div>
+                        <p className="mt-1 font-serif text-sm italic">«{rx.miniyoLine}»</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </section>
           </div>
 
@@ -2446,6 +2579,19 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
                   <div>
                     <div className="font-serif text-base font-semibold">{latestMarianeStep.headline}</div>
                     <p className={`mt-1 text-sm leading-relaxed ${theme.textPrimary}`}>{latestMarianeStep.message}</p>
+                    <div
+                      className={`mt-2 rounded-lg border px-2.5 py-2 font-mono text-[11px] leading-relaxed ${
+                        isDarkTheme
+                          ? 'border-emerald-400/30 bg-emerald-950/30 text-emerald-200'
+                          : 'border-emerald-800/20 bg-emerald-50/70 text-emerald-950'
+                      }`}
+                    >
+                      <span className="mr-1 font-bold text-emerald-600 dark:text-emerald-400">❯</span>
+                      <span>
+                        {latestMarianeStep.promptQuestion ||
+                          '¿Qué prueba o indicación me das para este paso?'}
+                      </span>
+                    </div>
                     <div className={`mt-1 text-[11px] ${theme.textSecondary}`}>
                       Tras: {latestMarianeStep.stepTrigger}
                     </div>
@@ -2499,7 +2645,7 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
                   type="text"
                   value={marianeQuickReply}
                   onChange={(e) => setMarianeQuickReply(e.target.value)}
-                  placeholder="Responde o pregunta a Mariane sobre este paso..."
+                  placeholder="Ayuda o indica a Mariane qué revisar en este paso..."
                   className={`flex-1 rounded-lg border px-3 py-2 text-xs ${theme.cardBorder} ${theme.subtleBg}`}
                 />
                 <button

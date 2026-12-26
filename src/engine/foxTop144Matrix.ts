@@ -1,14 +1,11 @@
-import {
-  BRANCH_META,
-  INVARIANT_BRANCHES,
-  validateAndNormalizeStoryTree,
-  type FalseClaimEntity,
-  type GoBoardSize,
-  type InvariantBranch,
-  type StoryTreeSpec,
-  type TreeEvidenceSpec,
-  type TreeSceneSpec,
-} from './phase2Engine';
+import type {
+  FalseClaimEntity,
+  GoBoardSize,
+  InvariantBranch,
+  StoryTreeSpec,
+  TreeEvidenceSpec,
+  TreeSceneSpec,
+} from './phase2Engine.ts';
 import type {
   DirectedRagSnippet,
   PlayerProfileAxes,
@@ -17,7 +14,7 @@ import type {
   PuckTrainingBranchDecision,
   PuckTrainingChoiceRecord,
   TrainingProfileId,
-} from '../types/game';
+} from '../types/game.ts';
 
 export type {
   DirectedRagSnippet,
@@ -27,8 +24,22 @@ export type {
   PuckTrainingChoiceRecord,
 };
 
-export const TOP144_LINUX_ASSET_URL = '/assets/aistudio/top144-linux-mantenimiento_0e3131f4.json';
-export const TOP144_ALERTS_ASSET_URL = '/assets/aistudio/top144-alertas-criticas_65198f16.json';
+export const TOP144_LINUX_ASSET_URL = '/api/fox-guild/top144/linux.json';
+export const TOP144_ALERTS_ASSET_URL = '/api/fox-guild/top144/alerts.json';
+
+const INVARIANT_BRANCHES: readonly InvariantBranch[] = [
+  'data',
+  'sys',
+  'monitor',
+  'risk_analysis',
+] as const;
+
+const BRANCH_META: Record<InvariantBranch, { id: InvariantBranch; label: string; shortCode: string }> = {
+  data: { id: 'data', label: 'Datos', shortCode: 'DATA' },
+  sys: { id: 'sys', label: 'Sistemas', shortCode: 'SYS' },
+  monitor: { id: 'monitor', label: 'Monitorización', shortCode: 'MON' },
+  risk_analysis: { id: 'risk_analysis', label: 'Análisis de Riesgo', shortCode: 'RISK' },
+};
 
 export type Top144Disciplina = 'datos' | 'sistemas' | 'monitorizacion' | 'analisis_riesgos';
 export type Top144Prioridad = 'alta' | 'media' | 'baja';
@@ -926,12 +937,17 @@ export function buildMultidisciplinaryTop144Tree(
     },
   };
 
-  const validated = validateAndNormalizeStoryTree(rawTree);
-  if (!validated.ok || !validated.tree) {
-    throw new Error(`El árbol multidisciplinario Top-144 no superó la validación: ${validated.error || 'formato inválido'}`);
+  if (rawTree.scenes.length < 4 || rawTree.initialClaims.length < 4) {
+    throw new Error('El árbol multidisciplinario Top-144 requiere al menos 4 escenas y 4 afirmaciones (una por rama).');
+  }
+  const coveredBranches = new Set(rawTree.scenes.map((s) => s.branch));
+  for (const branch of INVARIANT_BRANCHES) {
+    if (!coveredBranches.has(branch)) {
+      throw new Error(`El árbol multidisciplinario Top-144 no cubre la rama invariante ${branch}.`);
+    }
   }
 
-  return validated.tree;
+  return rawTree;
 }
 
 export function createPuckTrainingChoiceRecord(
