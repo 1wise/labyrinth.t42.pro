@@ -91,6 +91,11 @@ export interface CaseToLabSyncEvent {
   branch?: InvariantBranch;
   evidenceCodes?: string[];
   completedBranchesCount: number;
+  top144Quartet?: StoryTreeSpec['despachoMeta'] extends infer D
+    ? D extends { top144Quartet?: infer Q }
+      ? Q
+      : never
+    : never;
 }
 
 export interface Phase2GoViewProps {
@@ -758,9 +763,14 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
   }, [session.playMode, session.roomCode, session.assignedBranch]);
 
   // Handlers
-  const notifyLabSync = (nextState: Phase2SessionState, actionSummary: string, branch?: InvariantBranch) => {
+  const notifyLabSync = (
+    nextState: Phase2SessionState,
+    actionSummary: string,
+    branch?: InvariantBranch,
+    overrideExtraTrees?: Record<string, StoryTreeSpec>,
+  ) => {
     if (!onSyncCaseProgressToLab) return;
-    const tree = getTreeById(nextState.treeId, extraTrees);
+    const tree = getTreeById(nextState.treeId, overrideExtraTrees || extraTrees);
     const doneCount = computeBranchProgress(nextState, tree).filter((b) => b.completed).length;
     onSyncCaseProgressToLab({
       treeId: tree.id,
@@ -769,6 +779,7 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
       branch,
       evidenceCodes: nextState.seenEvidenceIds,
       completedBranchesCount: doneCount,
+      top144Quartet: tree.despachoMeta?.top144Quartet,
     });
   };
 
@@ -2869,6 +2880,9 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
         open={mamaCentralOpen}
         onClose={() => setMamaCentralOpen(false)}
         existingTrees={{ ...BUILTIN_STORY_TREES, ...extraTrees }}
+        playerAxes={labState?.livingBook.profileAxes}
+        trainingProfile={labState?.trainingProfile}
+        recordedPuckChoices={labState?.puckTrainingChoices ?? []}
         onOpenTreeInConsole={(tree, recommendedBoardSize = 9, customNotice) => {
           const nextExtra = { ...extraTrees, [tree.id]: tree };
           setExtraTrees(nextExtra);
@@ -2891,7 +2905,14 @@ export const Phase2GoView: React.FC<Phase2GoViewProps> = ({
               `Expediente «${tree.title}» cargado en la consola unificada (/subroot + Mesa de Cerco).`,
           });
           setBranchFilter(nextSession.playMode === 'multiplayer_tab' ? nextSession.assignedBranch : 'all');
-          notifyLabSync(nextSession, `Mama Office / Central abierto (${tree.title})`, nextSession.activeBranch);
+          notifyLabSync(
+            nextSession,
+            tree.despachoMeta?.top144Quartet
+              ? `Árbol formativo de Puck abierto (${tree.despachoMeta.top144Quartet.seed})`
+              : `Mama Office / Central abierto (${tree.title})`,
+            tree.despachoMeta?.top144Quartet?.focusBranch || nextSession.activeBranch,
+            nextExtra,
+          );
         }}
       />
 

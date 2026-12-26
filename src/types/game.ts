@@ -546,6 +546,55 @@ export interface DailyChronicleRecord {
   recordedAt: string;
 }
 
+export type PuckSelectionMode = 'puck_directed' | 'cohort' | 'manual';
+
+export interface DirectedRagSnippet {
+  id: string;
+  corpusId: string;
+  sourceId: string;
+  heading: string;
+  subdomain: string;
+  score: number;
+  excerpt: string;
+}
+
+export interface PuckTrainingBranchDecision {
+  timestamp: string;
+  branch: 'data' | 'sys' | 'monitor' | 'risk_analysis';
+  action: string;
+  summary: string;
+  evidenceCodes?: string[];
+}
+
+export interface PuckQuartetCompactBranchMeta {
+  linuxCode: string;
+  linuxName: string;
+  estadoMantenimiento: string;
+  busFactor: number;
+  planSucesion: string;
+  alertCode: string;
+  alertTitle: string;
+  prioridad: 'alta' | 'media' | 'baja';
+}
+
+export interface PuckTrainingChoiceRecord {
+  id: string;
+  recordedAt: string;
+  treeId: string;
+  treeTitle: string;
+  seed: string;
+  cohortIndex: number;
+  selectionMode: PuckSelectionMode;
+  focusBranch: 'data' | 'sys' | 'monitor' | 'risk_analysis';
+  rationale: string;
+  quartetCodes: Record<'data' | 'sys' | 'monitor' | 'risk_analysis', PuckQuartetCompactBranchMeta>;
+  directedRagQueries: string[];
+  directedRagCitations: DirectedRagSnippet[];
+  branchDecisions: PuckTrainingBranchDecision[];
+  completedBranchesCount: number;
+  status: 'en_curso' | 'completado';
+}
+
 export interface GameState {
   sessionId: string;
   mode: GameMode;
@@ -573,6 +622,8 @@ export interface GameState {
   generatedImagesCount: number;
   /** Libro vivo en miniyo.v2: reescritura en cada jugada, Tres Tomos y perfil del jugador */
   livingBook: LivingBookState;
+  /** Registro persistente de elecciones multidisciplinarias propuestas por el árbol formativo de Puck (144×144) */
+  puckTrainingChoices: PuckTrainingChoiceRecord[];
   /** Protagonista Zorro guiado por el usuario o el equipo sobre el motor SSH miniyo.v2 */
   foxCompanion: FoxCompanionState;
   /** Ciclo de Ronda Perfecta de 42 horas (incluye 1 hora preliminar iPXE / Caza del zorro) */

@@ -40,6 +40,7 @@ import { STORY_BLUEPRINT } from './data/storyBlueprint';
 import {
   applyLivingBookRewrite,
   createInitialLivingBook,
+  upsertPuckTrainingChoiceInLedger,
 } from './engine/livingLabyrinth';
 import {
   advanceRound42,
@@ -206,6 +207,7 @@ function createInitialState(): GameState {
       guidedMovesCount: 0,
     },
     livingBook: createInitialLivingBook(),
+    puckTrainingChoices: [],
     round42: createInitialRound42(),
     expedition: createInitialExpedition(1),
     closedChronicles: [],
@@ -378,6 +380,7 @@ function loadSavedState(): { state: GameState; exists: boolean } {
             ...(parsed.livingBook?.profileAxes ?? {}),
           },
         },
+        puckTrainingChoices: Array.isArray(parsed.puckTrainingChoices) ? parsed.puckTrainingChoices : [],
         round42: { ...fresh.round42, ...parsed.round42 },
         expedition: { ...fresh.expedition, ...parsed.expedition },
         parteAusencia: { ...fresh.parteAusencia, ...parsed.parteAusencia },
@@ -2142,6 +2145,24 @@ export function App() {
           guidance: t.guidance,
           reply: t.reply,
         })),
+        puckTrainingContext: (() => {
+          const latest = state.puckTrainingChoices[state.puckTrainingChoices.length - 1];
+          if (!latest) return undefined;
+          const q = latest.quartetCodes;
+          return [
+            `[ÁRBOL FORMATIVO ACTIVO DE PUCK · ${latest.seed} (${latest.completedBranchesCount}/4 ramas)]`,
+            `Foco: ${latest.focusBranch} · ${latest.rationale}`,
+            `DATA=${q.data.linuxCode}/${q.data.alertCode} · SYS=${q.sys.linuxCode}/${q.sys.alertCode} · MON=${q.monitor.linuxCode}/${q.monitor.alertCode} · RISK=${q.risk_analysis.linuxCode}/${q.risk_analysis.alertCode}`,
+            ...(latest.directedRagCitations.length > 0
+              ? [
+                  `RAG dirigido: ${latest.directedRagCitations
+                    .slice(0, 3)
+                    .map((c) => `${c.heading}: ${c.excerpt.slice(0, 110)}`)
+                    .join(' | ')}`,
+                ]
+              : []),
+          ].join('\n');
+        })(),
       });
 
       const data = res.data;
@@ -3202,27 +3223,67 @@ export function App() {
                 const mergedProofs = Array.from(
                   new Set([...prev.expedition.independentProofsRead, ...validGuardiaCodes]),
                 );
+                const nextPuckChoices = upsertPuckTrainingChoiceInLedger(prev.puckTrainingChoices, event);
+                const isPuckTop144 =
+                  Boolean(event.top144Quartet) ||
+                  nextPuckChoices.some((item) => item.treeId === event.treeId);
+                const qMeta = event.top144Quartet;
+                const quartetTag = qMeta
+                  ? ` [${qMeta.quartetCodes.data.linuxCode}·${qMeta.quartetCodes.sys.linuxCode}·${qMeta.quartetCodes.monitor.linuxCode}·${qMeta.quartetCodes.risk_analysis.linuxCode}]`
+                  : '';
                 const syncLine = {
                   id: `mesa_sync_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
                   type: 'clue' as const,
-                  text: `[Mesa de Cerco · ${EI_GO_RELEASE}] ${event.treeTitle}: ${event.actionSummary} (${event.completedBranchesCount}/4 ramas cerradas).`,
+                  text: `[Mesa de Cerco · ${EI_GO_RELEASE}] ${event.treeTitle}${quartetTag}: ${event.actionSummary} (${event.completedBranchesCount}/4 ramas cerradas).`,
                 };
+                const branchDeltas =
+                  event.branch === 'sys'
+                    ? { tecnica: +2, verificacion: +1 }
+                    : event.branch === 'data'
+                      ? { verificacion: +2, observacion: +1 }
+                      : event.branch === 'monitor'
+                        ? { observacion: +2, prudencia: +1 }
+                        : event.branch === 'risk_analysis'
+                          ? { prudencia: +2, autonomia: +1 }
+                          : { verificacion: +1, observacion: +1 };
+                const nextAuditLog = isPuckTop144
+                  ? [
+                      ...prev.eventAuditLog.slice(-119),
+                      {
+                        id: `puck_top144_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                        timestamp: nowHHMM(),
+                        phase: 'Fase II' as const,
+                        actor: 'Puck · Árbol 144×144',
+                        action: `${event.treeTitle}${quartetTag}`,
+                        consequence: `${event.actionSummary} (${event.completedBranchesCount}/4 ramas · guardado en libro y ficha)`,
+                      },
+                    ]
+                  : prev.eventAuditLog;
+
                 return {
                   ...prev,
                   expedition: {
                     ...prev.expedition,
                     independentProofsRead: mergedProofs,
                   },
+                  puckTrainingChoices: nextPuckChoices,
+                  eventAuditLog: nextAuditLog,
                   terminalLines: [...prev.terminalLines.slice(-140), syncLine],
                   livingBook: applyLivingBookRewrite(prev.livingBook, {
                     tome: 2,
                     location: prev.cwd,
-                    action: `mesa_cerco:${event.treeId}`,
-                    rewriteEffect: `${event.treeTitle} · ${event.actionSummary} (${event.completedBranchesCount}/4 ramas).`,
-                    stanza: `En el caso «${event.treeTitle}», ${event.actionSummary}. El cuaderno registra ${mergedProofs.join(', ') || 'nuevos indicios'} mientras Mariane mantiene el cerco.`,
-                    deltas: { verificacion: +1, observacion: +1 },
+                    action: isPuckTop144
+                      ? `arbol_puck_144:${event.branch || qMeta?.focusBranch || 'multidisciplinar'}`
+                      : `mesa_cerco:${event.treeId}`,
+                    rewriteEffect: `${event.treeTitle}${quartetTag} · ${event.actionSummary} (${event.completedBranchesCount}/4 ramas).`,
+                    stanza: isPuckTop144
+                      ? `En el árbol formativo de Puck «${event.treeTitle}»${quartetTag}, ${event.actionSummary}. La elección queda inscrita en el Tomo II y en tu ficha de Fox Malapinta.`
+                      : `En el caso «${event.treeTitle}», ${event.actionSummary}. El cuaderno registra ${mergedProofs.join(', ') || 'nuevos indicios'} mientras Mariane mantiene el cerco.`,
+                    deltas: branchDeltas,
                     dayNumber: prev.expedition.dayNumber,
-                    engineLabel: `Mesa de Cerco ${EI_GO_RELEASE}`,
+                    engineLabel: isPuckTop144
+                      ? 'Puck · Árbol 144×144 (Fox Malapinta)'
+                      : `Mesa de Cerco ${EI_GO_RELEASE}`,
                   }),
                 };
               });

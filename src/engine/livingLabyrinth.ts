@@ -1,8 +1,12 @@
 import { formatFoxPassportSummary } from '../data/foxCoordination';
 import type {
+  DirectedRagSnippet,
   GameState,
   LivingBookState,
   PlayerProfileAxes,
+  PuckQuartetCompactBranchMeta,
+  PuckSelectionMode,
+  PuckTrainingChoiceRecord,
   TomeRewriteEntry,
 } from '../types/game';
 
@@ -550,6 +554,29 @@ export function renderTrilogyMarkdown(state: GameState): string {
     ``,
     formatEntries(report.tomo3.entries),
     ``,
+    ...(Array.isArray(state.puckTrainingChoices) && state.puckTrainingChoices.length > 0
+      ? [
+          `---`,
+          ``,
+          `## Árboles formativos multidisciplinarios de Puck (Matriz 144×144 · Fox Malapinta)`,
+          ``,
+          ...state.puckTrainingChoices.flatMap((rec) => [
+            `### ${rec.treeTitle} (${rec.seed} · ${rec.status === 'completado' ? 'Completado' : `${rec.completedBranchesCount}/4 ramas`})`,
+            `- **Criterio de Puck:** ${rec.rationale}`,
+            `- **Datos:** \`${rec.quartetCodes.data.linuxCode}\` (${rec.quartetCodes.data.linuxName}, BF=${rec.quartetCodes.data.busFactor}) + \`${rec.quartetCodes.data.alertCode}\` (${rec.quartetCodes.data.prioridad})`,
+            `- **Sistemas:** \`${rec.quartetCodes.sys.linuxCode}\` (${rec.quartetCodes.sys.linuxName}, BF=${rec.quartetCodes.sys.busFactor}) + \`${rec.quartetCodes.sys.alertCode}\` (${rec.quartetCodes.sys.prioridad})`,
+            `- **Monitorización:** \`${rec.quartetCodes.monitor.linuxCode}\` (${rec.quartetCodes.monitor.linuxName}, BF=${rec.quartetCodes.monitor.busFactor}) + \`${rec.quartetCodes.monitor.alertCode}\` (${rec.quartetCodes.monitor.prioridad})`,
+            `- **Análisis de Riesgos:** \`${rec.quartetCodes.risk_analysis.linuxCode}\` (${rec.quartetCodes.risk_analysis.linuxName}, BF=${rec.quartetCodes.risk_analysis.busFactor}) + \`${rec.quartetCodes.risk_analysis.alertCode}\` (${rec.quartetCodes.risk_analysis.prioridad})`,
+            ...(rec.branchDecisions.length > 0
+              ? [
+                  `- **Elecciones registradas (${rec.branchDecisions.length}):**`,
+                  ...rec.branchDecisions.map((d) => `  - [${d.branch}] ${d.summary}`),
+                ]
+              : []),
+            ``,
+          ]),
+        ]
+      : []),
   ].join('\n');
 }
 
@@ -632,8 +659,143 @@ export function renderTrilogyHtml(state: GameState): string {
     <p class="muted">${escapeHtml(report.tomo3.summary)}</p>
     ${renderList(report.tomo3.entries)}
   </section>
+  ${
+    Array.isArray(state.puckTrainingChoices) && state.puckTrainingChoices.length > 0
+      ? `<section class="card">
+    <h2>Árbol formativo multidisciplinario de Puck (Matriz 144×144 · Fox Malapinta)</h2>
+    <p class="muted">${state.puckTrainingChoices.length} árbol(es) formativo(s) registrado(s) en tu libro y ficha de jugador.</p>
+    ${state.puckTrainingChoices
+      .map(
+        (rec) => `<div class="axis" style="margin-top:12px">
+      <strong>${escapeHtml(rec.treeTitle)}</strong> · <code>${escapeHtml(rec.seed)}</code> (${rec.completedBranchesCount}/4 ramas)
+      <p class="muted">${escapeHtml(rec.rationale)}</p>
+      <p>
+        <code>${escapeHtml(rec.quartetCodes.data.linuxCode)}</code>/${escapeHtml(rec.quartetCodes.data.alertCode)} ·
+        <code>${escapeHtml(rec.quartetCodes.sys.linuxCode)}</code>/${escapeHtml(rec.quartetCodes.sys.alertCode)} ·
+        <code>${escapeHtml(rec.quartetCodes.monitor.linuxCode)}</code>/${escapeHtml(rec.quartetCodes.monitor.alertCode)} ·
+        <code>${escapeHtml(rec.quartetCodes.risk_analysis.linuxCode)}</code>/${escapeHtml(rec.quartetCodes.risk_analysis.alertCode)}
+      </p>
+      ${
+        rec.branchDecisions.length > 0
+          ? `<ol>${rec.branchDecisions
+              .map((d) => `<li><code>${escapeHtml(d.branch)}</code> — ${escapeHtml(d.summary)}</li>`)
+              .join('')}</ol>`
+          : ''
+      }
+    </div>`,
+      )
+      .join('')}
+  </section>`
+      : ''
+  }
 </body>
 </html>`;
+}
+
+export interface UpsertPuckTrainingSyncInput {
+  treeId: string;
+  treeTitle: string;
+  actionSummary: string;
+  branch?: 'data' | 'sys' | 'monitor' | 'risk_analysis';
+  evidenceCodes?: string[];
+  completedBranchesCount: number;
+  top144Quartet?: {
+    seed: string;
+    cohortIndex: number;
+    selectionMode: PuckSelectionMode;
+    focusBranch: 'data' | 'sys' | 'monitor' | 'risk_analysis';
+    rationale: string;
+    quartetCodes: Record<'data' | 'sys' | 'monitor' | 'risk_analysis', PuckQuartetCompactBranchMeta>;
+    directedRagQueries: string[];
+    directedRagCitations: DirectedRagSnippet[];
+  };
+}
+
+/**
+ * Registra o actualiza de forma inmutable en la ficha del jugador las elecciones
+ * realizadas sobre un árbol formativo multidisciplinario propuesto por Puck (144×144).
+ */
+export function upsertPuckTrainingChoiceInLedger(
+  existing: PuckTrainingChoiceRecord[] | undefined,
+  event: UpsertPuckTrainingSyncInput,
+): PuckTrainingChoiceRecord[] {
+  const list = Array.isArray(existing) ? existing : [];
+  const existingIdx = list.findIndex((item) => item.treeId === event.treeId);
+  const nowIso = new Date().toISOString();
+  const branch: 'data' | 'sys' | 'monitor' | 'risk_analysis' =
+    event.branch || event.top144Quartet?.focusBranch || 'sys';
+
+  if (existingIdx >= 0) {
+    const prev = list[existingIdx];
+    const nextCompleted = Math.max(prev.completedBranchesCount, event.completedBranchesCount);
+    const nextStatus: 'en_curso' | 'completado' = nextCompleted >= 4 ? 'completado' : prev.status;
+    const lastDecision = prev.branchDecisions[prev.branchDecisions.length - 1];
+    const isDuplicateAction =
+      lastDecision &&
+      lastDecision.branch === branch &&
+      lastDecision.summary === event.actionSummary;
+
+    const nextDecisions = isDuplicateAction
+      ? prev.branchDecisions
+      : [
+          ...prev.branchDecisions.slice(-23),
+          {
+            timestamp: nowIso,
+            branch,
+            action: `mesa_cerco:${branch}`,
+            summary: event.actionSummary,
+            ...(event.evidenceCodes && event.evidenceCodes.length > 0
+              ? { evidenceCodes: [...event.evidenceCodes].slice(0, 8) }
+              : {}),
+          },
+        ];
+
+    const updated: PuckTrainingChoiceRecord = {
+      ...prev,
+      completedBranchesCount: nextCompleted,
+      status: nextStatus,
+      branchDecisions: nextDecisions,
+    };
+
+    const copy = [...list];
+    copy[existingIdx] = updated;
+    return copy;
+  }
+
+  if (!event.top144Quartet) {
+    return list;
+  }
+
+  const q = event.top144Quartet;
+  const fresh: PuckTrainingChoiceRecord = {
+    id: `puck_tree_${q.seed.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${Date.now().toString(36)}`,
+    recordedAt: nowIso,
+    treeId: event.treeId,
+    treeTitle: event.treeTitle,
+    seed: q.seed,
+    cohortIndex: q.cohortIndex,
+    selectionMode: q.selectionMode,
+    focusBranch: q.focusBranch,
+    rationale: q.rationale,
+    quartetCodes: q.quartetCodes,
+    directedRagQueries: q.directedRagQueries || [],
+    directedRagCitations: (q.directedRagCitations || []).slice(0, 6),
+    branchDecisions: [
+      {
+        timestamp: nowIso,
+        branch,
+        action: `select_quartet:${q.selectionMode}`,
+        summary: event.actionSummary,
+        ...(event.evidenceCodes && event.evidenceCodes.length > 0
+          ? { evidenceCodes: [...event.evidenceCodes].slice(0, 8) }
+          : {}),
+      },
+    ],
+    completedBranchesCount: event.completedBranchesCount,
+    status: event.completedBranchesCount >= 4 ? 'completado' : 'en_curso',
+  };
+
+  return [...list.slice(-35), fresh];
 }
 
 export interface GuildProtocolProfileV2 {
@@ -676,6 +838,13 @@ export interface GuildProtocolProfileV2 {
     independentProofsVerified: number;
     marginDisciplineScore: number;
     imitationTrapResisted: boolean;
+  };
+  puckTrainingTree: {
+    totalTreesChosen: number;
+    completedTreesCount: number;
+    uniqueLinuxPiecesCount: number;
+    uniqueCriticalAlertsCount: number;
+    choices: PuckTrainingChoiceRecord[];
   };
   recruitmentAssessment: {
     readinessTier:
@@ -835,6 +1004,23 @@ export function buildGuildProtocolProfileV2(state: GameState): GuildProtocolProf
       Math.floor(p1h.tabSwitches / 2)
     : 0;
 
+  const puckChoices = Array.isArray(state.puckTrainingChoices) ? state.puckTrainingChoices : [];
+  const uniqueLinuxSet = new Set<string>();
+  const uniqueAlertsSet = new Set<string>();
+  let completedPuckTrees = 0;
+  for (const ch of puckChoices) {
+    if (ch.status === 'completado' || ch.completedBranchesCount >= 4) completedPuckTrees += 1;
+    for (const b of ['data', 'sys', 'monitor', 'risk_analysis'] as const) {
+      if (ch.quartetCodes?.[b]?.linuxCode) uniqueLinuxSet.add(ch.quartetCodes[b].linuxCode);
+      if (ch.quartetCodes?.[b]?.alertCode) uniqueAlertsSet.add(ch.quartetCodes[b].alertCode);
+    }
+  }
+  if (puckChoices.length > 0) {
+    strengths.push(
+      `${puckChoices.length} árbol(es) formativo(s) multidisciplinario(s) de Puck registrados (${uniqueLinuxSet.size} piezas Linux · ${uniqueAlertsSet.size} alertas críticas).`,
+    );
+  }
+
   return {
     schema: 'fox-malapinta-guild-profile/v2',
     protocolVersion: '2.0',
@@ -876,6 +1062,13 @@ export function buildGuildProtocolProfileV2(state: GameState): GuildProtocolProf
       independentProofsVerified,
       marginDisciplineScore,
       imitationTrapResisted,
+    },
+    puckTrainingTree: {
+      totalTreesChosen: puckChoices.length,
+      completedTreesCount: completedPuckTrees,
+      uniqueLinuxPiecesCount: uniqueLinuxSet.size,
+      uniqueCriticalAlertsCount: uniqueAlertsSet.size,
+      choices: puckChoices,
     },
     recruitmentAssessment: {
       readinessTier,

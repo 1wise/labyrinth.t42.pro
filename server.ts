@@ -33,6 +33,29 @@ import {
   resolveStructuredOrLocalFallback,
   type NarrativeRejectReason,
 } from './src/server/narrativeFinalOnly.ts';
+import {
+  TOP144_ALERTS_ASSET_URL,
+  TOP144_LINUX_ASSET_URL,
+  buildCohortQuartet,
+  buildCustomQuartet,
+  buildDirectedRagPromptBlock,
+  buildFoxGuildMultidisciplinaryExport,
+  buildMultidisciplinaryTop144Tree,
+  createPuckTrainingChoiceRecord,
+  extractDirectedRagQueries,
+  proposePuckDirectedQuartet,
+  validateTop144CatalogBundle,
+  type CustomQuartetCodesInput,
+  type DirectedRagSnippet,
+  type PuckSelectionMode,
+  type PuckTrainingChoiceRecord,
+  type PuckTrainingQuartet,
+  type Top144CatalogBundle,
+  type Top144Disciplina,
+  type Top144Prioridad,
+} from './src/engine/foxTop144Matrix.ts';
+import type { GoBoardSize, InvariantBranch } from './src/engine/phase2Engine.ts';
+import type { PlayerProfileAxes, TrainingProfileId } from './src/types/game.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -4083,6 +4106,7 @@ Reglas:
       foxBook?: FoxBookRequestInput;
       profileAxes?: Record<string, number>;
       recentHistory?: Array<{ guidance: string; reply: string }>;
+      puckTrainingContext?: string;
     };
 
     const guidance = (body.guidance || '').trim().slice(0, 360);
@@ -4244,8 +4268,14 @@ Devuelve SOLO JSON: {"reply":"...","observation":"max 85 chars","suggestedComman
     const foxRichBlock = buildRichFoxBookContext(hydratedFoxBook, 950);
     const axesDigest = formatCompactAxesDigest(body.profileAxes);
 
+    const puckDirectedBlock =
+      typeof body.puckTrainingContext === 'string' && body.puckTrainingContext.trim()
+        ? body.puckTrainingContext.trim().slice(0, 1400)
+        : '';
+
     const userContextPrompt = [
       ...(dualRag ? [dualRag.promptBlock] : foxRag?.block ? [foxRag.block] : []),
+      ...(puckDirectedBlock ? [puckDirectedBlock] : []),
       `LIBRO_FOX: ${foxDigest}`,
       ...(foxRichBlock ? [foxRichBlock] : []),
       ...(axesDigest ? [axesDigest] : []),
@@ -8083,6 +8113,304 @@ Contexto de partida: ${sourceContext} · Escala ${boardSize}×${boardSize} · Pr
         paidApiCalled: false,
       },
     });
+  });
+
+  // ── Fox Malapinta · Matriz 144×144 (Piezas Linux + Alertas Críticas) y Árbol Formativo Dirigido de Puck ──
+  let cachedTop144Bundle: Top144CatalogBundle | null = null;
+  const loadTop144CatalogBundle = (): Top144CatalogBundle => {
+    if (cachedTop144Bundle) return cachedTop144Bundle;
+    const linuxPath = path.resolve(
+      __dirname,
+      'public',
+      'assets',
+      'aistudio',
+      'top144-linux-mantenimiento_0e3131f4.json',
+    );
+    const alertsPath = path.resolve(
+      __dirname,
+      'public',
+      'assets',
+      'aistudio',
+      'top144-alertas-criticas_65198f16.json',
+    );
+    const linuxRaw = JSON.parse(fs.readFileSync(linuxPath, 'utf8')) as unknown;
+    const alertsRaw = JSON.parse(fs.readFileSync(alertsPath, 'utf8')) as unknown;
+    cachedTop144Bundle = validateTop144CatalogBundle(linuxRaw, alertsRaw);
+    return cachedTop144Bundle;
+  };
+
+  const retrieveDirectedRagForQuartet = (quartet: PuckTrainingQuartet): DirectedRagSnippet[] => {
+    const queries = extractDirectedRagQueries(quartet);
+    const dedup = new Map<string, DirectedRagSnippet>();
+
+    for (const qry of queries) {
+      try {
+        const res = ragStore.queryDualRag({
+          rag_mod: 'qwen_formacion',
+          qry_txt: qry,
+          top_k: 2,
+          com_flt: 1,
+          inc_cor: 1,
+        });
+        for (const hit of [...(res.chunks || []), ...(res.core_chunks || [])]) {
+          if (!hit || !hit.id) continue;
+          const prev = dedup.get(hit.id);
+          const snippet: DirectedRagSnippet = {
+            id: hit.id,
+            corpusId: hit.corpus_id || res.rag_crp || 'linux_foundation',
+            sourceId: hit.source_id || 'rag_formacion',
+            heading: hit.heading_path || hit.source_file || hit.id,
+            subdomain: hit.subdomain || 'linux',
+            score: Number(hit.score || 0),
+            excerpt: String(hit.text || '').replace(/\s+/g, ' ').trim().slice(0, 260),
+          };
+          if (!prev || snippet.score > prev.score) {
+            dedup.set(hit.id, snippet);
+          }
+        }
+      } catch {
+        // Keep tree generation resilient even if local RAG buckets are empty
+      }
+    }
+
+    return Array.from(dedup.values())
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 4);
+  };
+
+  app.get('/api/fox-guild/top144', (req, res) => {
+    try {
+      const bundle = loadTop144CatalogBundle();
+      const rawDisc = String(req.query.disciplina || '').trim();
+      const disciplinaFilter: Top144Disciplina | null =
+        rawDisc === 'datos' ||
+        rawDisc === 'sistemas' ||
+        rawDisc === 'monitorizacion' ||
+        rawDisc === 'analisis_riesgos'
+          ? rawDisc
+          : null;
+      const rawPrio = String(req.query.prioridad || '').trim();
+      const prioFilter: Top144Prioridad | null =
+        rawPrio === 'alta' || rawPrio === 'media' || rawPrio === 'baja' ? rawPrio : null;
+      const maxBusFactor = req.query.maxBusFactor ? Number(req.query.maxBusFactor) : null;
+      const q = String(req.query.q || '').trim().toLowerCase();
+      const includeItems = String(req.query.includeItems ?? '1') !== '0';
+
+      let piezas = bundle.linux.piezas;
+      let avisos = bundle.alerts.avisos;
+
+      if (disciplinaFilter) {
+        piezas = piezas.filter((p) => p.disciplina === disciplinaFilter);
+        avisos = avisos.filter((a) => a.disciplina === disciplinaFilter);
+      }
+      if (prioFilter) {
+        avisos = avisos.filter((a) => a.prioridadEditorial === prioFilter);
+      }
+      if (maxBusFactor !== null && Number.isFinite(maxBusFactor) && maxBusFactor >= 1 && maxBusFactor <= 5) {
+        piezas = piezas.filter((p) => (p.factorSucesion?.busFactor ?? 5) <= maxBusFactor);
+      }
+      if (q) {
+        piezas = piezas.filter(
+          (p) =>
+            p.codigo.toLowerCase().includes(q) ||
+            p.nombre.toLowerCase().includes(q) ||
+            p.estadoMantenimiento.toLowerCase().includes(q),
+        );
+        avisos = avisos.filter(
+          (a) =>
+            a.codigo.toLowerCase().includes(q) ||
+            a.titulo.toLowerCase().includes(q) ||
+            a.resumen.toLowerCase().includes(q),
+        );
+      }
+
+      res.json({
+        ok: true,
+        assets: {
+          linux: TOP144_LINUX_ASSET_URL,
+          alerts: TOP144_ALERTS_ASSET_URL,
+        },
+        stats: bundle.stats,
+        linuxMeta: {
+          formato: bundle.linux.formato,
+          descripcion: bundle.linux.descripcion,
+          fecha: bundle.linux.fecha,
+          total: bundle.linux.total,
+          distribucion: bundle.linux.distribucion,
+        },
+        alertsMeta: {
+          formato: bundle.alerts.formato,
+          descripcion: bundle.alerts.descripcion,
+          fecha: bundle.alerts.fecha,
+          total: bundle.alerts.total,
+          distribucion: bundle.alerts.distribucion,
+        },
+        filteredCounts: {
+          piezas: piezas.length,
+          avisos: avisos.length,
+        },
+        ...(includeItems ? { piezas, avisos } : {}),
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'No se pudo cargar la matriz 144×144 de Fox Malapinta.',
+      });
+    }
+  });
+
+  app.post('/api/fox-guild/top144/build-tree', (req, res) => {
+    try {
+      const bundle = loadTop144CatalogBundle();
+      const body = (req.body || {}) as {
+        selectionMode?: PuckSelectionMode;
+        cohortIndex?: number;
+        selectedCodes?: CustomQuartetCodesInput;
+        focusBranch?: string;
+        boardSize?: number;
+        opBudget?: number;
+        seed?: string;
+        playerAxes?: Partial<PlayerProfileAxes>;
+        trainingProfile?: TrainingProfileId;
+        previousChoices?: PuckTrainingChoiceRecord[];
+        excludeCohorts?: number[];
+        savePrivateDraft?: boolean;
+        sessionId?: string;
+      };
+
+      const selectionMode: PuckSelectionMode =
+        body.selectionMode === 'cohort' || body.selectionMode === 'manual' ? body.selectionMode : 'puck_directed';
+      const validFocusBranch: InvariantBranch | undefined =
+        body.focusBranch === 'data' ||
+        body.focusBranch === 'sys' ||
+        body.focusBranch === 'monitor' ||
+        body.focusBranch === 'risk_analysis'
+          ? body.focusBranch
+          : undefined;
+      const rawBoard = Number(body.boardSize);
+      const boardSize: GoBoardSize =
+        rawBoard === 5 || rawBoard === 9 || rawBoard === 13 || rawBoard === 19 ? rawBoard : 9;
+      const opBudget = Math.max(10, Math.min(24, Math.round(Number(body.opBudget) || 14)));
+      const cleanSeed =
+        typeof body.seed === 'string' && body.seed.trim() ? body.seed.trim().slice(0, 40) : undefined;
+
+      let quartet: PuckTrainingQuartet;
+      if (selectionMode === 'manual' && body.selectedCodes && typeof body.selectedCodes === 'object') {
+        quartet = buildCustomQuartet(bundle, body.selectedCodes, {
+          focusBranch: validFocusBranch || 'sys',
+          seed: cleanSeed,
+        });
+      } else if (selectionMode === 'cohort') {
+        const cohortNum = Math.max(1, Math.min(bundle.stats.cohortsCount, Math.round(Number(body.cohortIndex) || 1)));
+        quartet = buildCohortQuartet(bundle, cohortNum, {
+          focusBranch: validFocusBranch || 'sys',
+          selectionMode: 'cohort',
+          seed: cleanSeed,
+        });
+      } else {
+        quartet = proposePuckDirectedQuartet(bundle, {
+          playerAxes: body.playerAxes,
+          trainingProfile: body.trainingProfile,
+          previousChoices: Array.isArray(body.previousChoices) ? body.previousChoices.slice(-36) : [],
+          excludeCohorts: Array.isArray(body.excludeCohorts)
+            ? body.excludeCohorts.filter((n): n is number => typeof n === 'number' && Number.isFinite(n))
+            : [],
+          preferredFocusBranch: validFocusBranch,
+          seed: cleanSeed,
+        });
+      }
+
+      const directedRagCitations = retrieveDirectedRagForQuartet(quartet);
+      const directedRagQueries = extractDirectedRagQueries(quartet);
+      const directedRagPromptBlock = buildDirectedRagPromptBlock(quartet, directedRagCitations);
+
+      const tree = buildMultidisciplinaryTop144Tree(quartet, {
+        boardSize,
+        directedRagCitations,
+        opBudget,
+      });
+
+      const choiceRecord = createPuckTrainingChoiceRecord(tree, quartet, directedRagCitations);
+      const foxGuildExport = buildFoxGuildMultidisciplinaryExport(tree, quartet, directedRagCitations);
+
+      let privateDraft:
+        | {
+            visibility: 'private_draft';
+            draftToken: string;
+            expediente: ReturnType<DespachoPrivateStore['saveDraft']>['meta'];
+          }
+        | undefined;
+
+      if (body.savePrivateDraft === true) {
+        const ownerSessionId = String(body.sessionId || 'puck-top144-draft').trim().slice(0, 80);
+        const existingDraftToken = String(req.get('X-T42-Draft-Token') || '').trim();
+        const slug = tree.id.replace(/[^a-z0-9_-]/gi, '-').toLowerCase().slice(0, 64);
+        const markdown = [
+          `# ${tree.title}`,
+          ``,
+          `> ${quartet.rationale}`,
+          ``,
+          `## Cuarteto multidisciplinario (Fox Malapinta 144×144)`,
+          `- **Datos**: ${quartet.pairs.data.linux.codigo} (${quartet.pairs.data.linux.nombre}) + ${quartet.pairs.data.alert.codigo}`,
+          `- **Sistemas**: ${quartet.pairs.sys.linux.codigo} (${quartet.pairs.sys.linux.nombre}) + ${quartet.pairs.sys.alert.codigo}`,
+          `- **Monitorización**: ${quartet.pairs.monitor.linux.codigo} (${quartet.pairs.monitor.linux.nombre}) + ${quartet.pairs.monitor.alert.codigo}`,
+          `- **Análisis de Riesgos**: ${quartet.pairs.risk_analysis.linux.codigo} (${quartet.pairs.risk_analysis.linux.nombre}) + ${quartet.pairs.risk_analysis.alert.codigo}`,
+          ``,
+          `## RAG dirigido (${directedRagCitations.length} fragmentos)`,
+          ...directedRagCitations.map((c) => `- [${c.corpusId}/${c.subdomain}] ${c.heading}: ${c.excerpt}`),
+        ].join('\n');
+
+        const saved = despachoPrivateStore.saveDraft({
+          meta: {
+            id: slug,
+            slug,
+            title: tree.title,
+            subtitle: tree.subtitle,
+            focusBranch: quartet.focusBranch,
+            boardSize,
+            opBudget,
+            authorEngine: 'Puck · Matriz 144×144 (Fox Malapinta)',
+            respondingModel: 'catálogo-dirigido-144x144 + rag_formacion',
+            fallbackUsed: false,
+            paidApiCalled: false,
+            createdAt: new Date().toISOString(),
+            sourceContext: quartet.rationale,
+            ownerSessionId,
+          },
+          tree: tree as unknown as Record<string, unknown>,
+          markdown,
+          ownerDraftToken: existingDraftToken || undefined,
+        });
+
+        privateDraft = {
+          visibility: 'private_draft',
+          draftToken: saved.draftToken,
+          expediente: saved.meta,
+        };
+      }
+
+      res.json({
+        ok: true,
+        tree,
+        quartet,
+        choiceRecord,
+        directedRag: {
+          queries: directedRagQueries,
+          citations: directedRagCitations,
+          promptBlock: directedRagPromptBlock,
+        },
+        foxGuildExport,
+        ...(privateDraft ? { privateDraft } : {}),
+      });
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        error:
+          err instanceof Error
+            ? err.message
+            : 'No se pudo construir el árbol formativo multidisciplinario de Puck.',
+      });
+    }
   });
 
   // ── Contrato de Mama (t42-mama-story-contract-v1): consulta, validación y publicación en public/expedientes ──

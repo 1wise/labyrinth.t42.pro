@@ -288,6 +288,36 @@ export interface StoryTreeDespachoMeta {
     edicion: number;
     motor: string;
   };
+  top144Quartet?: {
+    seed: string;
+    cohortIndex: number;
+    selectionMode: 'puck_directed' | 'cohort' | 'manual';
+    focusBranch: InvariantBranch;
+    rationale: string;
+    quartetCodes: Record<
+      InvariantBranch,
+      {
+        linuxCode: string;
+        linuxName: string;
+        estadoMantenimiento: string;
+        busFactor: number;
+        planSucesion: string;
+        alertCode: string;
+        alertTitle: string;
+        prioridad: 'alta' | 'media' | 'baja';
+      }
+    >;
+    directedRagQueries: string[];
+    directedRagCitations: Array<{
+      id: string;
+      corpusId: string;
+      sourceId: string;
+      heading: string;
+      subdomain: string;
+      score: number;
+      excerpt: string;
+    }>;
+  };
 }
 
 export interface StoryTreeSpec {

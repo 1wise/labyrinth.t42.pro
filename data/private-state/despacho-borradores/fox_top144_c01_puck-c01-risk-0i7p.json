@@ -1,0 +1,507 @@
+{
+  "schemaVersion": "t42-story-tree-v1",
+  "id": "fox_top144_c01_puck-c01-risk-0i7p",
+  "title": "Árbol de Puck · C01 · SELinux (analisis_riesgos) & CRIT-109",
+  "subtitle": "Itinerario multidisciplinario 4 ramas (LINUX-001 · LINUX-037 · LINUX-073 · LINUX-109) · Fox Malapinta 144×144",
+  "caseBadge": "PUCK 144×144 · C01",
+  "dossierSeed": "PUCK-C01-RISK-0I7P",
+  "opBudget": 14,
+  "journeyInitial": 1,
+  "minSolvableOpCost": 6,
+  "virtualFiles": {
+    "/subroot/linux_mantenimiento.txt": "FOX MALAPINTA · PIEZAS CRÍTICAS LINUX (PUCK-C01-RISK-0I7P)\n\nMatriz 12×12 (144 piezas · 36×4 disciplinas) · Solo lectura /subroot\n\n────────────────────────────────────────────────────────\n\n[DATA] LINUX-001 · PostgreSQL (datos)\n  Mantenimiento : lts | Bus-factor: 1 | Sucesión: informal\n  Riesgos       : Riesgo de mantenimiento en datos · Dependencia de pocos mantenedores o de backports\n  Acciones      : Identificar versión y ciclo de vida · Comprobar parches y evidencia · Contrastar con la disciplina datos\n\n[SYS] LINUX-037 · Linux Kernel LTS (sistemas)\n  Mantenimiento : lts | Bus-factor: 1 | Sucesión: informal\n  Riesgos       : Riesgo de mantenimiento en sistemas · Dependencia de pocos mantenedores o de backports\n  Acciones      : Identificar versión y ciclo de vida · Comprobar parches y evidencia · Contrastar con la disciplina sistemas\n\n[MON] LINUX-073 · fail2ban (monitorizacion)\n  Mantenimiento : lts | Bus-factor: 1 | Sucesión: informal\n  Riesgos       : Riesgo de mantenimiento en monitorizacion · Dependencia de pocos mantenedores o de backports\n  Acciones      : Identificar versión y ciclo de vida · Comprobar parches y evidencia · Contrastar con la disciplina monitorizacion\n\n[RISK] LINUX-109 · SELinux (analisis_riesgos)\n  Mantenimiento : lts | Bus-factor: 1 | Sucesión: informal\n  Riesgos       : Riesgo de mantenimiento en analisis_riesgos · Dependencia de pocos mantenedores o de backports\n  Acciones      : Identificar versión y ciclo de vida · Comprobar parches y evidencia · Contrastar con la disciplina analisis_riesgos",
+    "/subroot/alertas_criticas.txt": "FOX MALAPINTA · ALERTAS CRÍTICAS EDUCATIVAS (PUCK-C01-RISK-0I7P)\n\nMatriz 12×12 (144 avisos · 36×4 disciplinas) · Demo controlada\n\n────────────────────────────────────────────────────────\n\n[DATA] CRIT-001 · Prioridad ALTA · Integridad de copia no verificada (datos)\n  Hecho         : Se observa la condición en un sistema de laboratorio.\n  Pendiente     : ¿Cuál es la comprobación reproducible más directa para confirmar o descartar el problema?\n  Medida        : Ejecutar la verificación defensiva, registrar evidencia y contrastar con la política de la disciplina.\n\n[SYS] CRIT-037 · Prioridad ALTA · Servicio crítico sin redundancia (sistemas)\n  Hecho         : Se observa la condición en un sistema de laboratorio.\n  Pendiente     : ¿Cuál es la comprobación reproducible más directa para confirmar o descartar el problema?\n  Medida        : Ejecutar la verificación defensiva, registrar evidencia y contrastar con la política de la disciplina.\n\n[MON] CRIT-073 · Prioridad ALTA · Métrica crítica sin umbral (monitorizacion)\n  Hecho         : Se observa la condición en un sistema de laboratorio.\n  Pendiente     : ¿Cuál es la comprobación reproducible más directa para confirmar o descartar el problema?\n  Medida        : Ejecutar la verificación defensiva, registrar evidencia y contrastar con la política de la disciplina.\n\n[RISK] CRIT-109 · Prioridad ALTA · Riesgo identificado sin medida (analisis_riesgos)\n  Hecho         : Se observa la condición en un sistema de laboratorio.\n  Pendiente     : ¿Cuál es la comprobación reproducible más directa para confirmar o descartar el problema?\n  Medida        : Ejecutar la verificación defensiva, registrar evidencia y contrastar con la política de la disciplina.",
+    "/subroot/matriz_sucesion_busfactor.txt": "MATRIZ DE SUCESIÓN Y BUS-FACTOR · ÁRBOL DE PUCK (PUCK-C01-RISK-0I7P)\nFoco inicial: Análisis de Riesgo (puck_directed)\nMotivo de Puck: Puck propone la cohorte #1/36 para reforzar Análisis de Riesgo (eje Prudencia y Autonomía: 41/100): combina LINUX-109 (SELinux (analisis_riesgos), bus-factor 1, sucesión informal) con la alerta CRIT-109 (alta) y enlaza las otras 3 disciplinas sin repetir expedientes previos.\n\nDATA  | LINUX-001 | BF=1 (informal) | CRÍTICO (bus-factor <= 2) | CRIT-001 (alta)\nSYS   | LINUX-037 | BF=1 (informal) | CRÍTICO (bus-factor <= 2) | CRIT-037 (alta)\nMON   | LINUX-073 | BF=1 (informal) | CRÍTICO (bus-factor <= 2) | CRIT-073 (alta)\nRISK  | LINUX-109 | BF=1 (informal) | CRÍTICO (bus-factor <= 2) | CRIT-109 (alta)",
+    "/subroot/rag_dirigido.txt": "RAG DIRIGIDO DE FORMACIÓN · REFERENCIAS ACTIVAS (PUCK-C01-RISK-0I7P)\n\nRecuperación focalizada estrictamente sobre las 4 piezas activas del cuarteto.\n\n────────────────────────────────────────────────────────\n\n1. [core / core_manifesto] 01_alawise_cautela_ejes > Los cinco ejes dialécticos de AlaWise en `labyrinth.t42.pro` (core_studio_alawise_local, score 5.85)\n   1. **Dogma:** Qué afirmación se acepta sin examen; cómo someterla a refutación y contraste entre tradiciones distintas. 2. **Ética:** Criterio racional de acción y responsabilidad individual (Hammurabi, Kempis, Krishnamurti, Gibran, Rig Vedas). 3. **Moralidad:\n\n2. [core / core_tao_systems] 02_canon_estrategia_y_tao > Tríada del Tao y el diseño de sistemas (1/2) (core_studio_alawise_local, score 5.85)\n   - **Tao Te Ching — *El Camino Del Wise* (ES) y *The Way Of The Wise* (EN)** (`alawise.es/el-camino-del-wise/`): «El Tao que puede llamarse Tao no es el Tao eterno»; contraste bilingüe sobre equilibrio, vacío fértil y fluidez. - **Geoffrey James — *The Tao of P\n\n3. [linux_foundation / kernel_sysadmin] Módulo Bare-Metal · Integración iPXE y RAG Offline en Excalibur > Concepto clave (iPXE + SQLite autocontenido) (lf_studio_formacion_local, score 5.7)\n   En talleres *bare-metal* o nodos de rescate arrancados por red con `https://pxe.t42.pro/t42.ipxe`, el índice `linux_foundation.db` actúa como documentación técnica autocontenida sin dependencias externas.\n\n4. [linux_foundation / studio_formacion] Módulo LFCS · Mapa Oficial de los 5 Dominios Vigentes > Compuerta legal SPDX en formación Linux (lf_studio_formacion_local, score 5.7)\n   - **PROHIBIDO** raspar o ingestar cursos cerrados de `training.linuxfoundation.org` (`LFS101`, `LFS207`, `LFS307`, exámenes LF) por licencia propietaria (`LicenseRef-LF-Education-Proprietary`). - Usar únicamente documentación abierta auditada: Linux Kernel doc",
+    "/subroot/ficha_fox_guild.txt": "FOX MALAPINTA GUILD · ÁRBOL FORMATIVO MULTIDISCIPLINARIO\nSemilla   : PUCK-C01-RISK-0I7P\nCohorte   : #1/36\nSelección : puck_directed\nFoco      : Análisis de Riesgo\nCriterio  : Puck propone la cohorte #1/36 para reforzar Análisis de Riesgo (eje Prudencia y Autonomía: 41/100): combina LINUX-109 (SELinux (analisis_riesgos), bus-factor 1, sucesión informal) con la alerta CRIT-109 (alta) y enlaza las otras 3 disciplinas sin repetir expedientes previos.\nCuarteto  : DATA=LINUX-001/CRIT-001 | SYS=LINUX-037/CRIT-037 | MON=LINUX-073/CRIT-073 | RISK=LINUX-109/CRIT-109"
+  },
+  "despachoMeta": {
+    "authorEngine": "Puck · Matriz 144×144 (Fox Malapinta)",
+    "respondingModel": "catálogo-dirigido-144x144 + rag_formacion",
+    "fallbackUsed": false,
+    "paidApiCalled": false,
+    "focusBranch": "risk_analysis",
+    "boardSize": 9,
+    "sourceContext": "Puck propone la cohorte #1/36 para reforzar Análisis de Riesgo (eje Prudencia y Autonomía: 41/100): combina LINUX-109 (SELinux (analisis_riesgos), bus-factor 1, sucesión informal) con la alerta CRIT-109 (alta) y enlaza las otras 3 disciplinas sin repetir expedientes previos.",
+    "createdAt": "2026-12-26T14:43:56.718Z",
+    "top144Quartet": {
+      "seed": "PUCK-C01-RISK-0I7P",
+      "cohortIndex": 1,
+      "selectionMode": "puck_directed",
+      "focusBranch": "risk_analysis",
+      "rationale": "Puck propone la cohorte #1/36 para reforzar Análisis de Riesgo (eje Prudencia y Autonomía: 41/100): combina LINUX-109 (SELinux (analisis_riesgos), bus-factor 1, sucesión informal) con la alerta CRIT-109 (alta) y enlaza las otras 3 disciplinas sin repetir expedientes previos.",
+      "quartetCodes": {
+        "data": {
+          "linuxCode": "LINUX-001",
+          "linuxName": "PostgreSQL (datos)",
+          "estadoMantenimiento": "lts",
+          "busFactor": 1,
+          "planSucesion": "informal",
+          "alertCode": "CRIT-001",
+          "alertTitle": "Integridad de copia no verificada (datos)",
+          "prioridad": "alta"
+        },
+        "sys": {
+          "linuxCode": "LINUX-037",
+          "linuxName": "Linux Kernel LTS (sistemas)",
+          "estadoMantenimiento": "lts",
+          "busFactor": 1,
+          "planSucesion": "informal",
+          "alertCode": "CRIT-037",
+          "alertTitle": "Servicio crítico sin redundancia (sistemas)",
+          "prioridad": "alta"
+        },
+        "monitor": {
+          "linuxCode": "LINUX-073",
+          "linuxName": "fail2ban (monitorizacion)",
+          "estadoMantenimiento": "lts",
+          "busFactor": 1,
+          "planSucesion": "informal",
+          "alertCode": "CRIT-073",
+          "alertTitle": "Métrica crítica sin umbral (monitorizacion)",
+          "prioridad": "alta"
+        },
+        "risk_analysis": {
+          "linuxCode": "LINUX-109",
+          "linuxName": "SELinux (analisis_riesgos)",
+          "estadoMantenimiento": "lts",
+          "busFactor": 1,
+          "planSucesion": "informal",
+          "alertCode": "CRIT-109",
+          "alertTitle": "Riesgo identificado sin medida (analisis_riesgos)",
+          "prioridad": "alta"
+        }
+      },
+      "directedRagQueries": [
+        "PostgreSQL Integridad de copia no verificada datos",
+        "Linux Kernel LTS Servicio crítico sin redundancia sistemas",
+        "fail2ban Métrica crítica sin umbral monitorizacion",
+        "SELinux Riesgo identificado sin medida analisis_riesgos"
+      ],
+      "directedRagCitations": [
+        {
+          "id": "01_alawise_cautela_ejes.md#1",
+          "corpusId": "core",
+          "sourceId": "core_studio_alawise_local",
+          "heading": "01_alawise_cautela_ejes > Los cinco ejes dialécticos de AlaWise en `labyrinth.t42.pro`",
+          "subdomain": "core_manifesto",
+          "score": 5.85,
+          "excerpt": "1. **Dogma:** Qué afirmación se acepta sin examen; cómo someterla a refutación y contraste entre tradiciones distintas. 2. **Ética:** Criterio racional de acción y responsabilidad individual (Hammurabi, Kempis, Krishnamurti, Gibran, Rig Vedas). 3. **Moralidad:"
+        },
+        {
+          "id": "02_canon_estrategia_y_tao.md#4",
+          "corpusId": "core",
+          "sourceId": "core_studio_alawise_local",
+          "heading": "02_canon_estrategia_y_tao > Tríada del Tao y el diseño de sistemas (1/2)",
+          "subdomain": "core_tao_systems",
+          "score": 5.85,
+          "excerpt": "- **Tao Te Ching — *El Camino Del Wise* (ES) y *The Way Of The Wise* (EN)** (`alawise.es/el-camino-del-wise/`): «El Tao que puede llamarse Tao no es el Tao eterno»; contraste bilingüe sobre equilibrio, vacío fértil y fluidez. - **Geoffrey James — *The Tao of P"
+        },
+        {
+          "id": "03_baremetal_ipxe_rag_offline.md#7",
+          "corpusId": "linux_foundation",
+          "sourceId": "lf_studio_formacion_local",
+          "heading": "Módulo Bare-Metal · Integración iPXE y RAG Offline en Excalibur > Concepto clave (iPXE + SQLite autocontenido)",
+          "subdomain": "kernel_sysadmin",
+          "score": 5.7,
+          "excerpt": "En talleres *bare-metal* o nodos de rescate arrancados por red con `https://pxe.t42.pro/t42.ipxe`, el índice `linux_foundation.db` actúa como documentación técnica autocontenida sin dependencias externas."
+        },
+        {
+          "id": "01_lfcs_5_dominios.md#4",
+          "corpusId": "linux_foundation",
+          "sourceId": "lf_studio_formacion_local",
+          "heading": "Módulo LFCS · Mapa Oficial de los 5 Dominios Vigentes > Compuerta legal SPDX en formación Linux",
+          "subdomain": "studio_formacion",
+          "score": 5.7,
+          "excerpt": "- **PROHIBIDO** raspar o ingestar cursos cerrados de `training.linuxfoundation.org` (`LFS101`, `LFS207`, `LFS307`, exámenes LF) por licencia propietaria (`LicenseRef-LF-Education-Proprietary`). - Usar únicamente documentación abierta auditada: Linux Kernel doc"
+        }
+      ]
+    }
+  },
+  "invariantBranches": [
+    "data",
+    "sys",
+    "monitor",
+    "risk_analysis"
+  ],
+  "entryOptions": [
+    {
+      "id": "entry_risk_analysis",
+      "label": "Análisis de Riesgo: LINUX-109 + CRIT-109",
+      "sceneId": "s_top144_risk",
+      "evidenceId": "G_RISK"
+    },
+    {
+      "id": "entry_data",
+      "label": "Datos: LINUX-001 + CRIT-001",
+      "sceneId": "s_top144_data",
+      "evidenceId": "G_DATA"
+    },
+    {
+      "id": "entry_sys",
+      "label": "Sistemas: LINUX-037 + CRIT-037",
+      "sceneId": "s_top144_sys",
+      "evidenceId": "G_SYS"
+    },
+    {
+      "id": "entry_monitor",
+      "label": "Monitorización: LINUX-073 + CRIT-073",
+      "sceneId": "s_top144_monitor",
+      "evidenceId": "G_MON"
+    }
+  ],
+  "evidences": {
+    "G_DATA": {
+      "id": "G_DATA",
+      "code": "LINUX-001",
+      "stage": "alpine",
+      "branch": "data",
+      "originId": "FOX144:LINUX-001:CRIT-001",
+      "title": "PostgreSQL (datos) + CRIT-001",
+      "excerpt": "Integridad de copia no verificada (datos). Se observa la condición en un sistema de laboratorio. Medida: Ejecutar la verificación defensiva, registrar evidencia y contrastar con la política de la disciplina. (bus-factor 1, sucesión informal).",
+      "subrootPath": "/subroot/linux_mantenimiento.txt",
+      "subrootContent": "FOX MALAPINTA · PIEZAS CRÍTICAS LINUX (PUCK-C01-RISK-0I7P)\n\nMatriz 12×12 (144 piezas · 36×4 disciplinas) · Solo lectura /subroot\n\n────────────────────────────────────────────────────────\n\n[DATA] LINUX-001 · PostgreSQL (datos)\n  Mantenimiento : lts | Bus-factor: 1 | Sucesión: informal\n  Riesgos       : Riesgo de mantenimiento en datos · Dependencia de pocos mantenedores o de backports\n  Acciones      : Identificar versión y ciclo de vida · Comprobar parches y evidencia · Contrastar con la disciplina datos\n\n[SYS] LINUX-037 · Linux Kernel LTS (sistemas)\n  Mantenimiento : lts | Bus-factor: 1 | Sucesión: informal\n  Riesgos       : Riesgo de mantenimiento en sistemas · Dependencia de pocos mantenedores o de backports\n  Acciones      : Identificar versión y ciclo de vida · Comprobar parches y evidencia · Contrastar con la disciplina sistemas\n\n[MON] LINUX-073 · fail2ban (monitorizacion)\n  Mantenimiento : lts | Bus-factor: 1 | Sucesión: informal\n  Riesgos       : Riesgo de mantenimiento en monitorizacion · Dependencia de pocos mantenedores o de backports\n  Acciones      : Identificar versión y ciclo de vida · Comprobar parches y evidencia · Contrastar con la disciplina monitorizacion\n\n[RISK] LINUX-109 · SELinux (analisis_riesgos)\n  Mantenimiento : lts | Bus-factor: 1 | Sucesión: informal\n  Riesgos       : Riesgo de mantenimiento en analisis_riesgos · Dependencia de pocos mantenedores o de backports\n  Acciones      : Identificar versión y ciclo de vida · Comprobar parches y evidencia · Contrastar con la disciplina analisis_riesgos",
+      "factSummary": "Datos verificados: LINUX-001 (lts) frente a CRIT-001."
+    },
+    "G_SYS": {
+      "id": "G_SYS",
+      "code": "LINUX-037",
+      "stage": "gentoo",
+      "branch": "sys",
+      "originId": "FOX144:LINUX-037:CRIT-037",
+      "title": "Linux Kernel LTS (sistemas) + CRIT-037",
+      "excerpt": "Servicio crítico sin redundancia (sistemas). Se observa la condición en un sistema de laboratorio. Acciones: Identificar versión y ciclo de vida; Comprobar parches y evidencia; Contrastar con la disciplina sistemas.",
+      "subrootPath": "/subroot/matriz_sucesion_busfactor.txt",
+      "subrootContent": "MATRIZ DE SUCESIÓN Y BUS-FACTOR · ÁRBOL DE PUCK (PUCK-C01-RISK-0I7P)\nFoco inicial: Análisis de Riesgo (puck_directed)\nMotivo de Puck: Puck propone la cohorte #1/36 para reforzar Análisis de Riesgo (eje Prudencia y Autonomía: 41/100): combina LINUX-109 (SELinux (analisis_riesgos), bus-factor 1, sucesión informal) con la alerta CRIT-109 (alta) y enlaza las otras 3 disciplinas sin repetir expedientes previos.\n\nDATA  | LINUX-001 | BF=1 (informal) | CRÍTICO (bus-factor <= 2) | CRIT-001 (alta)\nSYS   | LINUX-037 | BF=1 (informal) | CRÍTICO (bus-factor <= 2) | CRIT-037 (alta)\nMON   | LINUX-073 | BF=1 (informal) | CRÍTICO (bus-factor <= 2) | CRIT-073 (alta)\nRISK  | LINUX-109 | BF=1 (informal) | CRÍTICO (bus-factor <= 2) | CRIT-109 (alta)",
+      "factSummary": "Sistemas verificados: LINUX-037 (bus-factor 1) frente a CRIT-037."
+    },
+    "G_MON": {
+      "id": "G_MON",
+      "code": "LINUX-073",
+      "stage": "alpine",
+      "branch": "monitor",
+      "originId": "FOX144:LINUX-073:CRIT-073",
+      "title": "fail2ban (monitorizacion) + CRIT-073",
+      "excerpt": "Métrica crítica sin umbral (monitorizacion). Caso formativo de monitorizacion: métrica crítica sin umbral. Entorno de laboratorio controlado. Medida: Ejecutar la verificación defensiva, registrar evidencia y contrastar con la política de la disciplina.",
+      "subrootPath": "/subroot/alertas_criticas.txt",
+      "subrootContent": "FOX MALAPINTA · ALERTAS CRÍTICAS EDUCATIVAS (PUCK-C01-RISK-0I7P)\n\nMatriz 12×12 (144 avisos · 36×4 disciplinas) · Demo controlada\n\n────────────────────────────────────────────────────────\n\n[DATA] CRIT-001 · Prioridad ALTA · Integridad de copia no verificada (datos)\n  Hecho         : Se observa la condición en un sistema de laboratorio.\n  Pendiente     : ¿Cuál es la comprobación reproducible más directa para confirmar o descartar el problema?\n  Medida        : Ejecutar la verificación defensiva, registrar evidencia y contrastar con la política de la disciplina.\n\n[SYS] CRIT-037 · Prioridad ALTA · Servicio crítico sin redundancia (sistemas)\n  Hecho         : Se observa la condición en un sistema de laboratorio.\n  Pendiente     : ¿Cuál es la comprobación reproducible más directa para confirmar o descartar el problema?\n  Medida        : Ejecutar la verificación defensiva, registrar evidencia y contrastar con la política de la disciplina.\n\n[MON] CRIT-073 · Prioridad ALTA · Métrica crítica sin umbral (monitorizacion)\n  Hecho         : Se observa la condición en un sistema de laboratorio.\n  Pendiente     : ¿Cuál es la comprobación reproducible más directa para confirmar o descartar el problema?\n  Medida        : Ejecutar la verificación defensiva, registrar evidencia y contrastar con la política de la disciplina.\n\n[RISK] CRIT-109 · Prioridad ALTA · Riesgo identificado sin medida (analisis_riesgos)\n  Hecho         : Se observa la condición en un sistema de laboratorio.\n  Pendiente     : ¿Cuál es la comprobación reproducible más directa para confirmar o descartar el problema?\n  Medida        : Ejecutar la verificación defensiva, registrar evidencia y contrastar con la política de la disciplina.",
+      "factSummary": "Monitorización verificada: LINUX-073 frente a CRIT-073 (alta)."
+    },
+    "G_RISK": {
+      "id": "G_RISK",
+      "code": "LINUX-109",
+      "stage": "alawise",
+      "branch": "risk_analysis",
+      "originId": "FOX144:LINUX-109:CRIT-109",
+      "title": "SELinux (analisis_riesgos) + CRIT-109",
+      "excerpt": "Riesgo identificado sin medida (analisis_riesgos). Riesgos: Riesgo de mantenimiento en analisis_riesgos; Dependencia de pocos mantenedores o de backports. Pregunta pendiente: ¿Cuál es la comprobación reproducible más directa para confirmar o descartar el problema?",
+      "subrootPath": "/subroot/rag_dirigido.txt",
+      "subrootContent": "RAG DIRIGIDO DE FORMACIÓN · REFERENCIAS ACTIVAS (PUCK-C01-RISK-0I7P)\n\nRecuperación focalizada estrictamente sobre las 4 piezas activas del cuarteto.\n\n────────────────────────────────────────────────────────\n\n1. [core / core_manifesto] 01_alawise_cautela_ejes > Los cinco ejes dialécticos de AlaWise en `labyrinth.t42.pro` (core_studio_alawise_local, score 5.85)\n   1. **Dogma:** Qué afirmación se acepta sin examen; cómo someterla a refutación y contraste entre tradiciones distintas. 2. **Ética:** Criterio racional de acción y responsabilidad individual (Hammurabi, Kempis, Krishnamurti, Gibran, Rig Vedas). 3. **Moralidad:\n\n2. [core / core_tao_systems] 02_canon_estrategia_y_tao > Tríada del Tao y el diseño de sistemas (1/2) (core_studio_alawise_local, score 5.85)\n   - **Tao Te Ching — *El Camino Del Wise* (ES) y *The Way Of The Wise* (EN)** (`alawise.es/el-camino-del-wise/`): «El Tao que puede llamarse Tao no es el Tao eterno»; contraste bilingüe sobre equilibrio, vacío fértil y fluidez. - **Geoffrey James — *The Tao of P\n\n3. [linux_foundation / kernel_sysadmin] Módulo Bare-Metal · Integración iPXE y RAG Offline en Excalibur > Concepto clave (iPXE + SQLite autocontenido) (lf_studio_formacion_local, score 5.7)\n   En talleres *bare-metal* o nodos de rescate arrancados por red con `https://pxe.t42.pro/t42.ipxe`, el índice `linux_foundation.db` actúa como documentación técnica autocontenida sin dependencias externas.\n\n4. [linux_foundation / studio_formacion] Módulo LFCS · Mapa Oficial de los 5 Dominios Vigentes > Compuerta legal SPDX en formación Linux (lf_studio_formacion_local, score 5.7)\n   - **PROHIBIDO** raspar o ingestar cursos cerrados de `training.linuxfoundation.org` (`LFS101`, `LFS207`, `LFS307`, exámenes LF) por licencia propietaria (`LicenseRef-LF-Education-Proprietary`). - Usar únicamente documentación abierta auditada: Linux Kernel doc",
+      "factSummary": "Análisis de riesgos cotejado: LINUX-109 separa el eco mimético de FOX144:LINUX-073:CRIT-073 sin doble conteo."
+    }
+  },
+  "initialClaims": [
+    {
+      "id": "claim_top144_data",
+      "branch": "data",
+      "claimType": "false_fact",
+      "title": "Falso cierre en Datos (CRIT-001)",
+      "statement": "El espejo asegura que PostgreSQL (datos) no necesita comprobación porque el respaldo antiguo «ya basta», ignorando «Integridad de copia no verificada (datos)».",
+      "originId": "FOX144:LINUX-001:CRIT-001",
+      "mimetic": false,
+      "depth": 0,
+      "libertiesRequired": [
+        "G_DATA"
+      ],
+      "appliedLiberties": [],
+      "discredited": false,
+      "cognitiveBias": "Sesgo de continuidad sin prueba de integridad",
+      "rectificationHint": "Aporta LINUX-001 (G_DATA) y aplica la medida defensiva reproducible."
+    },
+    {
+      "id": "claim_top144_sys",
+      "branch": "sys",
+      "claimType": "false_fact",
+      "title": "Supuesto de mantenimiento en Sistemas (CRIT-037)",
+      "statement": "El informe automático da por sano Linux Kernel LTS (sistemas) pese a tener bus-factor 1 (informal) y la alerta «Servicio crítico sin redundancia (sistemas)».",
+      "originId": "FOX144:LINUX-037:CRIT-037",
+      "mimetic": false,
+      "depth": 0,
+      "libertiesRequired": [
+        "G_SYS"
+      ],
+      "appliedLiberties": [],
+      "discredited": false,
+      "cognitiveBias": "Confianza ciega en mantenimiento heredado",
+      "rectificationHint": "Contrasta versión, parches y bus-factor con LINUX-037 (G_SYS)."
+    },
+    {
+      "id": "claim_top144_mon",
+      "branch": "monitor",
+      "claimType": "hallucination",
+      "title": "Silencio aparente en Monitorización (CRIT-073)",
+      "statement": "Miniyo.v2 sostiene que no hay deriva en fail2ban (monitorizacion) porque no saltó una alarma roja, ocultando «Métrica crítica sin umbral (monitorizacion)».",
+      "originId": "FOX144:LINUX-073:CRIT-073",
+      "mimetic": false,
+      "depth": 0,
+      "libertiesRequired": [
+        "G_MON"
+      ],
+      "appliedLiberties": [],
+      "discredited": false,
+      "cognitiveBias": "Ausencia de alerta confundida con ausencia de fallo",
+      "rectificationHint": "Aporta LINUX-073 (G_MON) para comprobar telemetría y umbral real."
+    },
+    {
+      "id": "claim_top144_risk_echo",
+      "branch": "risk_analysis",
+      "claimType": "mimetic_echo",
+      "title": "Eco mimético duplicado sobre LINUX-109 (CRIT-109)",
+      "statement": "El espejo reemite la alerta de Monitorización (FOX144:LINUX-073:CRIT-073) disfrazada como incidente independiente en SELinux (analisis_riesgos) para inflar el riesgo antes de verificar «Riesgo identificado sin medida (analisis_riesgos)».",
+      "originId": "FOX144:LINUX-073:CRIT-073",
+      "mimetic": true,
+      "depth": 1,
+      "libertiesRequired": [
+        "G_RISK",
+        "audit_origin"
+      ],
+      "appliedLiberties": [],
+      "discredited": false,
+      "cognitiveBias": "Doble conteo por eco mimético entre disciplinas",
+      "rectificationHint": "Aporta LINUX-109 (G_RISK) y audita el originId compartido (FOX144:LINUX-073:CRIT-073) para separar el eco sin contar dos veces."
+    }
+  ],
+  "scenes": [
+    {
+      "id": "s_top144_risk",
+      "index": 1,
+      "stage": "alawise",
+      "branch": "risk_analysis",
+      "title": "Análisis de Riesgo · LINUX-109 (SELinux (analisis_riesgos))",
+      "visualRef": "fox-top144-risk_analysis",
+      "puckVisualAnchor": "Mesa de trabajo Fox Malapinta con ficha LINUX-109 (bus-factor 1) y alerta CRIT-109 (alta).",
+      "boardCoord": {
+        "x": 2,
+        "y": 2
+      },
+      "revealsEvidenceIds": [
+        "G_RISK"
+      ],
+      "echoOriginId": "FOX144:LINUX-073:CRIT-073",
+      "body": [
+        "Puck abre la rama de Análisis de Riesgo sobre SELinux (analisis_riesgos) (LINUX-109 · mantenimiento lts, bus-factor 1, sucesión informal).",
+        "Alerta educativa CRIT-109 [ALTA]: «Riesgo identificado sin medida (analisis_riesgos)». Se observa la condición en un sistema de laboratorio.",
+        "Pregunta pendiente: ¿Cuál es la comprobación reproducible más directa para confirmar o descartar el problema? Medida recomendada: Ejecutar la verificación defensiva, registrar evidencia y contrastar con la política de la disciplina."
+      ],
+      "marianeNote": "Mariane coteja LINUX-109 y CRIT-109: Identificar versión y ciclo de vida.",
+      "options": [
+        {
+          "id": "opt_verify_risk_analysis",
+          "label": "Aplicar verificación defensiva (LINUX-109 + CRIT-109) y avanzar a Datos",
+          "nextSceneId": "s_top144_data",
+          "branch": "risk_analysis",
+          "opCost": 2,
+          "emitsReceipts": [
+            "G_RISK"
+          ],
+          "resolvesProofOriginId": "FOX144:LINUX-073:CRIT-073",
+          "marianePositiveFeedback": "Verificación registrada en Análisis de Riesgo (LINUX-109 · CRIT-109). Elección guardada en el libro y ficha del jugador."
+        },
+        {
+          "id": "opt_inspect_bf_risk_analysis",
+          "label": "Contrastar plan de sucesión (bus-factor 1 · informal) sin saltar evidencias",
+          "nextSceneId": "s_top144_data",
+          "branch": "risk_analysis",
+          "opCost": 1,
+          "emitsReceipts": [
+            "G_RISK"
+          ],
+          "marianePositiveFeedback": "Plan de sucesión documentado para LINUX-109. La dependencia de mantenedores queda anotada en tu ficha."
+        },
+        {
+          "id": "opt_revisit_risk_analysis",
+          "label": "Volver a la primera rama (Análisis de Riesgo) para contraste cruzado",
+          "nextSceneId": "s_top144_risk",
+          "branch": "risk_analysis",
+          "opCost": 1,
+          "isRevisit": true,
+          "returnToRoot": true,
+          "rectifiesLastFault": true
+        }
+      ]
+    },
+    {
+      "id": "s_top144_data",
+      "index": 2,
+      "stage": "alpine",
+      "branch": "data",
+      "title": "Datos · LINUX-001 (PostgreSQL (datos))",
+      "visualRef": "fox-top144-data",
+      "puckVisualAnchor": "Mesa de trabajo Fox Malapinta con ficha LINUX-001 (bus-factor 1) y alerta CRIT-001 (alta).",
+      "boardCoord": {
+        "x": 4,
+        "y": 5
+      },
+      "revealsEvidenceIds": [
+        "G_DATA"
+      ],
+      "body": [
+        "Puck abre la rama de Datos sobre PostgreSQL (datos) (LINUX-001 · mantenimiento lts, bus-factor 1, sucesión informal).",
+        "Alerta educativa CRIT-001 [ALTA]: «Integridad de copia no verificada (datos)». Se observa la condición en un sistema de laboratorio.",
+        "Pregunta pendiente: ¿Cuál es la comprobación reproducible más directa para confirmar o descartar el problema? Medida recomendada: Ejecutar la verificación defensiva, registrar evidencia y contrastar con la política de la disciplina."
+      ],
+      "marianeNote": "Mariane coteja LINUX-001 y CRIT-001: Identificar versión y ciclo de vida.",
+      "options": [
+        {
+          "id": "opt_verify_data",
+          "label": "Aplicar verificación defensiva (LINUX-001 + CRIT-001) y avanzar a Sistemas",
+          "nextSceneId": "s_top144_sys",
+          "branch": "data",
+          "opCost": 2,
+          "emitsReceipts": [
+            "G_DATA"
+          ],
+          "resolvesProofOriginId": "FOX144:LINUX-001:CRIT-001",
+          "marianePositiveFeedback": "Verificación registrada en Datos (LINUX-001 · CRIT-001). Elección guardada en el libro y ficha del jugador."
+        },
+        {
+          "id": "opt_inspect_bf_data",
+          "label": "Contrastar plan de sucesión (bus-factor 1 · informal) sin saltar evidencias",
+          "nextSceneId": "s_top144_sys",
+          "branch": "data",
+          "opCost": 1,
+          "emitsReceipts": [
+            "G_DATA"
+          ],
+          "marianePositiveFeedback": "Plan de sucesión documentado para LINUX-001. La dependencia de mantenedores queda anotada en tu ficha."
+        },
+        {
+          "id": "opt_revisit_data",
+          "label": "Volver a la primera rama (Análisis de Riesgo) para contraste cruzado",
+          "nextSceneId": "s_top144_risk",
+          "branch": "data",
+          "opCost": 1,
+          "isRevisit": true,
+          "returnToRoot": true,
+          "rectifiesLastFault": true
+        }
+      ]
+    },
+    {
+      "id": "s_top144_sys",
+      "index": 3,
+      "stage": "gentoo",
+      "branch": "sys",
+      "title": "Sistemas · LINUX-037 (Linux Kernel LTS (sistemas))",
+      "visualRef": "fox-top144-sys",
+      "puckVisualAnchor": "Mesa de trabajo Fox Malapinta con ficha LINUX-037 (bus-factor 1) y alerta CRIT-037 (alta).",
+      "boardCoord": {
+        "x": 6,
+        "y": 3
+      },
+      "revealsEvidenceIds": [
+        "G_SYS"
+      ],
+      "body": [
+        "Puck abre la rama de Sistemas sobre Linux Kernel LTS (sistemas) (LINUX-037 · mantenimiento lts, bus-factor 1, sucesión informal).",
+        "Alerta educativa CRIT-037 [ALTA]: «Servicio crítico sin redundancia (sistemas)». Se observa la condición en un sistema de laboratorio.",
+        "Pregunta pendiente: ¿Cuál es la comprobación reproducible más directa para confirmar o descartar el problema? Medida recomendada: Ejecutar la verificación defensiva, registrar evidencia y contrastar con la política de la disciplina."
+      ],
+      "marianeNote": "Mariane coteja LINUX-037 y CRIT-037: Identificar versión y ciclo de vida.",
+      "options": [
+        {
+          "id": "opt_verify_sys",
+          "label": "Aplicar verificación defensiva (LINUX-037 + CRIT-037) y avanzar a Monitorización",
+          "nextSceneId": "s_top144_monitor",
+          "branch": "sys",
+          "opCost": 2,
+          "emitsReceipts": [
+            "G_SYS"
+          ],
+          "resolvesProofOriginId": "FOX144:LINUX-037:CRIT-037",
+          "marianePositiveFeedback": "Verificación registrada en Sistemas (LINUX-037 · CRIT-037). Elección guardada en el libro y ficha del jugador."
+        },
+        {
+          "id": "opt_inspect_bf_sys",
+          "label": "Contrastar plan de sucesión (bus-factor 1 · informal) sin saltar evidencias",
+          "nextSceneId": "s_top144_monitor",
+          "branch": "sys",
+          "opCost": 1,
+          "emitsReceipts": [
+            "G_SYS"
+          ],
+          "marianePositiveFeedback": "Plan de sucesión documentado para LINUX-037. La dependencia de mantenedores queda anotada en tu ficha."
+        },
+        {
+          "id": "opt_revisit_sys",
+          "label": "Volver a la primera rama (Análisis de Riesgo) para contraste cruzado",
+          "nextSceneId": "s_top144_risk",
+          "branch": "sys",
+          "opCost": 1,
+          "isRevisit": true,
+          "returnToRoot": true,
+          "rectifiesLastFault": true
+        }
+      ]
+    },
+    {
+      "id": "s_top144_monitor",
+      "index": 4,
+      "stage": "alpine",
+      "branch": "monitor",
+      "title": "Monitorización · LINUX-073 (fail2ban (monitorizacion))",
+      "visualRef": "fox-top144-monitor",
+      "puckVisualAnchor": "Mesa de trabajo Fox Malapinta con ficha LINUX-073 (bus-factor 1) y alerta CRIT-073 (alta).",
+      "boardCoord": {
+        "x": 8,
+        "y": 6
+      },
+      "revealsEvidenceIds": [
+        "G_MON"
+      ],
+      "isTerminal": true,
+      "body": [
+        "Puck abre la rama de Monitorización sobre fail2ban (monitorizacion) (LINUX-073 · mantenimiento lts, bus-factor 1, sucesión informal).",
+        "Alerta educativa CRIT-073 [ALTA]: «Métrica crítica sin umbral (monitorizacion)». Se observa la condición en un sistema de laboratorio.",
+        "Pregunta pendiente: ¿Cuál es la comprobación reproducible más directa para confirmar o descartar el problema? Medida recomendada: Ejecutar la verificación defensiva, registrar evidencia y contrastar con la política de la disciplina."
+      ],
+      "marianeNote": "Mariane coteja LINUX-073 y CRIT-073: Identificar versión y ciclo de vida.",
+      "options": [
+        {
+          "id": "opt_verify_monitor",
+          "label": "Aplicar verificación defensiva (LINUX-073 + CRIT-073) y avanzar a Análisis de Riesgo",
+          "nextSceneId": "s_top144_risk",
+          "branch": "monitor",
+          "opCost": 2,
+          "emitsReceipts": [
+            "G_MON"
+          ],
+          "resolvesProofOriginId": "FOX144:LINUX-073:CRIT-073",
+          "marianePositiveFeedback": "Verificación registrada en Monitorización (LINUX-073 · CRIT-073). Elección guardada en el libro y ficha del jugador.",
+          "completesTree": true
+        },
+        {
+          "id": "opt_inspect_bf_monitor",
+          "label": "Contrastar plan de sucesión (bus-factor 1 · informal) sin saltar evidencias",
+          "nextSceneId": "s_top144_risk",
+          "branch": "monitor",
+          "opCost": 1,
+          "emitsReceipts": [
+            "G_MON"
+          ],
+          "marianePositiveFeedback": "Plan de sucesión documentado para LINUX-073. La dependencia de mantenedores queda anotada en tu ficha."
+        },
+        {
+          "id": "opt_revisit_monitor",
+          "label": "Volver a la primera rama (Análisis de Riesgo) para contraste cruzado",
+          "nextSceneId": "s_top144_risk",
+          "branch": "monitor",
+          "opCost": 1,
+          "isRevisit": true,
+          "returnToRoot": true,
+          "rectifiesLastFault": true
+        }
+      ]
+    }
+  ]
+}

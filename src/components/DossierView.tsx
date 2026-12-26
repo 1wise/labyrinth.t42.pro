@@ -296,6 +296,125 @@ export function DossierView({ state, onGoToTerminal }: DossierViewProps) {
         </div>
       </section>
 
+      {/* Puck Multidisciplinary Training Tree Ledger (144×144 · Fox Malapinta) */}
+      <section className="rounded-xl border border-[#454d40] bg-[#1c231b] p-6 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#343c30] pb-4">
+          <div className="space-y-1">
+            <p className="font-terminal text-xs text-[#e1be7a]">
+              Árbol formativo dirigido de Puck · Matriz 144×144 (Fox Malapinta)
+            </p>
+            <h2 className="font-editorial text-2xl font-normal text-[#f3eddc]">
+              Elecciones multidisciplinarias guardadas en tu Libro y Ficha
+            </h2>
+            <p className="text-xs text-[#c6c8b6]">
+              Cada cuarteto (Datos · Sistemas · Monitorización · Análisis de Riesgos) y cada decisión de rama se inscriben automáticamente en el Tomo II y en el vector JSON v2 de la Guild.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-4 font-terminal text-xs text-[#c6c8b6] tabular-nums">
+            <span>
+              Árboles: <strong className="text-[#f3eddc]">{guildData.puckTrainingTree.totalTreesChosen}</strong>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              Completados: <strong className="text-[#a7dca4]">{guildData.puckTrainingTree.completedTreesCount}</strong>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              Piezas Linux: <strong className="text-[#e1be7a]">{guildData.puckTrainingTree.uniqueLinuxPiecesCount}/144</strong>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              Alertas: <strong className="text-[#e1be7a]">{guildData.puckTrainingTree.uniqueCriticalAlertsCount}/144</strong>
+            </span>
+          </div>
+        </div>
+
+        {guildData.puckTrainingTree.choices.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-[#454d40] bg-[#141914] p-4 text-xs leading-relaxed text-[#c6c8b6]">
+            Todavía no has iniciado ningún árbol multidisciplinario de Puck. Abre{' '}
+            <strong className="text-[#f3eddc]">Central / Mama Office → Matriz 144×144 · Árbol de Puck</strong> en la Consola Unificada para recibir una propuesta dirigida adaptada a tus ejes y guardarla aquí.
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {guildData.puckTrainingTree.choices
+              .slice()
+              .reverse()
+              .map((rec) => (
+                <article
+                  key={rec.id}
+                  className="rounded-lg border border-[#343c30] bg-[#141914] p-4 space-y-3"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#262d23] pb-2.5">
+                    <div className="space-y-0.5">
+                      <h3 className="font-editorial text-lg font-normal text-[#f3eddc]">{rec.treeTitle}</h3>
+                      <p className="font-terminal text-[11px] text-[#9fa392]">
+                        {rec.seed} · {rec.cohortIndex > 0 ? `Cohorte #${rec.cohortIndex}/36` : 'Selección manual'} · Foco {rec.focusBranch} · {rec.recordedAt.slice(0, 16).replace('T', ' ')}
+                      </p>
+                    </div>
+                    <span
+                      className={`font-terminal text-xs font-semibold tabular-nums ${
+                        rec.status === 'completado' ? 'text-[#a7dca4]' : 'text-[#e1be7a]'
+                      }`}
+                    >
+                      {rec.status === 'completado'
+                        ? 'Completado (4/4 ramas)'
+                        : `En curso (${rec.completedBranchesCount}/4 ramas)`}
+                    </span>
+                  </div>
+
+                  <p className="text-xs leading-relaxed text-[#c6c8b6]">{rec.rationale}</p>
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+                    {(
+                      [
+                        { id: 'data', label: 'Datos' },
+                        { id: 'sys', label: 'Sistemas' },
+                        { id: 'monitor', label: 'Monitorización' },
+                        { id: 'risk_analysis', label: 'Análisis de Riesgos' },
+                      ] as const
+                    ).map(({ id, label }) => {
+                      const pair = rec.quartetCodes[id];
+                      return (
+                        <div key={id} className="rounded-md border border-[#2b3328] bg-[#192018] p-2.5 space-y-1">
+                          <div className="flex items-center justify-between gap-1 font-terminal text-[11px] text-[#e1be7a]">
+                            <span>{label}</span>
+                            <span className="tabular-nums text-[#9fa392]">BF {pair.busFactor}</span>
+                          </div>
+                          <p className="font-medium text-[#f3eddc] truncate" title={pair.linuxName}>
+                            {pair.linuxCode} · {pair.linuxName}
+                          </p>
+                          <p className="text-[11px] text-[#c6c8b6] truncate" title={pair.alertTitle}>
+                            {pair.alertCode} ({pair.prioridad}) · {pair.alertTitle}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {rec.branchDecisions.length > 0 && (
+                    <div className="border-t border-[#262d23] pt-2.5 space-y-1">
+                      <p className="font-terminal text-[11px] text-[#9fa392]">
+                        Elecciones registradas ({rec.branchDecisions.length})
+                        {rec.directedRagCitations.length > 0
+                          ? ` · RAG dirigido: ${rec.directedRagCitations.length} citas`
+                          : ''}
+                      </p>
+                      <ul className="space-y-1 text-xs text-[#dfdfd0]">
+                        {rec.branchDecisions.slice(-4).map((d, idx) => (
+                          <li key={`${rec.id}_dec_${idx}`} className="flex items-baseline gap-2">
+                            <span className="font-terminal text-[10px] text-[#a7dca4] shrink-0">[{d.branch}]</span>
+                            <span>{d.summary}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </article>
+              ))}
+          </div>
+        )}
+      </section>
+
       {/* Three Volumes Side-by-Side */}
       <section className="space-y-4">
         <div className="flex items-center gap-2">

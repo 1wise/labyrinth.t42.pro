@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "t42-private-despacho-index-v1",
+  "updatedAt": "2026-12-26T14:43:56.719Z",
+  "records": [
+    {
+      "meta": {
+        "id": "fox_top144_c01_puck-c01-risk-0i7p",
+        "slug": "fox_top144_c01_puck-c01-risk-0i7p",
+        "title": "Árbol de Puck · C01 · SELinux (analisis_riesgos) & CRIT-109",
+        "subtitle": "Itinerario multidisciplinario 4 ramas (LINUX-001 · LINUX-037 · LINUX-073 · LINUX-109) · Fox Malapinta 144×144",
+        "focusBranch": "risk_analysis",
+        "boardSize": 9,
+        "opBudget": 14,
+        "authorEngine": "Puck · Matriz 144×144 (Fox Malapinta)",
+        "respondingModel": "catálogo-dirigido-144x144 + rag_formacion",
+        "fallbackUsed": false,
+        "paidApiCalled": false,
+        "createdAt": "2026-12-26T14:43:56.718Z",
+        "sourceContext": "Puck propone la cohorte #1/36 para reforzar Análisis de Riesgo (eje Prudencia y Autonomía: 41/100): combina LINUX-109 (SELinux (analisis_riesgos), bus-factor 1, sucesión informal) con la alerta CRIT-109 (alta) y enlaza las otras 3 disciplinas sin repetir expedientes previos.",
+        "ownerSessionId": "test_top144_session",
+        "visibility": "private_draft",
+        "privateJsonUrl": "/api/despacho/borradores/fox_top144_c01_puck-c01-risk-0i7p.json",
+        "privateMdUrl": "/api/despacho/borradores/fox_top144_c01_puck-c01-risk-0i7p.md"
+      },
+      "tokenHash": "5e396ef208a8a898be64c73c991bebd0e40526f82bdd185c3a5b9d49b0229655"
+    }
+  ]
+}

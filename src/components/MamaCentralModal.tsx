@@ -4,6 +4,7 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  Compass,
   Copy,
   Download,
   FileJson,
@@ -52,11 +53,20 @@ import {
   type CentralTema,
   type CentralUso,
 } from '../engine/mamaOfficeCentral';
+import { FoxTop144PuckTab } from './FoxTop144PuckTab';
+import type {
+  PlayerProfileAxes,
+  PuckTrainingChoiceRecord,
+  TrainingProfileId,
+} from '../types/game';
 
 interface MamaCentralModalProps {
   open: boolean;
   onClose: () => void;
   existingTrees: Record<string, StoryTreeSpec>;
+  playerAxes?: PlayerProfileAxes;
+  trainingProfile?: TrainingProfileId;
+  recordedPuckChoices?: PuckTrainingChoiceRecord[];
   onOpenTreeInConsole: (
     tree: StoryTreeSpec,
     recommendedBoardSize?: GoBoardSize,
@@ -64,7 +74,7 @@ interface MamaCentralModalProps {
   ) => void;
 }
 
-type ModalTab = 'central' | 'editor' | 'tomo1';
+type ModalTab = 'central' | 'editor' | 'tomo1' | 'top144';
 
 function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8'): void {
   const blob = new Blob([content], { type: mime });
@@ -95,6 +105,9 @@ export const MamaCentralModal: React.FC<MamaCentralModalProps> = ({
   open,
   onClose,
   existingTrees,
+  playerAxes,
+  trainingProfile,
+  recordedPuckChoices = [],
   onOpenTreeInConsole,
 }) => {
   const initialStore = useMemo(() => loadCentralesFromStorage(), []);
@@ -442,6 +455,21 @@ export const MamaCentralModal: React.FC<MamaCentralModalProps> = ({
             >
               <BookOpen className="h-3.5 w-3.5" />
               <span>Biblioteca Mama Office · Tomo I ({MAMA_OFFICE_CATALOG.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPendingDiff(null);
+                setTab('top144');
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition ${
+                tab === 'top144'
+                  ? 'bg-stone-900 text-amber-50 shadow-sm'
+                  : 'text-stone-700 hover:bg-[#EAE1CE]'
+              }`}
+            >
+              <Compass className="h-3.5 w-3.5" />
+              <span>Matriz 144×144 · Árbol de Puck</span>
             </button>
           </div>
 
@@ -1252,6 +1280,20 @@ export const MamaCentralModal: React.FC<MamaCentralModalProps> = ({
                 </div>
               </div>
             </div>
+          )}
+
+          {/* TAB 4: MATRIZ 144×144 · ÁRBOL FORMATIVO DIRIGIDO DE PUCK */}
+          {tab === 'top144' && (
+            <FoxTop144PuckTab
+              playerAxes={playerAxes}
+              trainingProfile={trainingProfile}
+              recordedPuckChoices={recordedPuckChoices}
+              onOpenTreeInConsole={(tree, recommendedBoardSize, customNotice) => {
+                onOpenTreeInConsole(tree, recommendedBoardSize, customNotice);
+                onClose();
+              }}
+              onDownloadTextFile={downloadTextFile}
+            />
           )}
         </div>
       </div>
