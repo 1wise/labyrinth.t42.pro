@@ -42,6 +42,9 @@ export interface CamelotSshStatusPayload {
   activeSessions: number;
   maxSessions: number;
   gentooPhaseStatus: 'separate_pending';
+  lifecycleAuthorityMode?: 'single_authority';
+  lifecycleDriverReady?: boolean;
+  serverSessionTallerAuthorized?: boolean;
   vms: CamelotVmPublicCatalogEntry[];
 }
 
@@ -148,7 +151,11 @@ export function CamelotWsTerminal({
   ];
 
   const selectedVm = vms.find((v) => v.id === selectedVmId) ?? vms[0];
-  const isSelectedVmLocked = selectedVm.id === 'taller' && !(tallerUnlocked && phase2Completed);
+  const serverVerifiedTaller =
+    typeof status?.serverSessionTallerAuthorized === 'boolean'
+      ? status.serverSessionTallerAuthorized
+      : tallerUnlocked && phase2Completed;
+  const isSelectedVmLocked = selectedVm.id === 'taller' && !serverVerifiedTaller;
   const wsEnabled = Boolean(status?.wsSshEnabled);
 
   const releaseSlotOnServer = useCallback(
@@ -256,8 +263,6 @@ export function CamelotWsTerminal({
           sessionId,
           teamId,
           vmId: selectedVmId,
-          tallerUnlocked,
-          phase2Completed,
         }),
       });
       grantResponse = (await resp.json()) as typeof grantResponse;
@@ -380,14 +385,12 @@ export function CamelotWsTerminal({
     clearSocket,
     isSelectedVmLocked,
     onRefreshStatus,
-    phase2Completed,
     releaseSlotOnServer,
     selectedVm.id,
     selectedVm.label,
     selectedVmId,
     sessionId,
     status,
-    tallerUnlocked,
     teamId,
   ]);
 
@@ -547,7 +550,7 @@ export function CamelotWsTerminal({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {vms.map((vm) => {
             const isSelected = selectedVmId === vm.id;
-            const lockedByProgression = vm.id === 'taller' && !(tallerUnlocked && phase2Completed);
+            const lockedByProgression = vm.id === 'taller' && !serverVerifiedTaller;
             return (
               <button
                 key={vm.id}

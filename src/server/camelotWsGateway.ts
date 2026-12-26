@@ -4,21 +4,21 @@
  * Separada del proceso narrativo (`server.ts`):
  *   - Sin acceso a WireGuard ni a los modelos IA.
  *   - Sin acceso a claves SSH personales del anfitrión (Enki/root).
+ *   - Autoridad única de ciclo de vida (`CamelotVmLifecycleAuthority`): reserva, creación
+ *     de VM descartable, generación e instalación de clave Ed25519 efímera dentro de la VM,
+ *     revocación efectiva en la VM y restauración limpia antes de devolver el slot al pool.
  *   - Validación exacta de `Origin` HTTPS (`CAMELOT_WS_ALLOWED_ORIGINS`, sin comodines).
  *   - Autorización obligatoria mediante grant HMAC-SHA256 de un solo uso y expiración corta.
  *   - Fijación obligatoria de clave de anfitrión SSH (`hostVerifier` contra SHA256:<fingerprint>).
- *   - Credenciales efímeras o específicas por sesión/slot, con revocación y limpieza al cerrar.
  *   - Cuotas de conexiones pendientes, sesiones activas, expiración de auth/sesión y bytes de E/S.
  *   - Registro técnico mínimo estructurado (jamás registra contraseñas, tokens ni contenido PTY).
  */
 
-import fs from 'node:fs';
 import http from 'node:http';
 import type { Duplex } from 'node:stream';
-import { Client as SshClient, type ClientChannel, type ConnectConfig } from 'ssh2';
+import { Client as SshClient, type ConnectConfig } from 'ssh2';
 import { WebSocketServer, type WebSocket } from 'ws';
 import {
-  CamelotVmSlotCoordinator,
   SingleUseGrantVerifier,
   computeOpenSshSha256Fingerprint,
   isAllowedUnprivilegedPlayerUser,
@@ -27,11 +27,16 @@ import {
   type CamelotSshGrantClaims,
   type CamelotVmSlotConfig,
 } from './camelotSshGrants.ts';
+import {
+  CamelotVmLifecycleAuthority,
+  buildDefaultLifecycleDriverFromEnv,
+  type CamelotVmLifecycleDriver,
+} from './camelotVmLifecycle.ts';
 
 export interface EphemeralSshCredential {
   privateKey: Buffer;
   passphrase?: string;
-  /** Optional cleanup/revocation callback invoked unconditionally on session teardown. */
+  /** Cleanup/revocation callback invoked unconditionally on session teardown. */
   revoke?: () => Promise<void> | void;
 }
 
@@ -62,6 +67,10 @@ export interface CamelotWsGatewayConfig {
   /** Exact allowed HTTPS origins (e.g. ['https://camelot.t42.pro']). Never wildcards. */
   allowedOrigins: string[];
   slots: CamelotVmSlotConfig[];
+  /** Preferred: shared single lifecycle authority managing provision, in-VM key revoke & restore. */
+  authority?: CamelotVmLifecycleAuthority;
+  /** Lifecycle driver used if `authority` is not injected directly. */
+  lifecycleDriver?: CamelotVmLifecycleDriver;
   maxPendingConnections?: number;
   maxActiveSessions?: number;
   authTimeoutMs?: number;
@@ -70,13 +79,17 @@ export interface CamelotWsGatewayConfig {
   maxInputBytesPerMessage?: number;
   maxInputBytesPerMinute?: number;
   maxOutputBytesPerSession?: number;
-  /** Provider returning per-session ephemeral SSH credentials (never host personal keys). */
-  acquireCredential: (claims: CamelotSshGrantClaims, slot: CamelotVmSlotConfig) => Promise<EphemeralSshCredential>;
-  /** Optional lifecycle hook invoked when a session closes to reset/clean disposable VM state. */
+  /**
+   * Optional test hook overriding credential provisioning while still running through
+   * the single lifecycle authority. Never used in default production env config.
+   */
+  acquireCredential?: (claims: CamelotSshGrantClaims, slot: CamelotVmSlotConfig) => Promise<EphemeralSshCredential>;
+  /** Optional lifecycle hook invoked after teardown & clean VM restore complete. */
   onSessionTeardown?: (info: {
     claims: CamelotSshGrantClaims;
     slot: CamelotVmSlotConfig;
     reason: string;
+    finalSlotState: string;
   }) => Promise<void> | void;
   /** Optional custom SSH client factory (for deterministic tests). */
   createSshClient?: () => GatewaySshClientLike;
@@ -92,12 +105,14 @@ export interface CamelotWsGatewayConfig {
 }
 
 export interface CamelotWsGatewayHandle {
-  coordinator: CamelotVmSlotCoordinator;
+  authority: CamelotVmLifecycleAuthority;
   getMetrics: () => {
     pendingConnections: number;
     activeSessions: number;
     maxPendingConnections: number;
     maxActiveSessions: number;
+    driverName: string;
+    driverReady: boolean;
   };
   close: () => Promise<void>;
 }
@@ -119,7 +134,6 @@ export function isExactAllowedOrigin(originHeader: string | undefined, allowedOr
   let parsedOrigin: string;
   try {
     const parsed = new URL(originHeader.trim());
-    // Reject non-HTTPS origins unless explicitly whitelisted for loopback test harness
     const isLoopback = parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost';
     if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLoopback)) {
       return false;
@@ -135,6 +149,24 @@ export function isExactAllowedOrigin(originHeader: string | undefined, allowedOr
       return false;
     }
   });
+}
+
+function createInMemoryTestDriver(): CamelotVmLifecycleDriver {
+  return {
+    driverName: 'in_memory_test_driver',
+    async provisionDisposableVm({ slot, grantId }) {
+      return { ok: true, instanceId: `${slot.slotId}-${grantId.slice(0, 8)}` };
+    },
+    async installEphemeralKeyOnVm() {
+      return { ok: true };
+    },
+    async revokeCredentialOnVm() {
+      return { ok: true };
+    },
+    async restoreVmToCleanState() {
+      return { ok: true };
+    },
+  };
 }
 
 /**
@@ -156,7 +188,14 @@ export function attachHardenedCamelotWsGateway(
   const maxOutputBytesPerSession = Math.max(64 * 1024, config.maxOutputBytesPerSession ?? 2 * 1024 * 1024);
 
   const verifier = new SingleUseGrantVerifier();
-  const coordinator = new CamelotVmSlotCoordinator(config.slots);
+  const authority =
+    config.authority ??
+    new CamelotVmLifecycleAuthority(
+      config.slots,
+      config.lifecycleDriver ??
+        (config.acquireCredential ? createInMemoryTestDriver() : buildDefaultLifecycleDriverFromEnv()),
+    );
+
   const log =
     config.logEvent ??
     ((entry) => {
@@ -186,7 +225,6 @@ export function attachHardenedCamelotWsGateway(
       return;
     }
 
-    // Strict exact HTTPS Origin validation (rejects missing or non-exact origins)
     if (!isExactAllowedOrigin(req.headers.origin, config.allowedOrigins)) {
       log({ ts: new Date().toISOString(), event: 'ws_upgrade_rejected', reason: 'origin_not_allowed' });
       socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
@@ -218,7 +256,8 @@ export function attachHardenedCamelotWsGateway(
     let shellStream: GatewaySshChannelLike | null = null;
     let activeClaims: CamelotSshGrantClaims | null = null;
     let activeSlot: CamelotVmSlotConfig | null = null;
-    let activeCredential: EphemeralSshCredential | null = null;
+    let activeKeyBuffer: Buffer | null = null;
+    let activeCustomCred: EphemeralSshCredential | null = null;
 
     let idleTimer: NodeJS.Timeout | null = null;
     let maxLifeTimer: NodeJS.Timeout | null = null;
@@ -265,37 +304,60 @@ export function attachHardenedCamelotWsGateway(
         sshClient = null;
       }
 
-      const credToRevoke = activeCredential;
-      activeCredential = null;
-      if (credToRevoke?.revoke) {
-        void Promise.resolve(credToRevoke.revoke()).catch(() => undefined);
+      const keyBuf = activeKeyBuffer;
+      activeKeyBuffer = null;
+      if (keyBuf) {
+        keyBuf.fill(0);
       }
+
+      const customCred = activeCustomCred;
+      activeCustomCred = null;
 
       const claimsSnapshot = activeClaims;
       const slotSnapshot = activeSlot;
       activeClaims = null;
       activeSlot = null;
 
-      if (claimsSnapshot && slotSnapshot) {
-        coordinator.releaseSlot(slotSnapshot.slotId, claimsSnapshot.sessionId);
-        log({
-          ts: new Date().toISOString(),
-          event: 'ssh_session_closed',
-          grantPrefix: claimsSnapshot.grantId.slice(0, 8),
-          vmId: claimsSnapshot.vmId,
-          slotId: slotSnapshot.slotId,
-          reason,
-        });
-        if (config.onSessionTeardown) {
-          void Promise.resolve(
-            config.onSessionTeardown({ claims: claimsSnapshot, slot: slotSnapshot, reason }),
-          ).catch(() => undefined);
-        }
-      }
-
       if (ws.readyState === ws.OPEN) {
         sendJson(ws, { type: 'status', state: 'closed', message: reason });
       }
+
+      void (async () => {
+        if (customCred?.revoke) {
+          try {
+            await customCred.revoke();
+          } catch {
+            // ignore
+          }
+        }
+        if (claimsSnapshot && slotSnapshot) {
+          const finalSlotState = await authority.teardownAndRestoreSlot({
+            slotId: slotSnapshot.slotId,
+            sessionId: claimsSnapshot.sessionId,
+            reason,
+          });
+          log({
+            ts: new Date().toISOString(),
+            event: 'ssh_session_closed',
+            grantPrefix: claimsSnapshot.grantId.slice(0, 8),
+            vmId: claimsSnapshot.vmId,
+            slotId: slotSnapshot.slotId,
+            reason: `${reason}:${finalSlotState}`,
+          });
+          if (config.onSessionTeardown) {
+            try {
+              await config.onSessionTeardown({
+                claims: claimsSnapshot,
+                slot: slotSnapshot,
+                reason,
+                finalSlotState,
+              });
+            } catch {
+              // ignore
+            }
+          }
+        }
+      })();
     };
 
     const authTimer = setTimeout(() => {
@@ -384,7 +446,7 @@ export function attachHardenedCamelotWsGateway(
         }
 
         const claims = verified.claims;
-        const slot = coordinator.getSlot(claims.slotId);
+        const slot = authority.getSlot(claims.slotId);
         if (!slot || slot.vmId !== claims.vmId) {
           log({
             ts: new Date().toISOString(),
@@ -427,34 +489,7 @@ export function attachHardenedCamelotWsGateway(
           return;
         }
 
-        // Enforce exclusive per-game isolation on the slot inside the gateway
-        const leaseCheck = coordinator.acquireSlot({
-          vmId: slot.vmId,
-          sessionId: claims.sessionId,
-          teamId: claims.teamId,
-          leaseTtlMs: maxSessionMs,
-        });
-        if (!leaseCheck.ok || leaseCheck.lease.slot.slotId !== slot.slotId) {
-          log({
-            ts: new Date().toISOString(),
-            event: 'ssh_connect_rejected',
-            grantPrefix: claims.grantId.slice(0, 8),
-            vmId: claims.vmId,
-            slotId: slot.slotId,
-            reason: 'slot_isolated_busy',
-          });
-          sendJson(ws, {
-            type: 'status',
-            state: 'error',
-            message: 'La instancia aislada ya está ocupada por otra partida. No se comparten terminales entre partidas.',
-          });
-          cleanup('slot_isolated_busy');
-          ws.close(1013, 'slot_busy');
-          return;
-        }
-
         if (activeSessions >= maxActive) {
-          coordinator.releaseSlot(slot.slotId, claims.sessionId);
           sendJson(ws, {
             type: 'status',
             state: 'error',
@@ -469,8 +504,6 @@ export function attachHardenedCamelotWsGateway(
         releasePending();
         activeSessions += 1;
         isActive = true;
-        activeClaims = claims;
-        activeSlot = slot;
 
         const cols = clampInt(msg.cols, 40, 240, 100);
         const rows = clampInt(msg.rows, 12, 80, 28);
@@ -490,31 +523,72 @@ export function attachHardenedCamelotWsGateway(
           state: 'connecting',
           vmId: claims.vmId,
           slotId: slot.slotId,
-          message: `Verificando identidad SSH y abriendo PTY aislada (${claims.vmId})...`,
+          message: `Preparando instancia descartable, credencial efímera e identidad SSH (${claims.vmId})...`,
         });
 
         void (async () => {
-          let credential: EphemeralSshCredential;
-          try {
-            credential = await config.acquireCredential(claims, slot);
-          } catch {
+          // Single-authority lifecycle: provision disposable VM + install ephemeral Ed25519 key in VM
+          const activated = await authority.activateSessionOnSlot({
+            slotId: slot.slotId,
+            vmId: slot.vmId,
+            sessionId: claims.sessionId,
+            teamId: claims.teamId,
+            grantId: claims.grantId,
+            maxSessionMs,
+          });
+          if (!activated.ok) {
+            log({
+              ts: new Date().toISOString(),
+              event: 'ssh_connect_rejected',
+              grantPrefix: claims.grantId.slice(0, 8),
+              vmId: claims.vmId,
+              slotId: slot.slotId,
+              reason: activated.reason,
+            });
             sendJson(ws, {
               type: 'status',
               state: 'error',
-              message: 'No se pudo emitir la credencial SSH efímera para esta partida.',
+              message: activated.message,
             });
-            cleanup('credential_acquire_failed');
-            ws.close(1011, 'credential_error');
+            cleanup(activated.reason);
+            ws.close(activated.reason === 'slot_isolated_busy' ? 1013 : 1011, activated.reason);
             return;
           }
 
-          if (cleanedUp) {
-            if (credential.revoke) {
-              void Promise.resolve(credential.revoke()).catch(() => undefined);
+          activeClaims = claims;
+          activeSlot = activated.slot;
+          activeKeyBuffer = activated.privateKeyPem;
+
+          let privateKeyToUse = activated.privateKeyPem;
+          let passphraseToUse: string | undefined;
+
+          if (config.acquireCredential) {
+            try {
+              const customCred = await config.acquireCredential(claims, activated.slot);
+              activeCustomCred = customCred;
+              privateKeyToUse = customCred.privateKey;
+              passphraseToUse = customCred.passphrase;
+            } catch {
+              sendJson(ws, {
+                type: 'status',
+                state: 'error',
+                message: 'No se pudo emitir la credencial SSH efímera para esta partida.',
+              });
+              cleanup('credential_acquire_failed');
+              ws.close(1011, 'credential_error');
+              return;
             }
+          }
+
+          if (cleanedUp) {
+            await authority.teardownAndRestoreSlot({
+              slotId: activated.slot.slotId,
+              sessionId: claims.sessionId,
+              reason: 'closed_during_provision',
+              privateKeyBufferToZero: activated.privateKeyPem,
+            });
             return;
           }
-          activeCredential = credential;
 
           const client: GatewaySshClientLike = config.createSshClient
             ? config.createSshClient()
@@ -604,8 +678,8 @@ export function attachHardenedCamelotWsGateway(
             host: slot.host,
             port: slot.port,
             username: slot.user,
-            privateKey: credential.privateKey,
-            ...(credential.passphrase ? { passphrase: credential.passphrase } : {}),
+            privateKey: privateKeyToUse,
+            ...(passphraseToUse ? { passphrase: passphraseToUse } : {}),
             readyTimeout: 12_000,
             keepaliveInterval: 20_000,
             keepaliveCountMax: 3,
@@ -670,12 +744,14 @@ export function attachHardenedCamelotWsGateway(
   });
 
   return {
-    coordinator,
+    authority,
     getMetrics: () => ({
       pendingConnections,
       activeSessions,
       maxPendingConnections: maxPending,
       maxActiveSessions: maxActive,
+      driverName: authority.getDriverName(),
+      driverReady: authority.isDriverReady(),
     }),
     close: async () => {
       httpServer.off('upgrade', upgradeHandler);
@@ -692,9 +768,9 @@ export function attachHardenedCamelotWsGateway(
 }
 
 /**
- * Default file-based credential loader for the dedicated gateway daemon:
- * reads ONLY a dedicated ephemeral/per-slot player credential configured via env,
- * never touching user/host SSH directories (~/.ssh).
+ * Default environment builder for the dedicated unprivileged gateway daemon.
+ * Uses the fail-closed lifecycle driver unless CAMELOT_VM_LIFECYCLE_HELPER_BIN is configured,
+ * ensuring credential revocation happens inside the VM and snapshot restore completes before reuse.
  */
 export function buildDefaultGatewayFromEnv(env: NodeJS.ProcessEnv = process.env): CamelotWsGatewayConfig {
   const grantSecret = (env.CAMELOT_SSH_GRANT_SECRET || '').trim();
@@ -703,49 +779,18 @@ export function buildDefaultGatewayFromEnv(env: NodeJS.ProcessEnv = process.env)
     .map((o) => o.trim())
     .filter(Boolean);
   const slots = loadVmSlotsFromEnv(env);
-  const credDir = (env.CAMELOT_SSH_EPHEMERAL_CRED_DIR || '').trim();
-  const dedicatedKeyPath = (env.CAMELOT_SSH_PLAYER_KEY_PATH || '').trim();
+  const lifecycleDriver = buildDefaultLifecycleDriverFromEnv(env);
 
   return {
     wsPath: '/ws/camelot-ssh',
     grantSecret,
     allowedOrigins,
     slots,
+    lifecycleDriver,
     maxPendingConnections: Number(env.CAMELOT_WS_MAX_PENDING || 4),
     maxActiveSessions: Number(env.CAMELOT_WS_MAX_SESSIONS || 5),
     authTimeoutMs: Number(env.CAMELOT_WS_AUTH_TIMEOUT_MS || 10_000),
     idleTimeoutMs: Number(env.CAMELOT_WS_IDLE_TIMEOUT_MS || 10 * 60 * 1000),
     maxSessionMs: Number(env.CAMELOT_WS_MAX_SESSION_MS || 45 * 60 * 1000),
-    acquireCredential: async (claims, slot) => {
-      // Prefer per-grant ephemeral key file provisioned into dedicated runtime dir (e.g. /run/t42-ssh-gw)
-      if (credDir) {
-        const ephemeralPath = `${credDir.replace(/\/+$/, '')}/${claims.grantId}.key`;
-        if (fs.existsSync(ephemeralPath)) {
-          const privateKey = fs.readFileSync(ephemeralPath);
-          return {
-            privateKey,
-            revoke: () => {
-              try {
-                fs.unlinkSync(ephemeralPath);
-              } catch {
-                // ignore already removed
-              }
-            },
-          };
-        }
-      }
-      // Fallback: per-slot isolated player key (explicitly refusing paths under /root or /home)
-      const slotKeyPath = env[`CAMELOT_SSH_SLOT_KEY_${slot.slotId.replace(/[^a-zA-Z0-9]/g, '_').toUpperCase()}`] || dedicatedKeyPath;
-      if (!slotKeyPath || slotKeyPath.startsWith('/root/') || slotKeyPath.startsWith('/home/')) {
-        throw new Error('No dedicated non-personal SSH player credential configured.');
-      }
-      const privateKey = fs.readFileSync(slotKeyPath);
-      return {
-        privateKey,
-        ...(env.CAMELOT_SSH_PLAYER_KEY_PASSPHRASE
-          ? { passphrase: env.CAMELOT_SSH_PLAYER_KEY_PASSPHRASE }
-          : {}),
-      };
-    },
   };
 }

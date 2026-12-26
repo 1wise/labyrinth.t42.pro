@@ -3,8 +3,9 @@
  *
  * Garantías:
  *   1. SOLO la respuesta final válida (`message.content` / `choice.text`) puede llegar al jugador.
- *   2. NUNCA se utiliza `reasoning_content`, `reasoning`, bloques `<think>`, `<analysis>` ni canales
- *      Harmony `analysis` como relato de respaldo.
+ *   2. NUNCA se utiliza `reasoning_content`, `reasoning`, bloques `<think>`, `<analysis>`,
+ *      prefijos `assistantanalysis`, `reasoning:`, `analysis:`, `thought:` ni canales
+ *      Harmony `analysis` sin respuesta final identificable como relato de respaldo.
  *   3. Ante texto no estructurado (cuando se exige JSON), razonamiento sin respuesta final, respuesta vacía
  *      o timeout, se devuelve fallo explícito para activar el Guion local señalando el respaldo del motor.
  *   4. Preservación estricta de roles:
@@ -51,43 +52,82 @@ export interface ParsedCompletionResult {
   totalTokens: number;
 }
 
+const REASONING_PREFIX_RE =
+  /^\s*(?:assistant[\s_-]*analysis|(?:analysis|reasoning|thought|chain[\s_-]*of[\s_-]*thought)\s*(?::|\r?\n))/i;
+
 /**
  * Extracts strictly the final channel/content from an LLM completion string,
  * discarding `<think>`, `<analysis>`, Harmony analysis channel blocks, and
- * raw reasoning preambles. Returns empty string if no final answer remains.
+ * raw reasoning prefixes (`assistantanalysis`, `reasoning:`, `analysis:`, `thought:`).
+ * Returns empty string if no identifiable final answer remains.
  */
 export function extractFinalAnswerOnly(rawText: string): string {
   let text = String(rawText || '');
   if (!text.trim()) return '';
 
-  // GPT-OSS Harmony format: if analysis channel exists without a final channel, reject completely.
+  const lower = text.toLowerCase();
   const harmonyFinalMarker = '<|channel|>final<|message|>';
-  const harmonyFinalIdx = text.lastIndexOf(harmonyFinalMarker);
+  const harmonyFinalIdx = lower.lastIndexOf(harmonyFinalMarker);
+  const assistantFinalIdx = lower.lastIndexOf('assistantfinal');
+
   if (harmonyFinalIdx >= 0) {
     text = text.slice(harmonyFinalIdx + harmonyFinalMarker.length);
-  } else if (/<\|channel\|>analysis<\|message\|>/i.test(text)) {
-    return '';
+  } else if (assistantFinalIdx >= 0) {
+    text = text.slice(assistantFinalIdx + 'assistantfinal'.length);
   } else {
-    const assistantFinalIdx = text.toLowerCase().lastIndexOf('assistantfinal');
-    if (assistantFinalIdx >= 0) {
-      text = text.slice(assistantFinalIdx + 'assistantfinal'.length);
+    // Explicit reasoning-channel markers without an identifiable final marker -> REJECT completely.
+    if (
+      /<\|channel\|>analysis<\|message\|>/i.test(text) ||
+      /(?:^|\s)assistant[\s_-]*analysis/i.test(text)
+    ) {
+      return '';
     }
   }
 
-  // Strip closed and unclosed reasoning blocks completely
+  // Strip closed and unclosed reasoning XML/Harmony tags completely
   text = text
     .replace(/<\|(?:start|end|channel|message|return|call)\|>/gi, '')
     .replace(/<think>[\s\S]*?<\/think>/gi, '')
     .replace(/<think>[\s\S]*$/gi, '')
     .replace(/<analysis>[\s\S]*?<\/analysis>/gi, '')
     .replace(/<analysis>[\s\S]*$/gi, '')
-    .replace(/^\s*(?:analysis|reasoning|thought)\s*:\s*[\s\S]*?(?=\n\{|\n\n|$)/i, '')
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
 
-  // Reject dangling meta-reasoning prefixes with no actual final answer
-  if (/^(?:analysis|reasoning|thought)\s*:/i.test(text)) {
+  if (!text) return '';
+
+  // Reject `reasoning:`, `analysis:`, `thought:`, `assistantanalysis` prefixes unless
+  // an explicit final marker (`final:` / `respuesta final:`) or a cleanly delimited
+  // trailing JSON object is present. Never leak reasoning prose after blank lines!
+  if (REASONING_PREFIX_RE.test(text)) {
+    const explicitFinalMatch = text.match(/(?:^|\n)\s*(?:final|respuesta\s+final|assistantfinal)\s*:\s*([\s\S]+)$/i);
+    if (explicitFinalMatch && explicitFinalMatch[1]?.trim()) {
+      text = explicitFinalMatch[1]
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+    } else {
+      // Check if there is a clean JSON object block on a new line after the reasoning preamble
+      const jsonStart = text.indexOf('\n{');
+      const jsonEnd = text.lastIndexOf('}');
+      if (jsonStart >= 0 && jsonEnd > jsonStart) {
+        const candidateJson = text.slice(jsonStart + 1, jsonEnd + 1).trim();
+        try {
+          const parsed = JSON.parse(candidateJson) as unknown;
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            return candidateJson;
+          }
+        } catch {
+          return '';
+        }
+      }
+      return '';
+    }
+  }
+
+  // Final guard against residual reasoning prefixes
+  if (REASONING_PREFIX_RE.test(text)) {
     return '';
   }
 

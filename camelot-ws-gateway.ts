@@ -4,11 +4,9 @@
  * Se ejecuta de forma completamente independiente de `server.ts` (motor narrativo):
  *   - Sin acceso a WireGuard ni a los modelos IA de Excalibur.
  *   - Sin acceso a claves personales del anfitrión ni cuentas administrativas.
- *   - Escucha únicamente en loopback local (por defecto 127.0.0.1:8051) detrás de Nginx.
- *
- * Arranque manual para pruebas:
- *   CAMELOT_SSH_GRANT_SECRET=... CAMELOT_WS_ALLOWED_ORIGINS=https://camelot.t42.pro \
- *   npx tsx camelot-ws-gateway.ts
+ *   - Aloja la AUTORIDAD ÚNICA de ciclo de vida VM (`CamelotVmLifecycleAuthority`) y expone
+ *     control interno HMAC exclusivamente en loopback (`127.0.0.1`) para `server.ts`.
+ *   - Escucha únicamente en loopback local detrás de Nginx (`location = /ws/camelot-ssh`).
  */
 
 import 'dotenv/config';
@@ -17,6 +15,7 @@ import {
   attachHardenedCamelotWsGateway,
   buildDefaultGatewayFromEnv,
 } from './src/server/camelotWsGateway.ts';
+import { createLifecycleControlHttpHandler } from './src/server/camelotVmLifecycle.ts';
 
 const GW_HOST = (process.env.CAMELOT_WS_GW_HOST || '127.0.0.1').trim();
 const GW_PORT = Number(process.env.CAMELOT_WS_GW_PORT || 8051);
@@ -43,6 +42,8 @@ if (config.allowedOrigins.length === 0) {
   process.exit(1);
 }
 
+let handleInternalControl: ((req: http.IncomingMessage, res: http.ServerResponse) => Promise<boolean>) | null = null;
+
 const server = http.createServer((req, res) => {
   if (req.url === '/healthz' && req.method === 'GET') {
     const metrics = gateway.getMetrics();
@@ -56,11 +57,26 @@ const server = http.createServer((req, res) => {
     );
     return;
   }
+
+  if (handleInternalControl && req.url?.startsWith('/internal/lifecycle/')) {
+    void handleInternalControl(req, res).catch(() => {
+      if (!res.headersSent) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: 'internal_control_error' }));
+      }
+    });
+    return;
+  }
+
   res.writeHead(404, { 'Content-Type': 'text/plain' });
   res.end('Not Found');
 });
 
 const gateway = attachHardenedCamelotWsGateway(server, config);
+handleInternalControl = createLifecycleControlHttpHandler({
+  authority: gateway.authority,
+  secret: config.grantSecret,
+});
 
 server.listen(GW_PORT, GW_HOST, () => {
   console.info(
@@ -71,6 +87,7 @@ server.listen(GW_PORT, GW_HOST, () => {
       port: GW_PORT,
       wsPath: config.wsPath || '/ws/camelot-ssh',
       configuredSlots: config.slots.length,
+      lifecycleDriver: gateway.getMetrics().driverName,
     }),
   );
 });

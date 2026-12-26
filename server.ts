@@ -14,15 +14,18 @@ import { buildCleanProjectZip } from './src/server/projectZip.ts';
 import { LocalRagStore, type DualCorpusId, type QwenRagMode } from './src/server/ragEngine.ts';
 import { RecruitingTeamsStore } from './src/server/recruitingTeams.ts';
 import {
-  CamelotVmSlotCoordinator,
   isAllowedUnprivilegedPlayerUser,
   isValidSessionIdentifier,
-  loadVmSlotsFromEnv,
   normalizeCamelotVmId,
   signCamelotSshGrant,
   type CamelotSshPublicStatus,
   type CamelotVmId,
 } from './src/server/camelotSshGrants.ts';
+import {
+  RemoteLifecycleAuthorityClient,
+  type LifecycleAuthorityClient,
+  type LifecycleAuthoritySnapshot,
+} from './src/server/camelotVmLifecycle.ts';
 import { DespachoPrivateStore } from './src/server/despachoPrivateStore.ts';
 import {
   extractFinalAnswerOnly,
@@ -37,8 +40,7 @@ const recruitingTeamsStore = new RecruitingTeamsStore(__dirname);
 const PRIVATE_STATE_DIR = path.resolve(
   (process.env.T42_PRIVATE_STATE_DIR || '').trim() || path.resolve(__dirname, 'data', 'private-state'),
 );
-const despachoPrivateStore = new DespachoPrivateStore(PRIVATE_STATE_DIR);
-const camelotSlotCoordinator = new CamelotVmSlotCoordinator(loadVmSlotsFromEnv(process.env));
+const defaultDespachoPrivateStore = new DespachoPrivateStore(PRIVATE_STATE_DIR);
 
 interface T42ConfigFile {
   plataforma?: {
@@ -599,7 +601,60 @@ interface ConfrontRequestBody {
 
 const VALID_MOODS = new Set(['cauteloso', 'defensivo', 'vacilante', 'sereno']);
 
-async function startServer() {
+export interface CreateT42AppOptions {
+  lifecycleAuthority?: LifecycleAuthorityClient;
+  camelotGrantSecretOverride?: string;
+  camelotWsSshEnabledOverride?: boolean;
+  localLlmBaseUrlsOverride?: Partial<Record<ExcaliburLocalModelId, string>>;
+  localLlmTimeoutMsOverride?: number;
+  privateStateDirOverride?: string;
+}
+
+export async function createT42ExpressApp(options?: CreateT42AppOptions): Promise<express.Express> {
+  const despachoPrivateStore = options?.privateStateDirOverride
+    ? new DespachoPrivateStore(options.privateStateDirOverride)
+    : defaultDespachoPrivateStore;
+
+  const effectiveGrantSecret = (
+    options?.camelotGrantSecretOverride ?? process.env.CAMELOT_SSH_GRANT_SECRET ?? ''
+  ).trim();
+
+  const buildDefaultLifecycleClient = (): LifecycleAuthorityClient => {
+    const internalUrl = (process.env.CAMELOT_WS_GW_INTERNAL_URL || '').trim();
+    if (internalUrl && effectiveGrantSecret.length >= 24) {
+      try {
+        return new RemoteLifecycleAuthorityClient(internalUrl, effectiveGrantSecret);
+      } catch {
+        // invalid non-loopback URL -> fail closed
+      }
+    }
+    return {
+      async getSnapshot(): Promise<LifecycleAuthoritySnapshot> {
+        return { driverName: 'unconfigured', driverReady: false, slots: [], activeLeases: 0 };
+      },
+      async reserveSlot() {
+        return { ok: false, reason: 'authority_unreachable' };
+      },
+      async releaseReservation() {
+        return { ok: false, state: 'not_found' };
+      },
+    };
+  };
+
+  const lifecycleAuthority: LifecycleAuthorityClient =
+    options?.lifecycleAuthority ?? buildDefaultLifecycleClient();
+
+  const getConfiguredExcaliburModelSpec = (id: ExcaliburLocalModelId): ExcaliburLocalModelSpec => {
+    const base = EXCALIBUR_LOCAL_MODELS[id];
+    const overrideUrl = options?.localLlmBaseUrlsOverride?.[id];
+    if (overrideUrl) {
+      return { ...base, defaultBaseUrl: overrideUrl.replace(/\/+$/, '') };
+    }
+    return base;
+  };
+
+  const effectiveAppLlmTimeoutMs = options?.localLlmTimeoutMsOverride ?? LOCAL_LLM_TIMEOUT_MS;
+
   const app = express();
   if (TRUST_PROXY) {
     app.set('trust proxy', 1);
@@ -689,31 +744,50 @@ async function startServer() {
 
   const APP_VERSION = (fileConfig.plataforma?.version || '2.7.0').trim();
 
-  const getCamelotSshPublicStatus = (): CamelotSshPublicStatus => {
-    const enabledFlag = ['1', 'true', 'yes', 'on'].includes(
-      (process.env.CAMELOT_WS_SSH_ENABLED || '').trim().toLowerCase(),
+  const getCamelotSshPublicStatus = async (sessionId?: string): Promise<CamelotSshPublicStatus & {
+    serverSessionTallerAuthorized?: boolean;
+    lifecycleAuthorityMode: 'single_authority';
+    lifecycleDriverReady: boolean;
+  }> => {
+    const enabledFlag =
+      options?.camelotWsSshEnabledOverride !== undefined
+        ? options.camelotWsSshEnabledOverride
+        : ['1', 'true', 'yes', 'on'].includes(
+            (process.env.CAMELOT_WS_SSH_ENABLED || '').trim().toLowerCase(),
+          );
+    const grantSecretReady = effectiveGrantSecret.length >= 24;
+    const snap = await lifecycleAuthority.getSnapshot();
+    const psicoSlots = snap.slots.filter((s) => s.vmId === 'psicodelica');
+    const tallerSlots = snap.slots.filter((s) => s.vmId === 'taller');
+    const psicoFree = psicoSlots.filter((s) => s.state === 'available').length;
+    const tallerFree = tallerSlots.filter((s) => s.state === 'available').length;
+    const wsSshEnabled = Boolean(
+      enabledFlag && grantSecretReady && snap.driverReady && (psicoSlots.length > 0 || tallerSlots.length > 0),
     );
-    const grantSecretReady = (process.env.CAMELOT_SSH_GRANT_SECRET || '').trim().length >= 24;
-    const psicoSlots = camelotSlotCoordinator.getSlotsForVm('psicodelica');
-    const tallerSlots = camelotSlotCoordinator.getSlotsForVm('taller');
-    const psicoFree = camelotSlotCoordinator.countAvailableSlots('psicodelica');
-    const tallerFree = camelotSlotCoordinator.countAvailableSlots('taller');
-    const wsSshEnabled = Boolean(enabledFlag && grantSecretReady && (psicoSlots.length > 0 || tallerSlots.length > 0));
     const maxSessions = Math.max(1, Math.min(10, Number(process.env.CAMELOT_WS_MAX_SESSIONS || 5)));
+
+    let serverSessionTallerAuthorized = false;
+    if (sessionId && isValidSessionIdentifier(sessionId)) {
+      const ds = daemonSessions.get(sanitizeSessionId(sessionId));
+      serverSessionTallerAuthorized = Boolean(ds?.tallerAuthorized);
+    }
 
     return {
       ok: true,
       platformMode: T42_PLATFORM_MODE,
       hostLabel: T42_HOST_LABEL,
       gatewayArchitecture: 'dedicated_unprivileged_service',
+      lifecycleAuthorityMode: 'single_authority',
+      lifecycleDriverReady: snap.driverReady,
       wsSshEnabled,
       wsPath: '/ws/camelot-ssh',
       grantEndpoint: '/api/camelot/ssh-grant',
       authMode: 'single_use_hmac_grant',
       grantTtlSeconds: Math.max(15, Math.min(180, Number(process.env.CAMELOT_SSH_GRANT_TTL_SEC || 60))),
-      activeSessions: camelotSlotCoordinator.countActiveLeases(),
+      activeSessions: snap.activeLeases,
       maxSessions,
       gentooPhaseStatus: 'separate_pending',
+      serverSessionTallerAuthorized,
       vms: [
         {
           id: 'psicodelica',
@@ -726,28 +800,28 @@ async function startServer() {
           isolationMode: psicoSlots.length > 1 ? 'per_team_clone' : 'disposable_single',
           availableSlots: psicoFree,
           totalSlots: psicoSlots.length,
-          wsReady: Boolean(enabledFlag && grantSecretReady && psicoSlots.length > 0),
+          wsReady: Boolean(enabledFlag && grantSecretReady && snap.driverReady && psicoSlots.length > 0),
         },
         {
           id: 'taller',
           label: 'VM Taller · Fedora',
-          subtitle: 'Habilitada únicamente al superar la fase correspondiente · cuenta no administrativa dedicada',
+          subtitle: 'Habilitada únicamente tras progresión verificada en servidor · cuenta no administrativa dedicada',
           system: 'Fedora (aislada, separada de Psicodélica)',
           playerUser: tallerSlots[0]?.user || 'tallerista',
           requiresPhaseUnlock: true,
-          phaseRequirementLabel: 'Requiere superar la fase previa antes de desbloquear Taller',
+          phaseRequirementLabel: 'Requiere superar y verificar en servidor la fase previa antes de desbloquear Taller',
           isolationMode: tallerSlots.length > 1 ? 'per_team_clone' : 'disposable_single',
           availableSlots: tallerFree,
           totalSlots: tallerSlots.length,
-          wsReady: Boolean(enabledFlag && grantSecretReady && tallerSlots.length > 0),
+          wsReady: Boolean(enabledFlag && grantSecretReady && snap.driverReady && tallerSlots.length > 0),
         },
       ],
     };
   };
 
-  app.get('/api/health', (req, res) => {
+  app.get('/api/health', async (req, res) => {
     const ragStatus = ragStore.getStatus();
-    const camelotSshStatus = getCamelotSshPublicStatus();
+    const camelotSshStatus = await getCamelotSshPublicStatus();
     res.json({
       ok: true,
       service: 'lsdlaberinto',
@@ -784,26 +858,16 @@ async function startServer() {
     });
   });
 
-  app.get('/api/camelot/ssh-status', (_req, res) => {
-    res.json(getCamelotSshPublicStatus());
+  app.get('/api/camelot/ssh-status', async (req, res) => {
+    const sessionId = typeof req.query.sessionId === 'string' ? req.query.sessionId.trim() : undefined;
+    res.json(await getCamelotSshPublicStatus(sessionId));
   });
 
-  app.post('/api/camelot/ssh-grant', (req, res) => {
-    const status = getCamelotSshPublicStatus();
-    if (!status.wsSshEnabled) {
-      res.status(503).json({
-        ok: false,
-        error: 'La pasarela WebSocket SSH dedicada no está habilitada en este nodo.',
-      });
-      return;
-    }
-
+  app.post('/api/camelot/ssh-grant', async (req, res) => {
     const body = (req.body || {}) as {
       sessionId?: string;
       teamId?: string;
       vmId?: string;
-      tallerUnlocked?: boolean;
-      phase2Completed?: boolean;
     };
 
     const sessionId = String(body.sessionId || '').trim();
@@ -818,39 +882,55 @@ async function startServer() {
       return;
     }
 
-    // Progression gate: Taller Fedora ONLY unlocks after passing the prior phase
+    // Server-validated progression gate: NEVER trust booleans sent from the browser!
     if (vmId === 'taller') {
-      const unlocked = Boolean(body.tallerUnlocked && body.phase2Completed);
-      if (!unlocked) {
+      const serverSession = daemonSessions.get(sanitizeSessionId(sessionId));
+      if (!serverSession || !serverSession.phase2Verified || !serverSession.tallerAuthorized) {
         res.status(403).json({
           ok: false,
-          error: 'El Taller Fedora permanece bloqueado hasta superar la fase correspondiente.',
+          reason: 'server_progression_required',
+          error:
+            'El Taller Fedora permanece bloqueado hasta que el servidor verifique la superación de la fase previa.',
         });
         return;
       }
     }
 
-    const teamId = typeof body.teamId === 'string' && body.teamId.trim() ? body.teamId.trim().slice(0, 64) : undefined;
-    const leaseRes = camelotSlotCoordinator.acquireSlot({
-      vmId,
-      sessionId,
-      teamId,
-    });
-    if (!leaseRes.ok) {
-      res.status(leaseRes.reason === 'all_slots_busy' ? 409 : 503).json({
+    const status = await getCamelotSshPublicStatus(sessionId);
+    if (!status.wsSshEnabled) {
+      res.status(503).json({
         ok: false,
-        reason: leaseRes.reason,
-        error:
-          leaseRes.reason === 'all_slots_busy'
-            ? 'No hay instancias aisladas libres en este momento. Dos partidas no comparten terminal.'
-            : 'No hay slots VM configurados en esta pasarela.',
+        error: 'La pasarela WebSocket SSH dedicada no está habilitada o su autoridad de ciclo de vida no responde.',
       });
       return;
     }
 
-    const slot = leaseRes.lease.slot;
+    const teamId = typeof body.teamId === 'string' && body.teamId.trim() ? body.teamId.trim().slice(0, 64) : undefined;
+    const reserveRes = await lifecycleAuthority.reserveSlot({
+      vmId,
+      sessionId,
+      teamId,
+      leaseTtlMs: (status.grantTtlSeconds + 30) * 1000,
+    });
+    if (!reserveRes.ok) {
+      res.status(reserveRes.reason === 'all_slots_busy' ? 409 : 503).json({
+        ok: false,
+        reason: reserveRes.reason,
+        error:
+          reserveRes.reason === 'all_slots_busy'
+            ? 'No hay instancias aisladas libres en este momento. Dos partidas no comparten terminal.'
+            : 'La autoridad única de ciclo de vida VM no tiene instancias listas en este momento.',
+      });
+      return;
+    }
+
+    const slot = reserveRes.slot;
     if (!isAllowedUnprivilegedPlayerUser(slot.user)) {
-      camelotSlotCoordinator.releaseSlot(slot.slotId, sessionId);
+      await lifecycleAuthority.releaseReservation({
+        slotId: slot.slotId,
+        sessionId,
+        reason: 'privileged_user_rejected',
+      });
       res.status(403).json({
         ok: false,
         error: 'Política de mínimo privilegio: el usuario asignado a la VM no puede ser administrativo.',
@@ -858,10 +938,9 @@ async function startServer() {
       return;
     }
 
-    const grantSecret = (process.env.CAMELOT_SSH_GRANT_SECRET || '').trim();
     const ttlSeconds = status.grantTtlSeconds;
     const issued = signCamelotSshGrant({
-      secret: grantSecret,
+      secret: effectiveGrantSecret,
       sessionId,
       teamId,
       vmId,
@@ -881,7 +960,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/camelot/ssh-release', (req, res) => {
+  app.post('/api/camelot/ssh-release', async (req, res) => {
     const body = (req.body || {}) as { sessionId?: string; slotId?: string };
     const sessionId = String(body.sessionId || '').trim();
     const slotId = String(body.slotId || '').trim();
@@ -889,8 +968,12 @@ async function startServer() {
       res.status(400).json({ ok: false, error: 'Parámetros inválidos.' });
       return;
     }
-    const released = camelotSlotCoordinator.releaseSlot(slotId, sessionId);
-    res.json({ ok: true, released });
+    const releaseRes = await lifecycleAuthority.releaseReservation({
+      slotId,
+      sessionId,
+      reason: 'client_explicit_release',
+    });
+    res.json({ ok: releaseRes.ok, released: releaseRes.ok, state: releaseRes.state });
   });
 
   app.get('/api/rag/status', (_req, res) => {
@@ -948,7 +1031,8 @@ async function startServer() {
   app.get('/api/rag/query', handleDualRagQuery);
   app.post('/api/rag/query', handleDualRagQuery);
 
-  app.get('/api/platform-config', (_req, res) => {
+  app.get('/api/platform-config', async (_req, res) => {
+    const camelotSshPublic = await getCamelotSshPublicStatus();
     res.json({
       version: APP_VERSION,
       modoActivo: T42_PLATFORM_MODE,
@@ -1002,7 +1086,7 @@ async function startServer() {
       },
       ovhBaremetal: {
         activo: IS_BAREMETAL_PLATFORM || Boolean(fileConfig.ovh_baremetal?.activo),
-        wsSshActivo: getCamelotSshPublicStatus().wsSshEnabled,
+        wsSshActivo: camelotSshPublic.wsSshEnabled,
         wsSshPath: '/ws/camelot-ssh',
         gatewayArchitecture: 'dedicated_unprivileged_service',
         region: fileConfig.ovh_baremetal?.region || 'Camelot · OVH Canadá Este (BHS2)',
@@ -1863,6 +1947,10 @@ async function startServer() {
     d2Ticket: string | null;
     d1Status: 'esperando' | 'cotejando' | 'sello_emitido';
     d2Status: 'vigilando' | 'interviniendo' | 'puerta_abierta';
+    /** Server-verified Phase 2 completion (cannot be forged via browser booleans). */
+    phase2Verified: boolean;
+    /** Server-authoritative unlock flag for the isolated Taller Fedora VM. */
+    tallerAuthorized: boolean;
     lastStep: string;
     lastTouchedAt: number;
     events: DaemonWireEvent[];
@@ -1909,6 +1997,8 @@ async function startServer() {
       d2Ticket: null,
       d1Status: 'esperando',
       d2Status: 'vigilando',
+      phase2Verified: false,
+      tallerAuthorized: false,
       lastStep: 'inicio',
       lastTouchedAt: Date.now(),
       events: [
@@ -2193,6 +2283,52 @@ async function startServer() {
       bootAllowed: outcome.bootAllowed,
       session: outcome.session,
       ipxePreview,
+    });
+  });
+
+  // Server-authoritative progression checkpoint: unlocks Taller ONLY after verified Phase 1 handshake + Phase 2 exit proof
+  app.post('/api/daemons/verify-phase2', (req, res) => {
+    const body = (req.body || {}) as {
+      sessionId?: string;
+      d1Token?: string;
+      d2Ticket?: string;
+      exitCommand?: string;
+    };
+    const sessionId = sanitizeSessionId(body.sessionId);
+    const ds = daemonSessions.get(sessionId);
+    if (!ds || !ds.d1Token || !ds.d2Ticket || ds.d2Status !== 'puerta_abierta') {
+      res.status(403).json({
+        ok: false,
+        error: 'La partida aún no ha completado el handshake de Fase 1 validado por el servidor.',
+      });
+      return;
+    }
+    const providedD1 = String(body.d1Token || '').trim();
+    const providedD2 = String(body.d2Ticket || '').trim();
+    const exitCmd = String(body.exitCommand || '').trim();
+    if (providedD1 !== ds.d1Token || providedD2 !== ds.d2Ticket || exitCmd !== 'salir_de_subroot') {
+      res.status(403).json({
+        ok: false,
+        error: 'Prueba de salida de Fase 2 inválida o no coincidente con los sellos del servidor.',
+      });
+      return;
+    }
+
+    ds.phase2Verified = true;
+    ds.tallerAuthorized = true;
+    ds.lastStep = 'phase2_verified';
+    ds.lastTouchedAt = Date.now();
+    pushDaemonEvent(
+      ds,
+      'cronista-espejo-d',
+      'ok',
+      'Salida de /subroot verificada por servidor (salir_de_subroot). Acceso al Taller Fedora habilitado para esta partida.',
+    );
+    res.json({
+      ok: true,
+      phase2Verified: true,
+      tallerAuthorized: true,
+      session: ds,
     });
   });
 
@@ -3361,17 +3497,17 @@ Reglas:
       const trimmed = requested.trim();
       const lower = trimmed.toLowerCase();
       if (lower === 'local_qwen' || lower === 'qwen3-4b' || lower === 'qwen3-4b-q4_k_m.gguf') {
-        return EXCALIBUR_LOCAL_MODELS.local_gemma;
+        return getConfiguredExcaliburModelSpec('local_gemma');
       }
       if (trimmed in EXCALIBUR_LOCAL_MODELS) {
-        return EXCALIBUR_LOCAL_MODELS[trimmed as ExcaliburLocalModelId];
+        return getConfiguredExcaliburModelSpec(trimmed as ExcaliburLocalModelId);
       }
       const mapped = LEGACY_LOCAL_MODEL_MAP[lower];
       if (mapped) {
-        return EXCALIBUR_LOCAL_MODELS[mapped];
+        return getConfiguredExcaliburModelSpec(mapped);
       }
     }
-    return EXCALIBUR_LOCAL_MODELS[fallbackId];
+    return getConfiguredExcaliburModelSpec(fallbackId);
   }
 
   const VOICE_DEFAULT_EXCALIBUR_MODEL: Record<'Mariane' | 'Puck' | 'Miniyo.v2', ExcaliburLocalModelId> = {
@@ -5366,6 +5502,9 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
       }`;
       let enginesUsed: string[] = [];
       let totalTokens = 0;
+      let usedLocalFallback = false;
+      const fallbackReasons: string[] = [];
+      const fallbackNotices: string[] = [];
 
       // Structured drafts populated by each engine (or guion_local)
       let pasarelaRaw: Record<string, unknown> = {};
@@ -5453,7 +5592,10 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
         enginesUsed = ['guion-local-3-motores'];
         totalTokens = estimateTokens(qwenUserPrompt + marianeStory + puckTrainingDrill + miniyoMutation);
       } else if (engine === 'gemma_local') {
-        const effectiveLlmTimeoutMs = opts?.timeoutOverrideMs ?? LOCAL_LLM_TIMEOUT_MS;
+        const effectiveLlmTimeoutMs = opts?.timeoutOverrideMs ?? effectiveAppLlmTimeoutMs;
+        const marianeSpec = getConfiguredExcaliburModelSpec('local_gemma');
+        const puckSpec = getConfiguredExcaliburModelSpec('local_gpt_oss');
+        const miniyoSpec = getConfiguredExcaliburModelSpec('local_deepseek');
 
         const deliriumDirectiveMariane =
           deliriumLevel >= 3
@@ -5482,7 +5624,7 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
                 ? 'MODO FISURA (SOLO CORE RAG): Mutación inquietante de /subroot con ecos y sombras dobles de la biblioteca de AlaWise. En visualPrompt describe estética editorial oscura con reflejos dobles y grietas doradas (no text).'
                 : 'MODO RONDA PERFECTA INTACTA (SOLO CORE RAG): Recrea /subroot con atmósfera editorial oscura (verde oliva, oro ámbar y salvia, sin texto en visualPrompt), entretejiendo tus selecciones del Core RAG de AlaWise con el libro completo y el equipo.';
 
-        // Motor 1 · MOTOR DE HISTORIAS (Mariane · Gemma 3 12B :17001 + RAG completo) -> Ancla lúcida que recrea la historia y LA PASARELA (B17/R17/P22/T-02)
+        // Motor 1 · MOTOR DE HISTORIAS (Mariane · Gemma 3 12B :17001 + RAG completo) -> Ancla lúcida que coteja la historia y LA PASARELA (B17/R17/P22/T-02)
         const sysMariane = `Protocolo v3 (<=8000 tok) · Motor 1 · MOTOR DE HISTORIAS: Gemma 3 12B (Mariane, narradora protagonista) con RAG COMPLETO.
 Contrapunto deductivo (Sherlock Holmes · era Belle Époque): frente a la picaresca de Lupin y la ironía teatral de Shakespeare, aplica rigor forense estricto. Observa antes de teorizar, exige fuentes independientes, distingue hechos registrados de hipótesis y descarta lo imposible sin inventar datos.
 LSDLaberinto juega con el contraste: tú, preparada con todos los RAGs, difícilmente deliras; los otros modelos (solo con selecciones del Core RAG de AlaWise) sí derivan hacia el delirio IA.
@@ -5491,14 +5633,14 @@ ${deliriumDirectiveMariane}
 Devuelve SOLO JSON válido con estas claves (todo en español):
 {"title":"<=60 chars","marianeStory":"2 frases vivas <=240 chars","hesitationMirror":"1 frase <=150 chars","caseHeading":"titulo nuevo de la pasarela <=75 chars","notices":["aviso1 <=70","aviso2 <=70","aviso3 <=70"],"firstLookCaption":"cita 1a mirada <=150 chars","secondLookCaption":"cita 2a mirada <=150 chars","secondLookChangeNote":"que cambio al volver a mirar <=170 chars","b17Summary":"<=120","b17Body":"texto B17 <=360","r17Summary":"<=120","r17Body":"texto R17 <=320","p22Summary":"<=120","p22Body":"texto P22 <=320","t02Summary":"<=120","t02Body":"texto T-02 <=360"}`;
 
-        // Motor 2 (Puck · GPT-OSS :17005 + solo selecciones Core RAG AlaWise) -> Recrea LAS PRUEBAS (Cuaderno, F31/A31/R31, Parte de Ausencia, Observaciones)
+        // Motor 2 (Puck · GPT-OSS :17005 + solo selecciones Core RAG AlaWise) -> Puck crea y guía LAS PRUEBAS (Cuaderno, F31/A31/R31, Parte de Ausencia, Observaciones)
         const sysPuck = `Protocolo v3 (<=8000 tok) · Motor 2: Puck (GPT-OSS, el Ángel · alimentado solo con selecciones del Core RAG de Biblioteca Alawise).
 Tu tarea: FORJAR LAS PRUEBAS del cuaderno y del laberinto para el perfil ${profileId.toUpperCase()} (${profile.trainingAim}) adaptadas al usuario/equipo (${subjectLabel}) y al libro completo recibido en PAQUETE_HANDOFF_V2.
 ${deliriumDirectivePuck}
 Devuelve SOLO JSON válido (todo en español):
 {"puckTrainingDrill":"2 frases reto <=220 chars","challengeTitle":"titulo de la prueba <=70","challengePrompt":"consigna <=220","selfInclusionQuestion":"pregunta de autoinclusion <=140","f31Body":"texto F31 <=260","a31Body":"texto A31 <=260","r31Body":"texto R31 <=260","parteFirewallTitle":"<=70","parteFirewallExcerpt":"<=160","parteSigoTitle":"<=70","parteSigoExcerpt":"<=160","parteHeVueltoTitle":"<=70","parteHeVueltoExcerpt":"<=160","parteEspejoTitle":"<=70","parteEspejoExcerpt":"<=160","obsB17Title":"<=80","obsB17Excerpt":"<=170","obsParteTitle":"<=80","obsParteExcerpt":"<=170","obsDarPieTitle":"<=80","obsDarPieExcerpt":"<=170"}`;
 
-        // Motor 3 (Miniyo.v2 · DeepSeek R1 7B :17003 + solo selecciones Core RAG AlaWise) -> Recrea EL LABERINTO (/subroot salas, capítulos, archivos y prompt visual)
+        // Motor 3 (Miniyo.v2 · DeepSeek R1 7B :17003 + solo selecciones Core RAG AlaWise) -> Miniyo.v2 controla EL LABERINTO (/subroot salas, capítulos, archivos y prompt visual)
         const sysMiniyo = `Protocolo v3 (<=8000 tok) · Motor 3: Miniyo.v2 (DeepSeek R1 7B, Laberinto /subroot, reacción mimética y libertad del usuario · alimentado solo con selecciones del Core RAG de Biblioteca Alawise).
 Tu tarea: FORJAR EL LABERINTO (/subroot) adaptado a ${subjectLabel} y al libro recibido: capítulo raíz, salas (Guardias dormía/despertaba, El parte de ausencia, Dar el pie) y contenido de archivos + escena_recreada.txt en ${cwd}, más un visualPrompt en inglés (<=200 chars, sin texto).
 ${deliriumDirectiveMiniyo}
@@ -5519,7 +5661,7 @@ Devuelve SOLO JSON válido:
           opts?.onProgress?.({
             stage: ok
               ? `${label} ha completado su parte (${enginesCompleted}/3).`
-              : `${label} no respondió; se usará respaldo coherente (${enginesCompleted}/3).`,
+              : `${label} no respondió de forma válida; se activa respaldo con Guion local (${enginesCompleted}/3).`,
             progressPct: 26 + enginesCompleted * 18,
             engineKey: key,
             engineStatus: ok ? 'done' : 'fallback',
@@ -5527,41 +5669,48 @@ Devuelve SOLO JSON válido:
         };
 
         const perTurnBudgetMs = Math.min(effectiveLlmTimeoutMs, 85_000);
+        const probeTimeoutMs = Math.min(2500, Math.max(200, effectiveLlmTimeoutMs));
 
-        // Sonda rápida (2.5s) para evitar colgar 3x85s si Excalibur/WireGuard está dormido o un puerto está apagado
-        const probeTriadEndpoint = async (spec: ExcaliburLocalModelSpec): Promise<boolean> => {
+        // Sonda rápida para evitar colgar 3x85s si Excalibur/WireGuard está dormido o un puerto está apagado
+        const probeTriadEndpoint = async (
+          spec: ExcaliburLocalModelSpec,
+        ): Promise<'ok' | 'timeout' | 'unreachable'> => {
           const base = spec.defaultBaseUrl.replace(/\/v1\/?$/, '');
           const ctrl = new AbortController();
-          const t = setTimeout(() => ctrl.abort(), 2500);
+          const t = setTimeout(() => ctrl.abort(), probeTimeoutMs);
           try {
             const r = await fetch(`${base}/health`, { method: 'GET', signal: ctrl.signal });
-            if (r.ok || r.status === 503) return true;
+            if (r.ok || r.status === 503) return 'ok';
             const r2 = await fetch(`${spec.defaultBaseUrl}/models`, { method: 'GET', signal: ctrl.signal });
-            return r2.ok;
-          } catch {
-            return false;
+            return r2.ok ? 'ok' : 'unreachable';
+          } catch (err) {
+            const isAbort = err instanceof Error && err.name === 'AbortError';
+            return isAbort ? 'timeout' : 'unreachable';
           } finally {
             clearTimeout(t);
           }
         };
 
-        const [marianeAlive, puckAlive, miniyoAlive] = await Promise.all([
-          probeTriadEndpoint(EXCALIBUR_LOCAL_MODELS.local_gemma),
-          probeTriadEndpoint(EXCALIBUR_LOCAL_MODELS.local_gpt_oss),
-          probeTriadEndpoint(EXCALIBUR_LOCAL_MODELS.local_deepseek),
+        const [marianeProbe, puckProbe, miniyoProbe] = await Promise.all([
+          probeTriadEndpoint(marianeSpec),
+          probeTriadEndpoint(puckSpec),
+          probeTriadEndpoint(miniyoSpec),
         ]);
 
-        const unreachableResult = (label: string) => ({
+        const probeFailureResult = (label: string, probeState: 'timeout' | 'unreachable') => ({
           ok: false as const,
-          status: 503,
-          error: `${label} no responde en el sondeo rápido (2.5s).`,
+          status: probeState === 'timeout' ? 504 : 503,
+          error:
+            probeState === 'timeout'
+              ? `${label} agotó el tiempo en el sondeo rápido.`
+              : `${label} no responde en el sondeo rápido.`,
           rejectReason: undefined as NarrativeRejectReason | undefined,
         });
 
         const runMariane = async () => {
-          if (!marianeAlive) {
+          if (marianeProbe !== 'ok') {
             markEngineDone('mariane', 'Mariane · Gemma 3 12B (:17001 · sin respuesta)', false);
-            return unreachableResult('Mariane :17001');
+            return probeFailureResult('Mariane :17001', marianeProbe);
           }
           opts?.onProgress?.({
             stage: 'Mariane · Gemma 3 12B (:17001 · Motor de Historias + RAG completo) tejiendo la pasarela...',
@@ -5570,7 +5719,7 @@ Devuelve SOLO JSON válido:
             engineStatus: 'running',
           });
           const r = await callExcaliburLlamaServer({
-            spec: EXCALIBUR_LOCAL_MODELS.local_gemma,
+            spec: marianeSpec,
             systemPrompt: sysMariane,
             userPrompt: qwenUserPrompt,
             maxTokens: 900,
@@ -5586,9 +5735,9 @@ Devuelve SOLO JSON válido:
         };
 
         const runPuck = async () => {
-          if (!puckAlive) {
+          if (puckProbe !== 'ok') {
             markEngineDone('puck', 'Puck · GPT-OSS 20B (:17005 · sin respuesta)', false);
-            return unreachableResult('Puck :17005');
+            return probeFailureResult('Puck :17005', puckProbe);
           }
           opts?.onProgress?.({
             stage: 'Puck · GPT-OSS 20B (:17005 · Ángel y Pruebas) preparando el cuaderno y anclaje visual...',
@@ -5597,7 +5746,7 @@ Devuelve SOLO JSON válido:
             engineStatus: 'running',
           });
           const r = await callExcaliburLlamaServer({
-            spec: EXCALIBUR_LOCAL_MODELS.local_gpt_oss,
+            spec: puckSpec,
             systemPrompt: sysPuck,
             userPrompt: otrosUserPrompt,
             maxTokens: 900,
@@ -5610,9 +5759,9 @@ Devuelve SOLO JSON válido:
         };
 
         const runMiniyo = async () => {
-          if (!miniyoAlive) {
+          if (miniyoProbe !== 'ok') {
             markEngineDone('miniyo', 'Miniyo.v2 · DeepSeek R1 7B (:17003 · sin respuesta)', false);
-            return unreachableResult('Miniyo.v2 :17003');
+            return probeFailureResult('Miniyo.v2 :17003', miniyoProbe);
           }
           opts?.onProgress?.({
             stage: 'Miniyo.v2 · DeepSeek R1 7B (:17003 · Laberinto /subroot y cerco mimético) reorganizando pasillos...',
@@ -5621,7 +5770,7 @@ Devuelve SOLO JSON válido:
             engineStatus: 'running',
           });
           const r = await callExcaliburLlamaServer({
-            spec: EXCALIBUR_LOCAL_MODELS.local_deepseek,
+            spec: miniyoSpec,
             systemPrompt: sysMiniyo,
             userPrompt: otrosUserPrompt,
             maxTokens: 900,
@@ -5639,127 +5788,129 @@ Devuelve SOLO JSON válido:
           ? await Promise.all([runMariane(), runPuck(), runMiniyo()])
           : [await runMariane(), await runPuck(), await runMiniyo()];
 
-        const okCount = [rMariane, rPuck, rMiniyo].filter((r) => r.ok).length;
-        if (okCount === 0) {
-          const allUnreachable = [rMariane, rPuck, rMiniyo].every((r) => !r.ok && r.status === 503);
-          if (allUnreachable) {
-            opts?.onProgress?.({
-              stage: 'Sin LLMs locales accesibles en este host · aplicando guion local adaptado al libro...',
-              progressPct: 84,
-            });
-            marianeStory = `Mariane (Guion local · respaldo) recoge «${bookTitleRef || profile.baseStoryTitle}» para ${subjectLabel} en ${cwd} tras "${lastAction}".`;
-            puckTrainingDrill = `Puck activa el bloque ${profileId.toUpperCase()}: contrasta B17/R17/P22 y F31/A31/R31 antes de decidir.`;
-            miniyoMutation = `Miniyo.v2 abre ${cwd} en /subroot conservando tu libro y tus señales de Fase 1.`;
-            hesitationMirror =
-              hesitationSignals > 0
-                ? `Reflejo de Fase 1 (${hesitationSignals} señales): tus vacilaciones tempranas quedan integradas en la escena.`
-                : 'Pulso de Fase 1 sereno: entorno listo para explorar /subroot.';
-            enginesUsed.push('guion_local (respaldo offline · llama-server no activo en este host)');
-          } else {
-            const anyTimeout = [rMariane, rPuck, rMiniyo].some((r) => !r.ok && r.status === 504);
-            const errDetails = [
-              !rMariane.ok ? `Mariane (:17001): ${rMariane.error}` : '',
-              !rPuck.ok ? `Puck (:17005): ${rPuck.error}` : '',
-              !rMiniyo.ok ? `Miniyo.v2 (:17003): ${rMiniyo.error}` : '',
-            ]
-              .filter(Boolean)
-              .join(' | ')
-              .slice(0, 380);
-            return {
-              ok: false,
-              status: anyTimeout ? 504 : 503,
-              error: `Ninguno de los 3 motores locales de Excalibur respondió (${errDetails}).`,
-              canSwitchToLocal: true,
-            };
+        // Parche T42-2.9.2-final-only: aunque los 3 motores devuelvan respuestas inválidas,
+        // razonamiento sin respuesta final o agoten el tiempo, la partida SIEMPRE devuelve HTTP 200
+        // con Guion local coherente señalando expresamente el respaldo del motor.
+        const marianeResolved = resolveStructuredOrLocalFallback({
+          llmOk: rMariane.ok,
+          rawText: rMariane.ok ? rMariane.rawText : undefined,
+          timedOut: !rMariane.ok && rMariane.status === 504,
+          rejectReason: !rMariane.ok ? rMariane.rejectReason : undefined,
+          extractJson: extractJsonFromLlmText,
+          validate: (obj) => {
+            const story = typeof obj.marianeStory === 'string' ? obj.marianeStory.trim() : '';
+            if (!story) return null;
+            return { obj, story };
+          },
+          localFallback: () => ({
+            obj: {} as Record<string, unknown>,
+            story: `[Respaldo Guion local] Mariane coteja la pasarela y «${bookTitleRef || profile.baseStoryTitle}» para ${subjectLabel} en ${cwd} a partir de "${lastAction}".`,
+          }),
+          engineLabel: 'Mariane · Gemma 3 12B',
+        });
+        pasarelaRaw = marianeResolved.value.obj;
+        title = cleanStr(marianeResolved.value.obj.title, title, 72);
+        marianeStory = cleanStr(marianeResolved.value.story, marianeStory, 320);
+        hesitationMirror = cleanStr(marianeResolved.value.obj.hesitationMirror, '', 200);
+        if (marianeResolved.usedLocalFallback) {
+          usedLocalFallback = true;
+          if (marianeResolved.fallbackReason) {
+            fallbackReasons.push(`mariane:${marianeResolved.fallbackReason}`);
           }
-        } else {
-          const marianeResolved = resolveStructuredOrLocalFallback({
-            llmOk: rMariane.ok,
-            rawText: rMariane.ok ? rMariane.rawText : undefined,
-            timedOut: !rMariane.ok && rMariane.status === 504,
-            rejectReason: !rMariane.ok ? rMariane.rejectReason : undefined,
-            extractJson: extractJsonFromLlmText,
-            validate: (obj) => {
-              const story = typeof obj.marianeStory === 'string' ? obj.marianeStory.trim() : '';
-              if (!story) return null;
-              return { obj, story };
-            },
-            localFallback: () => ({
-              obj: {} as Record<string, unknown>,
-              story: `[Respaldo Guion local] Mariane coteja la pasarela y «${profile.baseStoryTitle}» en ${cwd} a partir de "${lastAction}".`,
-            }),
-            engineLabel: 'Mariane · Gemma 3 12B',
-          });
-          pasarelaRaw = marianeResolved.value.obj;
-          title = cleanStr(marianeResolved.value.obj.title, title, 72);
-          marianeStory = cleanStr(marianeResolved.value.story, marianeStory, 320);
-          hesitationMirror = cleanStr(marianeResolved.value.obj.hesitationMirror, '', 200);
-          if (marianeResolved.usedLocalFallback) {
-            enginesUsed.push(`guion_local (respaldo Mariane · ${marianeResolved.fallbackReason})`);
-          } else if (rMariane.ok) {
-            enginesUsed.push(`local_gemma (:17001 · Mariane coteja + RAG ${qwenRag.chunksUsed})`);
-            totalTokens += rMariane.totalTokens;
+          if (marianeResolved.fallbackNotice) {
+            fallbackNotices.push(marianeResolved.fallbackNotice);
           }
+          enginesUsed.push(`guion_local (respaldo Mariane · ${marianeResolved.fallbackReason})`);
+        } else if (rMariane.ok) {
+          enginesUsed.push(`local_gemma (:17001 · Mariane coteja + RAG ${qwenRag.chunksUsed})`);
+          totalTokens += rMariane.totalTokens;
+        }
 
-          const puckResolved = resolveStructuredOrLocalFallback({
-            llmOk: rPuck.ok,
-            rawText: rPuck.ok ? rPuck.rawText : undefined,
-            timedOut: !rPuck.ok && rPuck.status === 504,
-            rejectReason: !rPuck.ok ? rPuck.rejectReason : undefined,
-            extractJson: extractJsonFromLlmText,
-            validate: (obj) => {
-              const drill = typeof obj.puckTrainingDrill === 'string' ? obj.puckTrainingDrill.trim() : '';
-              if (!drill) return null;
-              return { obj, drill };
-            },
-            localFallback: () => ({
-              obj: {} as Record<string, unknown>,
-              drill: `[Respaldo Guion local] Puck crea y guía las pruebas de ${profileId.toUpperCase()}: contrasta B17/R17/P22 y F31/A31/R31 tras "${lastAction}".`,
-            }),
-            engineLabel: 'Puck · GPT-OSS 20B',
-          });
-          pruebasRaw = puckResolved.value.obj;
-          puckTrainingDrill = cleanStr(puckResolved.value.drill, puckTrainingDrill, 300);
-          if (puckResolved.usedLocalFallback) {
-            enginesUsed.push(`guion_local (respaldo Puck · ${puckResolved.fallbackReason})`);
-          } else if (rPuck.ok) {
-            enginesUsed.push('local_gpt_oss (:17005 · Puck crea y guía)');
-            totalTokens += rPuck.totalTokens;
+        const puckResolved = resolveStructuredOrLocalFallback({
+          llmOk: rPuck.ok,
+          rawText: rPuck.ok ? rPuck.rawText : undefined,
+          timedOut: !rPuck.ok && rPuck.status === 504,
+          rejectReason: !rPuck.ok ? rPuck.rejectReason : undefined,
+          extractJson: extractJsonFromLlmText,
+          validate: (obj) => {
+            const drill = typeof obj.puckTrainingDrill === 'string' ? obj.puckTrainingDrill.trim() : '';
+            if (!drill) return null;
+            return { obj, drill };
+          },
+          localFallback: () => ({
+            obj: {} as Record<string, unknown>,
+            drill: `[Respaldo Guion local] Puck crea y guía las pruebas de ${profileId.toUpperCase()}: contrasta B17/R17/P22 y F31/A31/R31 tras "${lastAction}".`,
+          }),
+          engineLabel: 'Puck · GPT-OSS 20B',
+        });
+        pruebasRaw = puckResolved.value.obj;
+        puckTrainingDrill = cleanStr(puckResolved.value.drill, puckTrainingDrill, 300);
+        if (puckResolved.usedLocalFallback) {
+          usedLocalFallback = true;
+          if (puckResolved.fallbackReason) {
+            fallbackReasons.push(`puck:${puckResolved.fallbackReason}`);
           }
+          if (puckResolved.fallbackNotice) {
+            fallbackNotices.push(puckResolved.fallbackNotice);
+          }
+          enginesUsed.push(`guion_local (respaldo Puck · ${puckResolved.fallbackReason})`);
+        } else if (rPuck.ok) {
+          enginesUsed.push('local_gpt_oss (:17005 · Puck crea y guía)');
+          totalTokens += rPuck.totalTokens;
+        }
 
-          const miniyoResolved = resolveStructuredOrLocalFallback({
-            llmOk: rMiniyo.ok,
-            rawText: rMiniyo.ok ? rMiniyo.rawText : undefined,
-            timedOut: !rMiniyo.ok && rMiniyo.status === 504,
-            rejectReason: !rMiniyo.ok ? rMiniyo.rejectReason : undefined,
-            extractJson: extractJsonFromLlmText,
-            validate: (obj) => {
-              const mutation = typeof obj.miniyoMutation === 'string' ? obj.miniyoMutation.trim() : '';
-              if (!mutation) return null;
-              return { obj, mutation };
-            },
-            localFallback: () => ({
-              obj: {} as Record<string, unknown>,
-              mutation: `[Respaldo Guion local] Miniyo.v2 controla ${cwd} y el cerco mimético de /subroot a partir de tu jugada.`,
-            }),
-            engineLabel: 'Miniyo.v2 · DeepSeek R1 7B',
-          });
-          laberintoRaw = miniyoResolved.value.obj;
-          miniyoMutation = cleanStr(miniyoResolved.value.mutation, miniyoMutation, 280);
-          visualPrompt = cleanStr(miniyoResolved.value.obj.visualPrompt, visualPrompt, 280);
-          if (miniyoResolved.usedLocalFallback) {
-            enginesUsed.push(`guion_local (respaldo Miniyo.v2 · ${miniyoResolved.fallbackReason})`);
-          } else if (rMiniyo.ok) {
-            enginesUsed.push('local_deepseek (:17003 · Miniyo.v2 controla)');
-            totalTokens += rMiniyo.totalTokens;
+        const miniyoResolved = resolveStructuredOrLocalFallback({
+          llmOk: rMiniyo.ok,
+          rawText: rMiniyo.ok ? rMiniyo.rawText : undefined,
+          timedOut: !rMiniyo.ok && rMiniyo.status === 504,
+          rejectReason: !rMiniyo.ok ? rMiniyo.rejectReason : undefined,
+          extractJson: extractJsonFromLlmText,
+          validate: (obj) => {
+            const mutation = typeof obj.miniyoMutation === 'string' ? obj.miniyoMutation.trim() : '';
+            if (!mutation) return null;
+            return { obj, mutation };
+          },
+          localFallback: () => ({
+            obj: {} as Record<string, unknown>,
+            mutation: `[Respaldo Guion local] Miniyo.v2 controla ${cwd} y el cerco mimético de /subroot a partir de tu jugada.`,
+          }),
+          engineLabel: 'Miniyo.v2 · DeepSeek R1 7B',
+        });
+        laberintoRaw = miniyoResolved.value.obj;
+        miniyoMutation = cleanStr(miniyoResolved.value.mutation, miniyoMutation, 280);
+        visualPrompt = cleanStr(miniyoResolved.value.obj.visualPrompt, visualPrompt, 280);
+        if (miniyoResolved.usedLocalFallback) {
+          usedLocalFallback = true;
+          if (miniyoResolved.fallbackReason) {
+            fallbackReasons.push(`miniyo:${miniyoResolved.fallbackReason}`);
           }
+          if (miniyoResolved.fallbackNotice) {
+            fallbackNotices.push(miniyoResolved.fallbackNotice);
+          }
+          enginesUsed.push(`guion_local (respaldo Miniyo.v2 · ${miniyoResolved.fallbackReason})`);
+        } else if (rMiniyo.ok) {
+          enginesUsed.push('local_deepseek (:17003 · Miniyo.v2 controla)');
+          totalTokens += rMiniyo.totalTokens;
+        }
 
-          if (!hesitationMirror) {
-            hesitationMirror =
-              hesitationSignals > 0
-                ? `Reflejo de Fase 1 (${hesitationSignals} señales): tus vacilaciones tempranas reaparecen integradas en la pasarela, el laberinto y las pruebas.`
-                : 'Pulso de Fase 1 limpio: el espejo refleja tu trazo actual en la pasarela, el laberinto y las pruebas.';
-          }
+        if (
+          marianeResolved.usedLocalFallback &&
+          puckResolved.usedLocalFallback &&
+          miniyoResolved.usedLocalFallback
+        ) {
+          opts?.onProgress?.({
+            stage:
+              'Respaldo de motor activo (3/3): se aplica Guion local coherente para continuar la partida sin bloqueo.',
+            progressPct: 84,
+          });
+          totalTokens = estimateTokens(qwenUserPrompt + marianeStory + puckTrainingDrill + miniyoMutation);
+        }
+
+        if (!hesitationMirror) {
+          hesitationMirror =
+            hesitationSignals > 0
+              ? `Reflejo de Fase 1 (${hesitationSignals} señales): tus vacilaciones tempranas reaparecen integradas en la pasarela, el laberinto y las pruebas.`
+              : 'Pulso de Fase 1 limpio: el espejo refleja tu trazo actual en la pasarela, el laberinto y las pruebas.';
         }
       } else {
         // Motor Gemini API (solo si el servidor habilita explícitamente ENABLE_GEMINI_API=1)
@@ -6235,6 +6386,9 @@ Devuelve SOLO JSON válido:
           imageEngineLabel,
           imageError,
           enginesUsed,
+          usedLocalFallback,
+          fallbackReasons,
+          fallbackNotice: fallbackNotices.length > 0 ? fallbackNotices.join(' ') : null,
           handoffApplied: {
             handoffId: hydratedFoxBook.handoffId || null,
             bookTitle: bookTitleRef || null,
@@ -8226,6 +8380,12 @@ Contexto de partida: ${sourceContext} · Escala ${boardSize}×${boardSize} · Pr
     res.status(404).json({ error: `Ruta API no encontrada: ${req.path}` });
   });
 
+  return app;
+}
+
+async function startServer() {
+  const app = await createT42ExpressApp();
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -8247,14 +8407,20 @@ Contexto de partida: ${sourceContext} · Escala ${boardSize}×${boardSize} · Pr
     );
   });
   // La pasarela WebSocket SSH corre en servicio separado sin privilegios (camelot-ws-gateway.ts).
-  // Alinear timeouts del servidor Node con el límite PHP de 5 minutos (300s) + margen
   httpServer.requestTimeout = LOCAL_LLM_TIMEOUT_MS + 15000;
   httpServer.headersTimeout = LOCAL_LLM_TIMEOUT_MS + 10000;
   httpServer.keepAliveTimeout = 65000;
   httpServer.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+const isDirectEntry =
+  process.env.T42_NO_AUTO_LISTEN !== '1' &&
+  typeof process.argv[1] === 'string' &&
+  path.resolve(process.argv[1]) === __filename;
+
+if (isDirectEntry) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}

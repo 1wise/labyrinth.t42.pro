@@ -228,7 +228,8 @@ export function IpxeBootView({
   const fetchCamelotSshStatus = async (allowAutoSwitch = false) => {
     setCamelotSshLoading(true);
     try {
-      const res = await fetch('/api/camelot/ssh-status');
+      const qs = state.sessionId ? `?sessionId=${encodeURIComponent(state.sessionId)}` : '';
+      const res = await fetch(`/api/camelot/ssh-status${qs}`);
       if (!res.ok) return;
       const data = (await res.json()) as CamelotSshStatusPayload;
       if (data && data.ok) {

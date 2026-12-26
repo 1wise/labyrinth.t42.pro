@@ -1725,6 +1725,27 @@ export function App() {
       mode: result.openCore ? 'CONFRONTATION' : result.nextState.mode,
       activeView: result.openWorkstation ? 'workstation' : result.openCore ? 'libro' : result.nextState.activeView,
     });
+    if (result.nextState.guardias.exitedSubroot && !state.guardias.exitedSubroot) {
+      const sid = result.nextState.sessionId;
+      void fetch(`/api/daemons/status?session=${encodeURIComponent(sid)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { session?: { d1Token?: string | null; d2Ticket?: string | null } } | null) => {
+          const d1Token = data?.session?.d1Token;
+          const d2Ticket = data?.session?.d2Ticket;
+          if (!d1Token || !d2Ticket) return;
+          return fetch('/api/daemons/verify-phase2', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              sessionId: sid,
+              d1Token,
+              d2Ticket,
+              exitCommand: 'salir_de_subroot',
+            }),
+          });
+        })
+        .catch(() => undefined);
+    }
     if (result.sound) playTone(result.sound, state.soundEnabled);
   };
 
