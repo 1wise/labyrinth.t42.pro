@@ -1163,6 +1163,8 @@ export function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          sessionId: state.sessionId,
+          teamId: activeSquad?.teamId,
           trainingProfile: state.trainingProfile,
           engine: engineRequested,
           cwd: '/subroot',
@@ -1887,6 +1889,8 @@ export function App() {
     try {
       // Paso 1: 3 motores reinventan texto + entrenamiento + prompt visual (payload liviano)
       const result = await postJsonSafe<ReinventResponse>('/api/reinvent-scene-v3', {
+        sessionId: state.sessionId,
+        teamId: activeSquad?.teamId,
         trainingProfile: state.trainingProfile,
         engine: engineRequested,
         cwd: state.cwd,

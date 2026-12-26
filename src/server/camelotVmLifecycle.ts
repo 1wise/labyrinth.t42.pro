@@ -30,6 +30,10 @@ import {
   type CamelotVmId,
   type CamelotVmSlotConfig,
 } from './camelotSshGrants.ts';
+import {
+  validateSubrootManifestV1,
+  type SubrootManifestV1,
+} from './subrootManifest.ts';
 
 export type VmSlotLifecycleState =
   | 'available'
@@ -47,6 +51,9 @@ export interface VmLifecycleLease {
   teamId?: string;
   grantId?: string;
   instanceId?: string;
+  /** Validated t42-subroot-v1 manifest bound to this VM boot (immutable while active). */
+  manifest?: SubrootManifestV1;
+  materializedManifestSha256?: string;
   leasedAt: number;
   expiresAt: number;
   lastError?: string;
@@ -66,6 +73,20 @@ export interface CamelotVmLifecycleDriver {
     teamId?: string;
     grantId: string;
   }): Promise<{ ok: true; instanceId: string } | { ok: false; error: string }>;
+
+  /**
+   * Hypervisor-agnostic step executed BEFORE opening any PTY:
+   * materializes the sealed `t42-subroot-v1` fictional text tree into `/subroot`.
+   * Failure MUST block/quarantine the instance.
+   */
+  materializeSubrootOnVm?(params: {
+    slot: CamelotVmSlotConfig;
+    instanceId: string;
+    sessionId: string;
+    grantId: string;
+    user: string;
+    manifest: SubrootManifestV1;
+  }): Promise<{ ok: true; materializedFiles: number; manifestSha256: string } | { ok: false; error: string }>;
 
   installEphemeralKeyOnVm(params: {
     slot: CamelotVmSlotConfig;
@@ -110,10 +131,20 @@ export interface LifecycleAuthorityClient {
     vmId: CamelotVmId;
     sessionId: string;
     teamId?: string;
+    manifest?: SubrootManifestV1;
     leaseTtlMs?: number;
   }): Promise<
     | { ok: true; slot: { slotId: string; vmId: CamelotVmId; user: string }; expiresAt: number }
-    | { ok: false; reason: 'no_slots_configured' | 'all_slots_busy' | 'driver_not_configured' | 'authority_unreachable' }
+    | {
+        ok: false;
+        reason:
+          | 'no_slots_configured'
+          | 'all_slots_busy'
+          | 'driver_not_configured'
+          | 'invalid_subroot_manifest'
+          | 'vm_running_disk_immutable'
+          | 'authority_unreachable';
+      }
   >;
   releaseReservation(params: {
     slotId: string;
@@ -166,6 +197,12 @@ export function createFailClosedLifecycleDriver(): CamelotVmLifecycleDriver {
       return {
         ok: false,
         error: 'No hay driver de ciclo de vida VM configurado (CAMELOT_VM_LIFECYCLE_HELPER_BIN).',
+      };
+    },
+    async materializeSubrootOnVm() {
+      return {
+        ok: false,
+        error: 'No se puede materializar /subroot (t42-subroot-v1) sin driver de ciclo de vida VM.',
       };
     },
     async installEphemeralKeyOnVm() {
@@ -241,6 +278,26 @@ export function createHelperCommandLifecycleDriver(helperBinPath: string): Camel
       if (!res.ok) return res;
       const instanceId = res.stdout.split(/\r?\n/)[0]?.trim() || `${slot.slotId}-${grantId.slice(0, 8)}`;
       return { ok: true, instanceId };
+    },
+    async materializeSubrootOnVm({ slot, instanceId, grantId, user, manifest }) {
+      if (!isAllowedUnprivilegedPlayerUser(user)) {
+        return { ok: false, error: 'Usuario privilegiado bloqueado.' };
+      }
+      const checked = validateSubrootManifestV1(manifest);
+      if (!checked.ok) {
+        return { ok: false, error: `Manifiesto t42-subroot-v1 rechazado (${checked.reason}).` };
+      }
+      const res = await runHelper(
+        ['materialize-subroot', slot.slotId, instanceId, user, grantId, checked.manifest.manifestSha256],
+        `${JSON.stringify(checked.manifest)}\n`,
+        45_000,
+      );
+      if (!res.ok) return res;
+      return {
+        ok: true,
+        materializedFiles: checked.manifest.files.length,
+        manifestSha256: checked.manifest.manifestSha256,
+      };
     },
     async installEphemeralKeyOnVm({ slot, instanceId, grantId, user, publicKeyOpenSsh }) {
       if (!isAllowedUnprivilegedPlayerUser(user)) {
@@ -361,15 +418,33 @@ export class CamelotVmLifecycleAuthority implements LifecycleAuthorityClient {
     vmId: CamelotVmId;
     sessionId: string;
     teamId?: string;
+    manifest?: SubrootManifestV1;
     leaseTtlMs?: number;
     nowMs?: number;
   }): Promise<
     | { ok: true; slot: { slotId: string; vmId: CamelotVmId; user: string }; expiresAt: number }
-    | { ok: false; reason: 'no_slots_configured' | 'all_slots_busy' | 'driver_not_configured' }
+    | {
+        ok: false;
+        reason:
+          | 'no_slots_configured'
+          | 'all_slots_busy'
+          | 'driver_not_configured'
+          | 'invalid_subroot_manifest'
+          | 'vm_running_disk_immutable';
+      }
   > {
     if (!this.isDriverReady()) {
       return { ok: false, reason: 'driver_not_configured' };
     }
+    let validatedManifest: SubrootManifestV1 | undefined;
+    if (params.manifest !== undefined) {
+      const checked = validateSubrootManifestV1(params.manifest);
+      if (!checked.ok || checked.manifest.sessionId !== params.sessionId.trim()) {
+        return { ok: false, reason: 'invalid_subroot_manifest' };
+      }
+      validatedManifest = checked.manifest;
+    }
+
     const nowMs = params.nowMs ?? Date.now();
     this.pruneExpiredReservations(nowMs);
 
@@ -383,12 +458,30 @@ export class CamelotVmLifecycleAuthority implements LifecycleAuthorityClient {
       : `session:${params.sessionId.trim()}`;
     const ttlMs = Math.max(30_000, Math.min(180_000, params.leaseTtlMs ?? 90_000));
 
-    // If this exact game/team already holds a reserved slot for this vmId, extend reservation
+    // Never allow mutating the disk manifest of an already-running VM belonging to this session
+    for (const slot of candidates) {
+      const existing = this.leases.get(slot.slotId);
+      const state = this.states.get(slot.slotId);
+      if (existing && existing.ownerKey === ownerKey && (state === 'provisioning' || state === 'active')) {
+        if (
+          validatedManifest &&
+          existing.manifest &&
+          existing.manifest.manifestSha256 !== validatedManifest.manifestSha256
+        ) {
+          return { ok: false, reason: 'vm_running_disk_immutable' };
+        }
+      }
+    }
+
+    // If this exact game/team already holds a reserved (not yet booted) slot for this vmId, extend reservation
     for (const slot of candidates) {
       const existing = this.leases.get(slot.slotId);
       const state = this.states.get(slot.slotId);
       if (existing && existing.ownerKey === ownerKey && state === 'reserved') {
         existing.expiresAt = nowMs + ttlMs;
+        if (validatedManifest) {
+          existing.manifest = validatedManifest;
+        }
         return {
           ok: true,
           slot: { slotId: slot.slotId, vmId: slot.vmId, user: slot.user },
@@ -406,6 +499,7 @@ export class CamelotVmLifecycleAuthority implements LifecycleAuthorityClient {
           ownerKey,
           sessionId: params.sessionId.trim(),
           teamId: params.teamId?.trim() || undefined,
+          ...(validatedManifest ? { manifest: validatedManifest } : {}),
           leasedAt: nowMs,
           expiresAt: nowMs + ttlMs,
         };
@@ -436,9 +530,17 @@ export class CamelotVmLifecycleAuthority implements LifecycleAuthorityClient {
     sessionId: string;
     teamId?: string;
     grantId: string;
+    expectedManifestSha256?: string;
+    manifestOverride?: SubrootManifestV1;
     maxSessionMs: number;
   }): Promise<
-    | { ok: true; slot: CamelotVmSlotConfig; instanceId: string; privateKeyPem: Buffer }
+    | {
+        ok: true;
+        slot: CamelotVmSlotConfig;
+        instanceId: string;
+        privateKeyPem: Buffer;
+        materializedManifestSha256?: string;
+      }
     | { ok: false; reason: string; message: string }
   > {
     if (!this.isDriverReady()) {
@@ -495,6 +597,27 @@ export class CamelotVmLifecycleAuthority implements LifecycleAuthorityClient {
       };
     }
 
+    const boundManifest = params.manifestOverride ?? existingLease?.manifest;
+    if (params.expectedManifestSha256) {
+      if (!boundManifest || boundManifest.manifestSha256 !== params.expectedManifestSha256) {
+        return {
+          ok: false,
+          reason: 'manifest_sha256_mismatch',
+          message: 'El manifiesto sellado t42-subroot-v1 no coincide con el pase emitido para esta partida.',
+        };
+      }
+    }
+    if (boundManifest) {
+      const checked = validateSubrootManifestV1(boundManifest);
+      if (!checked.ok || checked.manifest.sessionId !== params.sessionId.trim()) {
+        return {
+          ok: false,
+          reason: 'invalid_subroot_manifest',
+          message: 'El manifiesto t42-subroot-v1 fue rechazado por validación de integridad y seguridad.',
+        };
+      }
+    }
+
     // Claim slot into 'provisioning'
     const nowMs = Date.now();
     const lease: VmLifecycleLease = {
@@ -504,6 +627,7 @@ export class CamelotVmLifecycleAuthority implements LifecycleAuthorityClient {
       sessionId: params.sessionId.trim(),
       teamId: params.teamId?.trim() || undefined,
       grantId: params.grantId,
+      ...(boundManifest ? { manifest: boundManifest } : {}),
       leasedAt: existingLease?.leasedAt ?? nowMs,
       expiresAt: nowMs + params.maxSessionMs,
     };
@@ -528,7 +652,36 @@ export class CamelotVmLifecycleAuthority implements LifecycleAuthorityClient {
     }
     lease.instanceId = prov.instanceId;
 
-    // Step 2: Generate ephemeral Ed25519 keypair in memory & install public key inside VM
+    // Step 2: Materialize sealed `t42-subroot-v1` manifest into `/subroot` BEFORE opening any PTY
+    if (boundManifest && this.driver.materializeSubrootOnVm) {
+      const mat = await this.driver.materializeSubrootOnVm({
+        slot,
+        instanceId: prov.instanceId,
+        sessionId: params.sessionId,
+        grantId: params.grantId,
+        user: slot.user,
+        manifest: boundManifest,
+      });
+      if (!mat.ok || mat.manifestSha256 !== boundManifest.manifestSha256) {
+        // Attempt clean restore of any partial state, then force-block instance in `quarantined`
+        await this.driver.restoreVmToCleanState({
+          slot,
+          instanceId: prov.instanceId,
+          sessionId: params.sessionId,
+          reason: 'materialize_subroot_failed',
+        });
+        this.leases.delete(slot.slotId);
+        this.states.set(slot.slotId, 'quarantined');
+        return {
+          ok: false,
+          reason: 'vm_materialize_failed',
+          message: 'Fallo al materializar /subroot (t42-subroot-v1): instancia bloqueada en cuarentena.',
+        };
+      }
+      lease.materializedManifestSha256 = mat.manifestSha256;
+    }
+
+    // Step 3: Generate ephemeral Ed25519 keypair in memory & install public key inside VM
     const keypair = generateEphemeralEd25519Keypair(params.grantId);
     const install = await this.driver.installEphemeralKeyOnVm({
       slot,
@@ -558,6 +711,7 @@ export class CamelotVmLifecycleAuthority implements LifecycleAuthorityClient {
       slot,
       instanceId: prov.instanceId,
       privateKeyPem: keypair.privateKeyPem,
+      ...(lease.materializedManifestSha256 ? { materializedManifestSha256: lease.materializedManifestSha256 } : {}),
     };
   }
 
@@ -720,7 +874,7 @@ export function createLifecycleControlHttpHandler(params: {
     for await (const chunk of req) {
       const b = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       totalBytes += b.length;
-      if (totalBytes > 32 * 1024) {
+      if (totalBytes > 320 * 1024) {
         res.writeHead(413, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: false, error: 'payload_too_large' }));
         return true;
@@ -784,6 +938,7 @@ export function createLifecycleControlHttpHandler(params: {
       const vmId = normalizeCamelotVmId(String(parsed.vmId || ''));
       const sessionId = String(parsed.sessionId || '').trim();
       const teamId = typeof parsed.teamId === 'string' ? parsed.teamId.trim() : undefined;
+      const manifest = parsed.manifest as SubrootManifestV1 | undefined;
       if (!vmId || !isValidSessionIdentifier(sessionId)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: false, error: 'invalid_reserve_params' }));
@@ -793,6 +948,7 @@ export function createLifecycleControlHttpHandler(params: {
         vmId,
         sessionId,
         teamId,
+        manifest,
         leaseTtlMs: typeof parsed.leaseTtlMs === 'number' ? parsed.leaseTtlMs : undefined,
       });
       res.writeHead(leaseRes.ok ? 200 : 409, { 'Content-Type': 'application/json' });
@@ -893,10 +1049,20 @@ export class RemoteLifecycleAuthorityClient implements LifecycleAuthorityClient 
     vmId: CamelotVmId;
     sessionId: string;
     teamId?: string;
+    manifest?: SubrootManifestV1;
     leaseTtlMs?: number;
   }): Promise<
     | { ok: true; slot: { slotId: string; vmId: CamelotVmId; user: string }; expiresAt: number }
-    | { ok: false; reason: 'no_slots_configured' | 'all_slots_busy' | 'driver_not_configured' | 'authority_unreachable' }
+    | {
+        ok: false;
+        reason:
+          | 'no_slots_configured'
+          | 'all_slots_busy'
+          | 'driver_not_configured'
+          | 'invalid_subroot_manifest'
+          | 'vm_running_disk_immutable'
+          | 'authority_unreachable';
+      }
   > {
     try {
       return await this.postSigned('/internal/lifecycle/reserve', params);

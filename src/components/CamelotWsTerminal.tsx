@@ -12,6 +12,7 @@ import {
   Terminal,
   Trash2,
 } from 'lucide-react';
+import type { RecreatedWorldContent } from '../types/game';
 
 export type CamelotVmId = 'psicodelica' | 'taller';
 
@@ -53,6 +54,9 @@ interface CamelotWsTerminalProps {
   statusLoading?: boolean;
   sessionId: string;
   teamId?: string;
+  recreatedWorld?: RecreatedWorldContent | null;
+  journeyRevision?: number;
+  profileId?: string;
   tallerUnlocked: boolean;
   phase2Completed: boolean;
   onRefreshStatus?: () => void;
@@ -101,6 +105,9 @@ export function CamelotWsTerminal({
   statusLoading = false,
   sessionId,
   teamId,
+  recreatedWorld,
+  journeyRevision,
+  profileId,
   tallerUnlocked,
   phase2Completed,
   onRefreshStatus,
@@ -115,6 +122,7 @@ export function CamelotWsTerminal({
   const [terminalText, setTerminalText] = useState<string>('');
   const [commandInput, setCommandInput] = useState<string>('');
   const [connectedSlotLabel, setConnectedSlotLabel] = useState<string | null>(null);
+  const [manifestBadge, setManifestBadge] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const activeSlotIdRef = useRef<string | null>(null);
@@ -164,10 +172,10 @@ export function CamelotWsTerminal({
       void fetch('/api/camelot/ssh-release', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId, slotId }),
+        body: JSON.stringify({ sessionId, teamId, slotId }),
       }).catch(() => undefined);
     },
-    [sessionId],
+    [sessionId, teamId],
   );
 
   const clearSocket = useCallback((sendClose = true) => {
@@ -242,9 +250,10 @@ export function CamelotWsTerminal({
     clearSocket(true);
     setPhase('requesting_grant');
     setConnectedSlotLabel(null);
+    setManifestBadge(null);
     setStatusMessage(`Solicitando autorización de un solo uso para ${selectedVm.label}...`);
     setTerminalText(
-      `[camelot-ws-gw] Solicitando pase efímero HMAC vinculado a la partida (${selectedVm.id})...\n`,
+      `[camelot-ws-gw] Solicitando pase efímero HMAC vinculado a la partida y manifiesto t42-subroot-v1 (${selectedVm.id})...\n`,
     );
 
     let grantResponse: {
@@ -253,6 +262,9 @@ export function CamelotWsTerminal({
       slotId?: string;
       allowedUser?: string;
       wsPath?: string;
+      expedienteId?: string;
+      journeyRevision?: number;
+      manifestSha256?: string;
       error?: string;
     };
     try {
@@ -263,6 +275,10 @@ export function CamelotWsTerminal({
           sessionId,
           teamId,
           vmId: selectedVmId,
+          recreatedWorld: recreatedWorld ?? null,
+          journeyRevision,
+          profileId,
+          accessMode: 'ws_ssh',
         }),
       });
       grantResponse = (await resp.json()) as typeof grantResponse;
@@ -279,8 +295,13 @@ export function CamelotWsTerminal({
     }
 
     activeSlotIdRef.current = grantResponse.slotId || null;
+    if (grantResponse.expedienteId) {
+      const revSuffix = grantResponse.journeyRevision ? ` · j.${grantResponse.journeyRevision}` : '';
+      const shaSuffix = grantResponse.manifestSha256 ? ` · ${grantResponse.manifestSha256.slice(0, 10)}` : '';
+      setManifestBadge(`${grantResponse.expedienteId}${revSuffix}${shaSuffix}`);
+    }
     setPhase('connecting');
-    setStatusMessage(`Conectando a la pasarela dedicada con pase de un solo uso (${grantResponse.slotId})...`);
+    setStatusMessage(`Materializando /subroot y conectando a la pasarela dedicada (${grantResponse.slotId})...`);
 
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsPath = grantResponse.wsPath || status.wsPath || '/ws/camelot-ssh';
@@ -325,6 +346,9 @@ export function CamelotWsTerminal({
           data?: string;
           message?: string;
           slotId?: string;
+          expedienteId?: string;
+          journeyRevision?: number;
+          manifestSha256?: string;
         };
         if (msg.type === 'output' && typeof msg.data === 'string') {
           setTerminalText((prev) => appendTerminalOutput(prev, msg.data!));
@@ -334,6 +358,11 @@ export function CamelotWsTerminal({
           if (msg.state === 'connected') {
             setPhase('connected');
             setConnectedSlotLabel(`${selectedVm.label} · ${msg.slotId || grantResponse.slotId || 'aislada'}`);
+            if (msg.expedienteId) {
+              const revSuffix = msg.journeyRevision ? ` · j.${msg.journeyRevision}` : '';
+              const shaSuffix = msg.manifestSha256 ? ` · ${msg.manifestSha256.slice(0, 10)}` : '';
+              setManifestBadge(`${msg.expedienteId}${revSuffix}${shaSuffix}`);
+            }
             setStatusMessage(msg.message || 'PTY aislada conectada.');
             onRefreshStatus?.();
             window.setTimeout(() => terminalViewportRef.current?.focus(), 60);
@@ -384,7 +413,10 @@ export function CamelotWsTerminal({
   }, [
     clearSocket,
     isSelectedVmLocked,
+    journeyRevision,
     onRefreshStatus,
+    profileId,
+    recreatedWorld,
     releaseSlotOnServer,
     selectedVm.id,
     selectedVm.label,
@@ -691,6 +723,9 @@ export function CamelotWsTerminal({
           >
             {statusMessage}
           </span>
+          {manifestBadge && (
+            <span className="ml-2 text-[#C8CFD6]">· /subroot: {manifestBadge}</span>
+          )}
         </div>
 
         <div

@@ -157,6 +157,13 @@ function createInMemoryTestDriver(): CamelotVmLifecycleDriver {
     async provisionDisposableVm({ slot, grantId }) {
       return { ok: true, instanceId: `${slot.slotId}-${grantId.slice(0, 8)}` };
     },
+    async materializeSubrootOnVm({ manifest }) {
+      return {
+        ok: true,
+        materializedFiles: manifest.files.length,
+        manifestSha256: manifest.manifestSha256,
+      };
+    },
     async installEphemeralKeyOnVm() {
       return { ok: true };
     },
@@ -527,13 +534,14 @@ export function attachHardenedCamelotWsGateway(
         });
 
         void (async () => {
-          // Single-authority lifecycle: provision disposable VM + install ephemeral Ed25519 key in VM
+          // Single-authority lifecycle: provision disposable VM + materialize t42-subroot-v1 + install ephemeral Ed25519 key in VM
           const activated = await authority.activateSessionOnSlot({
             slotId: slot.slotId,
             vmId: slot.vmId,
             sessionId: claims.sessionId,
             teamId: claims.teamId,
             grantId: claims.grantId,
+            expectedManifestSha256: claims.manifestSha256,
             maxSessionMs,
           });
           if (!activated.ok) {
@@ -624,7 +632,14 @@ export function attachHardenedCamelotWsGateway(
                 state: 'connected',
                 vmId: claims.vmId,
                 slotId: slot.slotId,
-                message: `PTY aislada abierta (${claims.vmId} · usuario ${slot.user}).`,
+                ...(claims.expedienteId ? { expedienteId: claims.expedienteId } : {}),
+                ...(claims.journeyRevision ? { journeyRevision: claims.journeyRevision } : {}),
+                ...(activated.materializedManifestSha256 || claims.manifestSha256
+                  ? { manifestSha256: activated.materializedManifestSha256 || claims.manifestSha256 }
+                  : {}),
+                message: `PTY aislada abierta (${claims.vmId} · usuario ${slot.user}${
+                  claims.expedienteId ? ` · ${claims.expedienteId} rev.${claims.journeyRevision ?? 1}` : ''
+                }).`,
               });
 
               const forwardOutput = (chunk: Buffer) => {

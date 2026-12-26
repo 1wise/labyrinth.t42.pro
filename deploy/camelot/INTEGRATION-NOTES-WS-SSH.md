@@ -86,3 +86,39 @@
 5. **Integración real de autoridad única de ciclo de vida** (`server.ts` → loopback HMAC → `camelotWsGateway` → `CamelotVmLifecycleAuthority` + driver mock):
    - Verifica el orden estricto `reserve → provision → install-key → active PTY → close → revoke-key (verificando eliminación real en la VM) → restore-clean → available`.
    - Verifica modo fail-closed / `quarantined` si falla la revocación o la restauración (el slot no vuelve a `available` ni acepta nuevas reservas).
+
+---
+
+## 5. Unificación de partida, mundo y VM — Contrato `t42-subroot-v1`
+
+### 5.1 Principio de autoridad única del mundo
+- Una partida (`sessionId`) o equipo (`teamId`) posee **un único mundo persistente** (`UnifiedWorldStore` en `src/server/unifiedWorldStore.ts`).
+- **Web (`web`), WebSocket SSH (`ws_ssh`) y SSH nativo (`native_ssh`)** son tres interfaces sobre exactamente el mismo expediente, revisión de jornada y pruebas acreditadas:
+  - `GET /api/world/state?sessionId=...` consulta o sella idempotentemente la edición vigente sin reiniciar progreso al salir y volver.
+  - `POST /api/world/access-mode` cambia entre `web`, `ws_ssh` y `native_ssh` sin recrear el mundo.
+  - `POST /api/world/accredit-evidence` valida evidencias exclusivamente contra el `SHA-256` del archivo sellado en `t42-subroot-v1`, rechaza acreditaciones basadas en texto impreso en consola, rechaza ecos miméticos y deduplica estrictamente por `originId`.
+  - `POST /api/world/advance-journey` y `POST /api/reinvent-scene-v3` (con `sessionId`) actualizan el mismo mundo incrementando `journeyRevision`, pero **nunca mutan el disco de una VM en ejecución**: si la VM está activa, el manifiesto nuevo queda diferido en `pendingManifest` (`deferredUntilVmRestart: true`) y solo se promueve tras cerrar, revocar credenciales y restaurar la instancia.
+
+### 5.2 Esquema versionado `t42-subroot-v1` (agnóstico al hipervisor · libvirt hoy, KubeVirt mañana)
+- Definido y validado en `src/server/subrootManifest.ts`:
+  - `schemaVersion`: `"t42-subroot-v1"`
+  - `sessionId`, `teamId?`, `journeyRevision`, `editionNumber`, `expedienteId`, `branch`, `profileId`, `rootPath: "/subroot"`
+  - `directories`: rutas relativas válidas bajo `/subroot`
+  - `files`: entradas con `relativePath`, `visible`, `evidenceId`, `originId`, `isMimeticEcho`, `contentType: "text/plain"`, `mode: "0444"`, `sha256`, `bytes`, `content`
+  - `manifestSha256` (huella canónica global) y `serverSealHmac` (sello HMAC del servidor)
+- **Restricciones de seguridad estrictas**:
+  - Solo texto ficticio plano (`text/plain`, modo `0444`).
+  - Rechazo duro de rutas absolutas, `..`, barras invertidas, enlaces simbólicos, extensiones ejecutables (`.sh`, `.py`, `.elf`, etc.), bytes NUL y cabeceras `#!` (shebang).
+  - Límite de tamaño por archivo (16 KiB) y por manifiesto total (256 KiB).
+
+### 5.3 Coordinación con `/usr/local/libexec/t42-vm-lifecycle-helper`
+- Se extiende el contrato del ciclo de vida con el subcomando `materialize-subroot`, ejecutado **obligatoriamente después de `provision` y antes de `install-key` / apertura de PTY**:
+  ```
+  /usr/local/libexec/t42-vm-lifecycle-helper materialize-subroot <slotId> <instanceId> <user> <grantId> <manifestSha256>
+  ```
+- El manifiesto JSON `t42-subroot-v1` validado se envía exclusivamente por `stdin` (sin pasar contenido en argumentos ni variables de entorno).
+- El helper debe verificar `manifestSha256`, crear el árbol en `/subroot` con archivos de solo lectura (`0444`) sin permisos de ejecución y salir con código `0` únicamente cuando `/subroot` esté íntegro y listo.
+- **Orden estricto garantizado**: `reserve → provision → materialize-subroot → install-key → active PTY → close → revoke-key → restore-clean → available`.
+- **Fail-closed**: si falla `materialize-subroot`, `revoke-key` o `restore-clean`, la autoridad única bloquea la instancia en `quarantined` e impide reutilizarla.
+- El formato JSON `t42-subroot-v1` es independiente de libvirt: permite materializarlo mediante guest-agent/virtiofs hoy en Camelot o mediante volumen efímero / cloud-init / ConfigMap en una futura migración a KubeVirt sin cambiar la lógica de juego ni el servidor narrativo.
+

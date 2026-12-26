@@ -261,6 +261,18 @@ export function IpxeBootView({
   const handleSelectEdition = (mode: EditionMode) => {
     setUserChoseEdition(true);
     setEditionMode(mode);
+    const unifiedMode = mode === 'excalibur_sim' ? 'web' : mode === 'camelot_ws' ? 'ws_ssh' : 'native_ssh';
+    if (state.sessionId) {
+      void fetch('/api/world/access-mode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: state.sessionId,
+          teamId: activeSquad?.teamId,
+          mode: unifiedMode,
+        }),
+      }).catch(() => undefined);
+    }
     if (mode === 'excalibur_sim') {
       onSelectEntryTrack('novice');
       setActiveTab('emulador');
@@ -764,6 +776,9 @@ export function IpxeBootView({
               statusLoading={camelotSshLoading}
               sessionId={state.sessionId}
               teamId={activeSquad?.teamId}
+              recreatedWorld={state.recreatedWorld}
+              journeyRevision={state.expedition.dayNumber}
+              profileId={state.trainingProfile}
               tallerUnlocked={state.phase >= 3 || state.mode === 'VICTORY'}
               phase2Completed={state.phase >= 3 || state.mode === 'VICTORY'}
               onRefreshStatus={() => void fetchCamelotSshStatus(false)}

@@ -43,6 +43,11 @@ export interface CamelotSshGrantClaims {
   vmId: CamelotVmId;
   slotId: string;
   allowedUser: string;
+  /** Sealed t42-subroot-v1 manifest hash bound to this session & VM boot. */
+  manifestSha256?: string;
+  expedienteId?: string;
+  journeyRevision?: number;
+  accessMode?: 'ws_ssh' | 'native_ssh';
   iat: number;
   exp: number;
   nonce: string;
@@ -152,6 +157,10 @@ export function signCamelotSshGrant(params: {
   vmId: CamelotVmId;
   slotId: string;
   allowedUser: string;
+  manifestSha256?: string;
+  expedienteId?: string;
+  journeyRevision?: number;
+  accessMode?: 'ws_ssh' | 'native_ssh';
   ttlSeconds?: number;
   nowMs?: number;
 }): { token: string; claims: CamelotSshGrantClaims } {
@@ -176,6 +185,14 @@ export function signCamelotSshGrant(params: {
     vmId: params.vmId,
     slotId: params.slotId.trim(),
     allowedUser: params.allowedUser.trim(),
+    ...(params.manifestSha256 && /^[a-f0-9]{64}$/.test(params.manifestSha256)
+      ? { manifestSha256: params.manifestSha256 }
+      : {}),
+    ...(params.expedienteId?.trim() ? { expedienteId: params.expedienteId.trim().slice(0, 96) } : {}),
+    ...(typeof params.journeyRevision === 'number' && Number.isInteger(params.journeyRevision)
+      ? { journeyRevision: params.journeyRevision }
+      : {}),
+    ...(params.accessMode ? { accessMode: params.accessMode } : {}),
     iat: nowSec,
     exp: nowSec + ttlSec,
     nonce: crypto.randomBytes(16).toString('hex'),

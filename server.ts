@@ -26,6 +26,14 @@ import {
   type LifecycleAuthorityClient,
   type LifecycleAuthoritySnapshot,
 } from './src/server/camelotVmLifecycle.ts';
+import {
+  SUBROOT_MANIFEST_SCHEMA,
+  type RecreatedWorldLike,
+} from './src/server/subrootManifest.ts';
+import {
+  UnifiedWorldStore,
+  type UnifiedAccessMode,
+} from './src/server/unifiedWorldStore.ts';
 import { DespachoPrivateStore } from './src/server/despachoPrivateStore.ts';
 import {
   extractFinalAnswerOnly,
@@ -646,6 +654,11 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
     options?.camelotGrantSecretOverride ?? process.env.CAMELOT_SSH_GRANT_SECRET ?? ''
   ).trim();
 
+  const unifiedWorldStore = new UnifiedWorldStore({
+    storageDir: path.resolve(options?.privateStateDirOverride || PRIVATE_STATE_DIR, 'unified-worlds'),
+    sealSecret: effectiveGrantSecret || crypto.randomBytes(32).toString('hex'),
+  });
+
   const buildDefaultLifecycleClient = (): LifecycleAuthorityClient => {
     const internalUrl = (process.env.CAMELOT_WS_GW_INTERNAL_URL || '').trim();
     if (internalUrl && effectiveGrantSecret.length >= 24) {
@@ -890,11 +903,29 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
     res.json(await getCamelotSshPublicStatus(sessionId));
   });
 
+  const syncUnifiedWorldVmStoppedIfIdle = async (sessionId: string, teamId?: string) => {
+    const existing = unifiedWorldStore.getRecord(sessionId, teamId);
+    if (!existing || !existing.vmRunning || !existing.activeVmSlotId) {
+      return existing;
+    }
+    const snap = await lifecycleAuthority.getSnapshot();
+    const slot = snap.slots.find((s) => s.slotId === existing.activeVmSlotId);
+    if (!slot || (slot.state !== 'reserved' && slot.state !== 'active')) {
+      return unifiedWorldStore.markVmStoppedAndPromotePending({ sessionId, teamId }).record;
+    }
+    return existing;
+  };
+
   app.post('/api/camelot/ssh-grant', async (req, res) => {
     const body = (req.body || {}) as {
       sessionId?: string;
       teamId?: string;
       vmId?: string;
+      recreatedWorld?: RecreatedWorldLike | null;
+      journeyRevision?: number;
+      profileId?: string;
+      branch?: string;
+      accessMode?: string;
     };
 
     const sessionId = String(body.sessionId || '').trim();
@@ -933,20 +964,60 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
     }
 
     const teamId = typeof body.teamId === 'string' && body.teamId.trim() ? body.teamId.trim().slice(0, 64) : undefined;
+    const incomingWorld =
+      body.recreatedWorld && typeof body.recreatedWorld === 'object' ? body.recreatedWorld : null;
+    const requestedBranch = body.branch ?? body.profileId ?? incomingWorld?.profileId;
+    const requestedJourneyRevision =
+      typeof body.journeyRevision === 'number' && Number.isFinite(body.journeyRevision)
+        ? Math.max(1, Math.min(999, Math.floor(body.journeyRevision)))
+        : undefined;
+
+    // Resolve single persistent world for this session/team (never recreates an existing world or resets proofs)
+    const syncedExisting = await syncUnifiedWorldVmStoppedIfIdle(sessionId, teamId);
+    let worldRecord = syncedExisting;
+    if (!worldRecord) {
+      worldRecord = unifiedWorldStore.getOrCreateWorld({
+        sessionId,
+        teamId,
+        branch: requestedBranch,
+        recreatedWorld: incomingWorld,
+        journeyRevision: requestedJourneyRevision,
+      });
+    } else if (incomingWorld && !worldRecord.recreatedWorld && !worldRecord.vmRunning) {
+      worldRecord = unifiedWorldStore.sealWorldUpdate({
+        sessionId,
+        teamId,
+        recreatedWorld: incomingWorld,
+        branch: requestedBranch,
+      }).record;
+    }
+
     const reserveRes = await lifecycleAuthority.reserveSlot({
       vmId,
       sessionId,
       teamId,
       leaseTtlMs: (status.grantTtlSeconds + 30) * 1000,
+      manifest: worldRecord.manifest,
     });
     if (!reserveRes.ok) {
-      res.status(reserveRes.reason === 'all_slots_busy' ? 409 : 503).json({
+      const httpStatus =
+        reserveRes.reason === 'all_slots_busy' || reserveRes.reason === 'vm_running_disk_immutable'
+          ? 409
+          : reserveRes.reason === 'invalid_subroot_manifest'
+            ? 400
+            : 503;
+      const errorMessage =
+        reserveRes.reason === 'all_slots_busy'
+          ? 'No hay instancias aisladas libres en este momento. Dos partidas no comparten terminal.'
+          : reserveRes.reason === 'vm_running_disk_immutable'
+            ? 'No se puede mutar el manifiesto /subroot mientras la VM está en ejecución; cierra y restaura la instancia primero.'
+            : reserveRes.reason === 'invalid_subroot_manifest'
+              ? 'El manifiesto t42-subroot-v1 no superó la verificación de integridad.'
+              : 'La autoridad única de ciclo de vida VM no tiene instancias listas en este momento.';
+      res.status(httpStatus).json({
         ok: false,
         reason: reserveRes.reason,
-        error:
-          reserveRes.reason === 'all_slots_busy'
-            ? 'No hay instancias aisladas libres en este momento. Dos partidas no comparten terminal.'
-            : 'La autoridad única de ciclo de vida VM no tiene instancias listas en este momento.',
+        error: errorMessage,
       });
       return;
     }
@@ -965,6 +1036,15 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
       return;
     }
 
+    const effectiveAccessMode: UnifiedAccessMode =
+      body.accessMode === 'native_ssh' ? 'native_ssh' : 'ws_ssh';
+    unifiedWorldStore.markVmRunning({ sessionId, teamId, slotId: slot.slotId });
+    worldRecord = unifiedWorldStore.setAccessMode({
+      sessionId,
+      teamId,
+      mode: effectiveAccessMode,
+    });
+
     const ttlSeconds = status.grantTtlSeconds;
     const issued = signCamelotSshGrant({
       secret: effectiveGrantSecret,
@@ -974,6 +1054,10 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
       slotId: slot.slotId,
       allowedUser: slot.user,
       ttlSeconds,
+      manifestSha256: worldRecord.manifest.manifestSha256,
+      expedienteId: worldRecord.expedienteId,
+      journeyRevision: worldRecord.journeyRevision,
+      accessMode: effectiveAccessMode,
     });
 
     res.status(201).json({
@@ -984,12 +1068,18 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
       allowedUser: slot.user,
       expiresAt: new Date(issued.claims.exp * 1000).toISOString(),
       wsPath: status.wsPath,
+      expedienteId: worldRecord.expedienteId,
+      journeyRevision: worldRecord.journeyRevision,
+      manifestSha256: worldRecord.manifest.manifestSha256,
+      manifestSchema: SUBROOT_MANIFEST_SCHEMA,
+      world: unifiedWorldStore.toPublicView(worldRecord),
     });
   });
 
   app.post('/api/camelot/ssh-release', async (req, res) => {
-    const body = (req.body || {}) as { sessionId?: string; slotId?: string };
+    const body = (req.body || {}) as { sessionId?: string; teamId?: string; slotId?: string };
     const sessionId = String(body.sessionId || '').trim();
+    const teamId = typeof body.teamId === 'string' && body.teamId.trim() ? body.teamId.trim().slice(0, 64) : undefined;
     const slotId = String(body.slotId || '').trim();
     if (!isValidSessionIdentifier(sessionId) || !slotId) {
       res.status(400).json({ ok: false, error: 'Parámetros inválidos.' });
@@ -1000,7 +1090,195 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
       sessionId,
       reason: 'client_explicit_release',
     });
-    res.json({ ok: releaseRes.ok, released: releaseRes.ok, state: releaseRes.state });
+    let promotedPendingManifest = false;
+    let worldView = null;
+    if (releaseRes.state === 'available' || releaseRes.state === 'not_found') {
+      const promoted = unifiedWorldStore.markVmStoppedAndPromotePending({ sessionId, teamId });
+      promotedPendingManifest = promoted.promotedPendingManifest;
+      worldView = promoted.record ? unifiedWorldStore.toPublicView(promoted.record) : null;
+    }
+    res.json({
+      ok: releaseRes.ok,
+      released: releaseRes.ok,
+      state: releaseRes.state,
+      promotedPendingManifest,
+      world: worldView,
+    });
+  });
+
+  // ── Unificación de partida, mundo persistente y manifiesto t42-subroot-v1 ──
+  const parseUnifiedAccessMode = (raw: unknown): UnifiedAccessMode | null => {
+    if (raw === 'web' || raw === 'ws_ssh' || raw === 'native_ssh') return raw;
+    return null;
+  };
+
+  app.get('/api/world/state', async (req, res) => {
+    const sessionId = typeof req.query.sessionId === 'string' ? req.query.sessionId.trim() : '';
+    const teamId =
+      typeof req.query.teamId === 'string' && req.query.teamId.trim()
+        ? req.query.teamId.trim().slice(0, 64)
+        : undefined;
+    const branch = typeof req.query.branch === 'string' ? req.query.branch.trim() : undefined;
+    if (!isValidSessionIdentifier(sessionId)) {
+      res.status(400).json({ ok: false, error: 'Identificador de partida (sessionId) inválido.' });
+      return;
+    }
+    await syncUnifiedWorldVmStoppedIfIdle(sessionId, teamId);
+    const record = unifiedWorldStore.getOrCreateWorld({ sessionId, teamId, branch });
+    res.json({
+      ok: true,
+      world: unifiedWorldStore.toPublicView(record),
+      manifest: record.manifest,
+    });
+  });
+
+  app.post('/api/world/access-mode', async (req, res) => {
+    const body = (req.body || {}) as { sessionId?: string; teamId?: string; mode?: string };
+    const sessionId = String(body.sessionId || '').trim();
+    const teamId = typeof body.teamId === 'string' && body.teamId.trim() ? body.teamId.trim().slice(0, 64) : undefined;
+    const mode = parseUnifiedAccessMode(body.mode);
+    if (!isValidSessionIdentifier(sessionId) || !mode) {
+      res.status(400).json({
+        ok: false,
+        error: 'Se requiere sessionId válido y modo permitido (web, ws_ssh o native_ssh).',
+      });
+      return;
+    }
+    await syncUnifiedWorldVmStoppedIfIdle(sessionId, teamId);
+    const record = unifiedWorldStore.setAccessMode({ sessionId, teamId, mode });
+    res.json({
+      ok: true,
+      world: unifiedWorldStore.toPublicView(record),
+    });
+  });
+
+  app.post('/api/world/accredit-evidence', (req, res) => {
+    const body = (req.body || {}) as {
+      sessionId?: string;
+      teamId?: string;
+      evidenceId?: string;
+      fileSha256?: string;
+      channel?: string;
+      consoleTextOnly?: boolean;
+    };
+    const sessionId = String(body.sessionId || '').trim();
+    const teamId = typeof body.teamId === 'string' && body.teamId.trim() ? body.teamId.trim().slice(0, 64) : undefined;
+    const evidenceId = String(body.evidenceId || '').trim();
+    const fileSha256 = String(body.fileSha256 || '').trim();
+    const channel: UnifiedAccessMode = parseUnifiedAccessMode(body.channel) ?? 'web';
+    if (!isValidSessionIdentifier(sessionId) || !evidenceId) {
+      res.status(400).json({ ok: false, error: 'Se requiere sessionId y evidenceId válidos.' });
+      return;
+    }
+
+    const outcome = unifiedWorldStore.accreditEvidence({
+      sessionId,
+      teamId,
+      evidenceId,
+      fileSha256,
+      channel,
+      consoleTextOnly: Boolean(body.consoleTextOnly),
+    });
+    if (!outcome.ok) {
+      const statusCode =
+        outcome.reason === 'duplicate_origin_already_accredited'
+          ? 409
+          : outcome.reason === 'evidence_not_in_manifest'
+            ? 404
+            : 400;
+      res.status(statusCode).json({
+        ok: false,
+        reason: outcome.reason,
+        error: outcome.message,
+      });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      duplicate: outcome.duplicate,
+      accredited: outcome.accredited,
+      world: unifiedWorldStore.toPublicView(outcome.record),
+    });
+  });
+
+  app.post('/api/world/advance-journey', async (req, res) => {
+    const body = (req.body || {}) as {
+      sessionId?: string;
+      teamId?: string;
+      branch?: string;
+      recreatedWorld?: RecreatedWorldLike | null;
+    };
+    const sessionId = String(body.sessionId || '').trim();
+    const teamId = typeof body.teamId === 'string' && body.teamId.trim() ? body.teamId.trim().slice(0, 64) : undefined;
+    if (!isValidSessionIdentifier(sessionId)) {
+      res.status(400).json({ ok: false, error: 'Identificador de partida (sessionId) inválido.' });
+      return;
+    }
+    await syncUnifiedWorldVmStoppedIfIdle(sessionId, teamId);
+    const updated = unifiedWorldStore.sealWorldUpdate({
+      sessionId,
+      teamId,
+      branch: body.branch,
+      recreatedWorld: body.recreatedWorld ?? null,
+      incrementJourney: true,
+    });
+    res.json({
+      ok: true,
+      deferredUntilVmRestart: updated.deferredUntilVmRestart,
+      world: unifiedWorldStore.toPublicView(updated.record),
+      activeManifestSha256: updated.activeManifest.manifestSha256,
+      queuedManifestSha256: updated.queuedManifest?.manifestSha256 ?? null,
+    });
+  });
+
+  app.post('/api/world/native-ssh-handoff', async (req, res) => {
+    const body = (req.body || {}) as {
+      sessionId?: string;
+      teamId?: string;
+      vmId?: string;
+    };
+    const sessionId = String(body.sessionId || '').trim();
+    const teamId = typeof body.teamId === 'string' && body.teamId.trim() ? body.teamId.trim().slice(0, 64) : undefined;
+    const vmId: CamelotVmId = normalizeCamelotVmId(String(body.vmId || 'psicodelica')) ?? 'psicodelica';
+    if (!isValidSessionIdentifier(sessionId)) {
+      res.status(400).json({ ok: false, error: 'Identificador de partida (sessionId) inválido.' });
+      return;
+    }
+    if (vmId === 'taller') {
+      const serverSession = daemonSessions.get(sanitizeSessionId(sessionId));
+      if (!serverSession || !serverSession.phase2Verified || !serverSession.tallerAuthorized) {
+        res.status(403).json({
+          ok: false,
+          reason: 'server_progression_required',
+          error:
+            'El Taller Fedora permanece bloqueado hasta que el servidor verifique la superación de la fase previa.',
+        });
+        return;
+      }
+    }
+    await syncUnifiedWorldVmStoppedIfIdle(sessionId, teamId);
+    const record = unifiedWorldStore.setAccessMode({
+      sessionId,
+      teamId,
+      mode: 'native_ssh',
+    });
+    const status = await getCamelotSshPublicStatus(sessionId);
+    const vmEntry = status.vms.find((v) => v.id === vmId);
+    res.json({
+      ok: true,
+      accessMode: 'native_ssh',
+      world: unifiedWorldStore.toPublicView(record),
+      manifestSha256: record.manifest.manifestSha256,
+      manifestSchema: SUBROOT_MANIFEST_SCHEMA,
+      sshPolicy: {
+        publicSshExposed: false,
+        privateNetworkOnly: true,
+        auth: 'ephemeral_ed25519_openssh',
+        vmId,
+        playerUser: vmEntry?.playerUser || (vmId === 'taller' ? 'tallerista' : 'angelito'),
+      },
+    });
   });
 
   app.get('/api/rag/status', (_req, res) => {
@@ -5262,6 +5540,8 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
   });
 
   interface ReinventSceneV3RequestBody {
+    sessionId?: string;
+    teamId?: string;
     trainingProfile?: string;
     engine?: 'gemma_local' | 'gemini_api' | 'guion_local';
     cwd?: string;
@@ -6398,6 +6678,24 @@ Devuelve SOLO JSON válido:
         }
       }
 
+      let worldStatePublic = null;
+      let deferredUntilVmRestart = false;
+      let sealedManifestSha256: string | null = null;
+      const rawSessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
+      const rawTeamId = typeof body.teamId === 'string' && body.teamId.trim() ? body.teamId.trim().slice(0, 64) : undefined;
+      if (rawSessionId && isValidSessionIdentifier(rawSessionId)) {
+        await syncUnifiedWorldVmStoppedIfIdle(rawSessionId, rawTeamId);
+        const sealed = unifiedWorldStore.sealWorldUpdate({
+          sessionId: rawSessionId,
+          teamId: rawTeamId,
+          recreatedWorld: recreatedWorld as RecreatedWorldLike,
+          branch: profileId,
+        });
+        worldStatePublic = unifiedWorldStore.toPublicView(sealed.record);
+        deferredUntilVmRestart = sealed.deferredUntilVmRestart;
+        sealedManifestSha256 = sealed.activeManifest.manifestSha256;
+      }
+
       opts?.onProgress?.({
         stage: `Guion auténtico forjado para ${subjectLabel}. Abriendo /subroot...`,
         progressPct: 100,
@@ -6416,6 +6714,10 @@ Devuelve SOLO JSON válido:
           hesitationMirror,
           visualPrompt,
           recreatedWorld,
+          worldState: worldStatePublic,
+          deferredUntilVmRestart,
+          manifestSha256: sealedManifestSha256,
+          manifestSchema: sealedManifestSha256 ? SUBROOT_MANIFEST_SCHEMA : null,
           imageUrl,
           imageEngineLabel,
           imageError,
