@@ -182,7 +182,7 @@ export function generateLogopedicGuideMarkdown(repoUrl: string, domain: string):
     't42 es una mesa compartida donde personas y diferentes inteligencias artificiales conversan, estudian un asunto, contrastan razonamientos (incluso en el desacuerdo) y se conceden calma antes de actuar. **LSDLaberinto** es una de sus primeras aplicaciones: Cronista fabrica urgencia para empujar a precipitarse, y los participantes entrenan la pausa reflexiva bajo las cinco gemas de AlaWise (**Dogma, Ética, Moral, Libertad y AlaWise**).',
     '',
     `- **Plataforma Web (Modo Novicio · 8+ años):** https://${domain} (Excalibur)`,
-    `- **Plataforma Bare-Metal (Modo Senior · 12+ años):** Camelot (camelot.1wise.es · 192.99.35.15 · OVH BHS2, Fedora 45 testing, KVM/QEMU sobre SSD sin Docker)`,
+    `- **Plataforma Bare-Metal (Modo Senior · 12+ años):** Camelot (camelot.t42.pro · OVH BHS2, Fedora 45, KVM/QEMU sobre HDD sin Docker)`,
     `- **Repositorio GitHub:** ${repoUrl}`,
     '',
     '---',

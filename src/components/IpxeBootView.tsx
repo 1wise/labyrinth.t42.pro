@@ -671,23 +671,22 @@ export function IpxeBootView({
         {editionMode === 'camelot_ws' && (
           <p className="text-[#C8CFD6] leading-relaxed">
             <span className="font-semibold text-[#52B788]">
-              Edición 2 · Camelot Bare-Metal (WebSocket SSH · camelot.t42.pro · Fedora 45):
+              Edición 2 · Camelot Bare-Metal (Pasarela WebSocket SSH dedicada · camelot.t42.pro):
             </span>{' '}
-            terminal PTY real en el navegador sobre <code className="text-[#E8E6E1]">wss://camelot.t42.pro/ws/camelot-ssh</code>{' '}
-            conectada a tus 2 VMs aisladas (<code className="text-[#52B788]">t42-psicodelica · Alpine 3.25.1</code> y{' '}
-            <code className="text-[#E5A93C]">t42-fedora · Taller Fedora 45</code>), con la tríada IA servida desde
-            Excalibur vía WireGuard (<code className="text-[#E8E6E1]">10.42.6.2 → 10.42.6.1</code>).
+            terminal PTY aislada por partida mediante <code className="text-[#E8E6E1]">wss://camelot.t42.pro/ws/camelot-ssh</code>{' '}
+            con autorización efímera de un solo uso y usuario no administrador (<code className="text-[#52B788]">angelito</code> en
+            Psicodélica; <code className="text-[#E5A93C]">Taller Fedora</code> solo al superar la fase previa; Gentoo
+            separada y pendiente).
           </p>
         )}
         {editionMode === 'full_baremetal' && (
           <p className="text-[#C8CFD6] leading-relaxed">
             <span className="font-semibold text-[#E5A93C]">
-              Edición 3 · Full Bare-Metal · Solo SSH (sin proxy de navegador):
+              Edición 3 · Arquitectura Bare-Metal · Aislamiento y red:
             </span>{' '}
-            conéctate desde tu terminal nativa por SSH hacia las 2 VMs aisladas de{' '}
-            <code className="text-[#E8E6E1]">camelot.t42.pro</code> (<code className="text-[#52B788]">t42-psicodelica :2222</code>{' '}
-            y <code className="text-[#E5A93C]">t42-fedora Taller :2223</code>) o por <code className="text-[#E8E6E1]">ProxyJump</code>{' '}
-            directo hacia <code className="text-[#E8E6E1]">172.31.42.2</code> / <code className="text-[#E8E6E1]">172.31.43.2</code>.
+            en Camelot los puertos 2222/2223 NO se abren públicamente y el SSH administrativo permanece exclusivamente
+            en la VPN privada. Las consolas de jugador utilizan únicamente{' '}
+            <code className="text-[#E8E6E1]">wss://camelot.t42.pro/ws/camelot-ssh</code> sobre instancias KVM aisladas en HDD.
           </p>
         )}
       </div>
@@ -762,6 +761,10 @@ export function IpxeBootView({
             <CamelotWsTerminal
               status={camelotSshStatus}
               statusLoading={camelotSshLoading}
+              sessionId={state.sessionId}
+              teamId={activeSquad?.teamId}
+              tallerUnlocked={state.phase >= 3 || state.mode === 'VICTORY'}
+              phase2Completed={state.phase >= 3 || state.mode === 'VICTORY'}
               onRefreshStatus={() => void fetchCamelotSshStatus(false)}
               onSwitchToSimulated={() => handleSelectEdition('excalibur_sim')}
               onSwitchToFullSsh={() => handleSelectEdition('full_baremetal')}
@@ -1200,87 +1203,53 @@ export function IpxeBootView({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="font-terminal text-[11px] uppercase tracking-wider text-[#E5A93C]">
-                      Edición 3 · Full Bare-Metal · Solo SSH (sin navegador)
+                      Edición 3 · Bare-Metal · Aislamiento, PXE local y SSH por VPN
                     </p>
                     <h2 className="mt-0.5 text-sm font-semibold text-[#E8E6E1]">
-                      Acceso SSH directo a las 2 VMs KVM de Camelot (OVH BHS2)
+                      Política de acceso en Camelot (OVH BHS2 · HDD · sin puertos 2222/2223 públicos)
                     </h2>
                   </div>
-                  <span className="font-terminal text-[11px] text-[#52B788]">camelot.t42.pro · 192.99.35.15</span>
+                  <span className="font-terminal text-[11px] text-[#52B788]">camelot.t42.pro · HTTPS + WSS</span>
                 </div>
                 <p className="text-xs leading-relaxed text-[#939DA7]">
-                  Para sysadmins que prefieren trabajar 100 % desde su terminal nativa (OpenSSH, tmux, mosh) sin proxy
-                  WebSocket. El hipervisor{' '}
-                  <strong className="text-[#E8E6E1]">Camelot (Xeon-D 1520 · Fedora 45 testing · cero Docker)</strong>{' '}
-                  expone ambas VMs KVM sobre SSD y sirve <code className="text-[#E5A93C]">/t42.ipxe</code> por HTTP/HTTPS.
+                  Por seguridad de explotación en Camelot (Fedora 45, SELinux Enforcing, discos HDD, cero Docker),{' '}
+                  <strong className="text-[#E8E6E1]">no se exponen puertos SSH 2222 ni 2223 a Internet</strong>. El SSH
+                  administrativo permanece exclusivamente en la VPN privada; las consolas de partida utilizan la
+                  pasarela dedicada <code className="text-[#52B788]">wss://camelot.t42.pro/ws/camelot-ssh</code> sobre
+                  instancias KVM descartables.
                 </p>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {(
-                    camelotSshStatus?.vms ?? [
-                      {
-                        id: 'psicodelica' as const,
-                        label: 'VM Psicodélica · Alpine 3.25.1',
-                        subtitle: 't42-psicodelica · 2 vCPU / 2 GiB · clean-tea-zero · aislada sin Internet',
-                        user: 'angelito',
-                        publicPort: 2222,
-                        wsReady: false,
-                        directSshCmd: 'ssh -p 2222 angelito@camelot.t42.pro',
-                      },
-                      {
-                        id: 'taller' as const,
-                        label: 'VM Taller · Fedora 45',
-                        subtitle: 't42-fedora · 2 vCPU / 4 GiB · red aislada separada de Psicodélica',
-                        user: 't42admin',
-                        publicPort: 2223,
-                        wsReady: false,
-                        directSshCmd: 'ssh -p 2223 t42admin@camelot.t42.pro',
-                      },
-                    ]
-                  ).map((vm) => (
-                    <div key={vm.id} className="rounded-lg border border-[#262E35] bg-[#111519] p-3.5 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[#E8E6E1]">{vm.label}</span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(`direct_${vm.id}`, vm.directSshCmd)}
-                          className="inline-flex items-center gap-1 font-terminal text-xs text-[#E5A93C] hover:underline whitespace-nowrap shrink-0"
-                        >
-                          {copiedId === `direct_${vm.id}` ? 'Copiado' : 'Copiar'}
-                        </button>
-                      </div>
-                      <p className="text-[11px] text-[#939DA7]">{vm.subtitle}</p>
-                      <pre className="overflow-x-auto rounded bg-[#0B0E11] px-2.5 py-2 font-terminal text-xs text-[#52B788]">
-                        {vm.directSshCmd}
-                      </pre>
-                    </div>
-                  ))}
+                  <div className="rounded-lg border border-[#262E35] bg-[#111519] p-3.5 space-y-1.5">
+                    <span className="text-xs font-semibold text-[#E8E6E1]">VM Psicodélica · Alpine</span>
+                    <p className="text-[11px] text-[#939DA7]">
+                      Instancia descartable en red aislada sin ruta a Internet. Usuario no administrador{' '}
+                      <code className="text-[#E5A93C]">angelito</code>. Limpieza/restauración al cierre de partida.
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-[#262E35] bg-[#111519] p-3.5 space-y-1.5">
+                    <span className="text-xs font-semibold text-[#E8E6E1]">VM Taller · Fedora (bloqueada por fase)</span>
+                    <p className="text-[11px] text-[#939DA7]">
+                      Red aislada separada de Psicodélica. Solo se habilita tras superar la fase correspondiente con
+                      cuenta de jugador no administrativa. La fase Gentoo queda separada y pendiente.
+                    </p>
+                  </div>
                 </div>
 
                 {[
                   {
-                    id: 'cmd_proxyjump_psico',
-                    label: 'ProxyJump directo a t42-psicodelica (Alpine 3.25.1 · 172.31.42.2 aislada, sin abrir 2222)',
-                    cmd: 'ssh -J root@camelot.t42.pro angelito@172.31.42.2',
-                  },
-                  {
-                    id: 'cmd_proxyjump_taller',
-                    label: 'ProxyJump directo a t42-fedora · Taller (Fedora 45 · 172.31.43.2 aislada, sin abrir 2223)',
-                    cmd: 'ssh -J root@camelot.t42.pro t42admin@172.31.43.2',
-                  },
-                  {
                     id: 'cmd_qemu',
-                    label: 'Arranque local QEMU con ipxe.iso (512 MB RAM, sin disco local)',
+                    label: 'Laboratorio local QEMU con ipxe.iso (512 MB RAM, en tu propio equipo)',
                     cmd: 'qemu-system-x86_64 -m 512M -cdrom ipxe.iso -net nic -net user',
                   },
                   {
                     id: 'cmd_chain',
-                    label: 'Bare-Metal PXE / consola iPXE: encadenar t42.ipxe desde Camelot',
-                    cmd: 'dhcp && chain http://camelot.t42.pro/t42.ipxe',
+                    label: 'Consola iPXE local: encadenar /t42.ipxe desde el nodo activo',
+                    cmd: `dhcp && chain ${originUrl}/t42.ipxe`,
                   },
                   {
                     id: 'cmd_wget',
-                    label: 'Dentro de Alpine Virt (bare-metal o VM): instalar SSH y cruzar puerto 2222',
+                    label: 'Script de inspección local /scripts/vm-bootstrap-ssh.sh',
                     cmd: `wget -qO- ${originUrl}/scripts/vm-bootstrap-ssh.sh | sh`,
                   },
                 ].map((item) => (

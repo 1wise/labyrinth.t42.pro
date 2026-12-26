@@ -1,27 +1,13 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# camelot-kvm-ssd.sh(8) — Fabrica KVM/QEMU en SSD para Camelot (CERO Docker)
-#                         camelot.1wise.es · KS-1 Xeon-D 1520 · Fedora 45
-#
-# Crea y gestiona dos maquinas virtuales nativas KVM sobre el SSD de Camelot
-# usando imagenes qcow2 con backing file + TRIM (discard=unmap) + snapshots:
-#
-#   1. camelot-fedora-gen   — VM Fedora general (laboratorio, pruebas, servicios)
-#   2. camelot-psicodelica  — La Maquina Virtual Psicodelica (/subroot aislado
-#                             con snapshot dorado 'clean-tea-zero' reversible en 1s)
-#
-# Reglas de oro:
-#   - CERO Docker, CERO Podman innecesario: virtualizacion por hardware VT-x (/dev/kvm).
-#   - Por defecto ejecuta en modo DRY-RUN; añade --apply para crear/modificar.
-#   - Acceso por clave SSH (lee ~/.ssh/authorized_keys o --ssh-pubkey <fichero>),
-#     nunca contrasenas fijas en Git.
-#
-# Uso:
-#   sudo bash deploy/camelot/camelot-kvm-ssd.sh --check-vt
-#   sudo bash deploy/camelot/camelot-kvm-ssd.sh --install-kvm [--apply]
-#   sudo bash deploy/camelot/camelot-kvm-ssd.sh --create-fedora-general [--apply]
-#   sudo bash deploy/camelot/camelot-kvm-ssd.sh --create-psicodelica [--apply]
-#   sudo bash deploy/camelot/camelot-kvm-ssd.sh --reset-psicodelica [--apply]
+# AVISO CRITICO — NO EJECUTAR SOBRE EL CAMELOT YA DESPLEGADO
+#   Los discos de Camelot son HDD (no SSD) y las redes libvirt, el almacenamiento
+#   y las VMs de laboratorio (Psicodelica y Taller) ya existen en la maquina real.
+#   NO modificar ni recrear redes libvirt ni almacenamiento existente con este
+#   script historico. Ver deploy/camelot/INTEGRATION-NOTES-WS-SSH.md.
+# ==============================================================================
+# camelot-kvm-ssd.sh(8) — Plantilla historica KVM/QEMU (CERO Docker)
+#   Conservado solo como referencia; no aplicar sobre infraestructura instalada.
 # ==============================================================================
 set -euo pipefail
 

@@ -1,23 +1,14 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# provision-camelot.sh(8) — Aprovisionador bare-metal para Camelot (Fedora 45)
-#                           192.99.35.15 · OVH East Canada (BHS)
-#
-# Instala y prepara sobre hierro puro (CERO Docker):
-#   --packages       Paquetes dnf (nodejs, nginx, certbot, wireguard, fail2ban, SELinux)
-#   --user           Usuario sin shell 't42', loopback 127.0.10.1 en /etc/hosts y .env base
-#   --sysctl         Tuning de kernel /etc/sysctl.d/99-camelot-t42.conf
-#   --nginx          Copia vhosts de labyrinth.t42.pro y fox.malapinta.es a /etc/nginx/conf.d/
-#   --systemd        Compila app como 't42' e instala t42-camelot-labyrinth.service
-#   --fox-scaffold   Prepara /srv/fox.malapinta.es aislado (sin mezclar con labyrinth)
-#   --wireguard-keys Genera par de claves WireGuard en /etc/wireguard/ (umask 077)
-#   --all            Ejecuta packages + user + sysctl + nginx + systemd + fox-scaffold
-#   --dry-run        Muestra los comandos sin modificar el sistema
-#
-# Uso:
-#   sudo bash deploy/camelot/provision-camelot.sh --all --dry-run
-#   sudo bash deploy/camelot/provision-camelot.sh --all
-#   sudo bash deploy/camelot/provision-camelot.sh --wireguard-keys
+# AVISO CRITICO — NO EJECUTAR SOBRE EL CAMELOT YA DESPLEGADO
+#   Este script de aprovisionamiento inicial contiene supuestos distintos de la
+#   maquina ya instalada en produccion y podria sobreescribir vhosts de Nginx,
+#   certificados, autenticacion de beta, WireGuard o el servicio activo.
+#   Ver deploy/camelot/INTEGRATION-NOTES-WS-SSH.md para la integracion segura.
+# ==============================================================================
+# provision-camelot.sh(8) — Plantilla historica de aprovisionamiento (CERO Docker)
+#   --packages | --user | --sysctl | --nginx | --systemd | --fox-scaffold
+#   --wireguard-keys | --all | --dry-run
 # ==============================================================================
 set -euo pipefail
 

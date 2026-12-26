@@ -32,13 +32,19 @@ export interface DespachoExpedienteEntry {
   authorEngine: string;
   respondingModel: string;
   fallbackUsed: boolean;
+  fallbackReason?: string;
   paidApiCalled: boolean;
   createdAt: string;
-  publicJsonUrl: string;
-  publicMdUrl: string;
-  publicAliasJsonUrl: string;
+  publicJsonUrl?: string;
+  publicMdUrl?: string;
+  publicAliasJsonUrl?: string;
+  privateJsonUrl?: string;
+  privateMdUrl?: string;
+  visibility?: 'private_draft' | 'public_reviewed';
   sourceContext: string;
 }
+
+const DRAFT_TOKEN_STORAGE_KEY = 't42_despacho_private_draft_token_v1';
 
 interface DespachoGptModalProps {
   open: boolean;
@@ -56,6 +62,14 @@ export const DespachoGptModal: React.FC<DespachoGptModalProps> = ({
   onExpedienteLoaded,
 }) => {
   const [expedientes, setExpedientes] = useState<DespachoExpedienteEntry[]>([]);
+  const [privateDrafts, setPrivateDrafts] = useState<DespachoExpedienteEntry[]>([]);
+  const [draftToken, setDraftToken] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem(DRAFT_TOKEN_STORAGE_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
   const [loadingList, setLoadingList] = useState(false);
   const [building, setBuilding] = useState(false);
   const [openingSlug, setOpeningSlug] = useState<string | null>(null);
@@ -68,18 +82,35 @@ export const DespachoGptModal: React.FC<DespachoGptModalProps> = ({
   const [focusBranch, setFocusBranch] = useState<InvariantBranch>(timingDefenseProfile.weakestBranch);
   const [boardSize, setBoardSize] = useState<GoBoardSize>(timingDefenseProfile.recommendedBoardSize);
 
-  const fetchExpedientes = async () => {
+  const fetchExpedientes = async (tokenOverride?: string) => {
     setLoadingList(true);
     setErrorMsg(null);
+    const activeToken = (tokenOverride ?? draftToken).trim();
     try {
-      const resp = await fetch('/api/despacho/expedientes');
-      if (!resp.ok) throw new Error('No se pudo leer el índice de public/expedientes.');
-      const data = (await resp.json()) as {
+      const [pubResp, privResp] = await Promise.all([
+        fetch('/api/despacho/expedientes'),
+        activeToken
+          ? fetch('/api/despacho/borradores', {
+              headers: { 'X-T42-Draft-Token': activeToken },
+            })
+          : Promise.resolve(null),
+      ]);
+      if (!pubResp.ok) throw new Error('No se pudo leer el índice de expedientes revisados.');
+      const data = (await pubResp.json()) as {
         ok?: boolean;
         expedientes?: DespachoExpedienteEntry[];
       };
       if (data.ok && Array.isArray(data.expedientes)) {
         setExpedientes(data.expedientes);
+      }
+      if (privResp && privResp.ok) {
+        const privData = (await privResp.json()) as {
+          ok?: boolean;
+          drafts?: DespachoExpedienteEntry[];
+        };
+        if (privData.ok && Array.isArray(privData.drafts)) {
+          setPrivateDrafts(privData.drafts);
+        }
       }
     } catch {
       setErrorMsg('No se pudo conectar con /api/despacho/expedientes.');
@@ -93,6 +124,7 @@ export const DespachoGptModal: React.FC<DespachoGptModalProps> = ({
     setFocusBranch(timingDefenseProfile.weakestBranch);
     setBoardSize(timingDefenseProfile.recommendedBoardSize);
     void fetchExpedientes();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, timingDefenseProfile.weakestBranch, timingDefenseProfile.recommendedBoardSize]);
 
   if (!open) return null;
@@ -116,9 +148,13 @@ export const DespachoGptModal: React.FC<DespachoGptModalProps> = ({
     setErrorMsg(null);
     setStatusNotice(null);
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (draftToken.trim()) {
+        headers['X-T42-Draft-Token'] = draftToken.trim();
+      }
       const resp = await fetch('/api/despacho/construir', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           title: titleInput.trim(),
           brief: briefInput.trim(),
@@ -134,23 +170,37 @@ export const DespachoGptModal: React.FC<DespachoGptModalProps> = ({
       const data = (await resp.json()) as {
         ok?: boolean;
         error?: string;
+        draftToken?: string;
         expediente?: DespachoExpedienteEntry;
         tree?: unknown;
-        telemetry?: { respondingModel?: string; fallbackUsed?: boolean };
+        telemetry?: { respondingModel?: string; fallbackUsed?: boolean; fallbackNotice?: string | null };
       };
       if (!resp.ok || !data.ok || !data.expediente) {
-        setErrorMsg(data.error || 'No se pudo construir el expediente.');
+        setErrorMsg(data.error || 'No se pudo construir el borrador.');
         return;
       }
 
-      setExpedientes((prev) => [data.expediente!, ...prev.filter((item) => item.slug !== data.expediente!.slug)]);
+      if (data.draftToken && data.draftToken !== draftToken) {
+        setDraftToken(data.draftToken);
+        try {
+          window.localStorage.setItem(DRAFT_TOKEN_STORAGE_KEY, data.draftToken);
+        } catch {
+          // ignore storage quota
+        }
+      }
+
+      setPrivateDrafts((prev) => [data.expediente!, ...prev.filter((item) => item.slug !== data.expediente!.slug)]);
       setTitleInput('');
       setBriefInput('');
       setStatusNotice(
-        `Expediente «${data.expediente.title}» publicado en ${data.expediente.publicJsonUrl} y ${data.expediente.publicMdUrl} (${data.telemetry?.fallbackUsed ? 'respaldo local sin nube' : data.telemetry?.respondingModel || 'GPT-OSS 20B :17005'}).`,
+        `Borrador privado «${data.expediente.title}» guardado fuera de /expedientes (no visible para navegadores anónimos). ${
+          data.telemetry?.fallbackUsed
+            ? data.telemetry?.fallbackNotice || 'Respaldo de motor activo: Guion local.'
+            : `Motor: ${data.telemetry?.respondingModel || 'Puck · GPT-OSS 20B'}.`
+        }`,
       );
     } catch {
-      setErrorMsg('Error al contactar con el Despacho GPT-OSS en el servidor.');
+      setErrorMsg('Error al contactar con el Despacho en el servidor.');
     } finally {
       setBuilding(false);
     }
@@ -160,8 +210,14 @@ export const DespachoGptModal: React.FC<DespachoGptModalProps> = ({
     setOpeningSlug(entry.slug);
     setErrorMsg(null);
     try {
-      const resp = await fetch(entry.publicJsonUrl);
-      if (!resp.ok) throw new Error('No se encontró el archivo JSON en public/expedientes.');
+      const isPrivate = entry.visibility === 'private_draft' || Boolean(entry.privateJsonUrl);
+      const targetUrl = isPrivate ? entry.privateJsonUrl : entry.publicJsonUrl;
+      if (!targetUrl) throw new Error('Ruta del expediente no disponible.');
+      const resp = await fetch(
+        targetUrl,
+        isPrivate && draftToken.trim() ? { headers: { 'X-T42-Draft-Token': draftToken.trim() } } : undefined,
+      );
+      if (!resp.ok) throw new Error('No se encontró el archivo JSON del expediente.');
       const raw = (await resp.json()) as unknown;
       const validated = validateAndNormalizeStoryTree(raw);
       if (!validated.ok || !validated.tree) {
@@ -171,7 +227,7 @@ export const DespachoGptModal: React.FC<DespachoGptModalProps> = ({
       onExpedienteLoaded(validated.tree, entry.boardSize);
       onClose();
     } catch {
-      setErrorMsg(`No se pudo cargar ${entry.publicJsonUrl} desde public.`);
+      setErrorMsg('No se pudo cargar el expediente seleccionado.');
     } finally {
       setOpeningSlug(null);
     }
@@ -193,11 +249,11 @@ export const DespachoGptModal: React.FC<DespachoGptModalProps> = ({
               <span>Despacho de Expedientes · Motor GPT-OSS 20B (:17005 · Puck)</span>
             </div>
             <h2 className="mt-1 font-serif text-2xl font-semibold text-stone-900">
-              Construcción y archivo público en <code className="font-mono text-lg">/expedientes</code>
+              Borradores privados del Despacho y biblioteca revisada
             </h2>
             <p className="mt-0.5 text-xs text-stone-700">
-              Cada expediente se guarda en <code className="font-mono">public/expedientes/</code> (JSON jugable +
-              dossier Markdown) y puede pedirse directamente desde{' '}
+              Los borradores que encargas se guardan en almacenamiento privado persistente (nunca expuestos en{' '}
+              <code className="font-mono">/expedientes</code>). Solo los expedientes revisados se publican en{' '}
               <a
                 href="/expedientes/index.json"
                 target="_blank"
@@ -371,13 +427,58 @@ export const DespachoGptModal: React.FC<DespachoGptModalProps> = ({
             </div>
           )}
 
+          {/* Private Drafts Section (never served via /expedientes or /public/expedientes) */}
+          {privateDrafts.length > 0 && (
+            <div className="space-y-2.5 rounded-xl border border-amber-800/35 bg-amber-50/60 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-serif text-base font-semibold text-stone-900">
+                  Tus borradores privados del Despacho ({privateDrafts.length})
+                </h3>
+                <span className="font-mono text-[11px] text-amber-900">
+                  Privado · no expuesto en /expedientes
+                </span>
+              </div>
+              <div className="space-y-2">
+                {privateDrafts.map((entry) => (
+                  <div
+                    key={entry.slug}
+                    className="rounded-xl border border-amber-900/25 bg-white/95 p-3.5"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-stone-600">
+                          <span className="font-semibold text-amber-900">{entry.slug}</span>
+                          <span>·</span>
+                          <span>{BRANCH_META[entry.focusBranch]?.shortCode || entry.focusBranch}</span>
+                          <span>·</span>
+                          <span>{entry.authorEngine}</span>
+                        </div>
+                        <h4 className="mt-1 font-serif text-sm font-semibold text-stone-900">{entry.title}</h4>
+                        <p className="mt-0.5 text-xs text-stone-700">{entry.subtitle}</p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={openingSlug === entry.slug}
+                        onClick={() => void handleOpenAsPlayableCase(entry)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-semibold text-amber-50 transition hover:bg-stone-800 disabled:opacity-55 whitespace-nowrap shrink-0"
+                      >
+                        <Play className="h-3.5 w-3.5" />
+                        <span>{openingSlug === entry.slug ? 'Abriendo...' : 'Jugar borrador'}</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Published Expedientes Directory in public/expedientes */}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <FolderOpen className="h-4 w-4 text-amber-800" />
                 <h3 className="font-serif text-base font-semibold text-stone-900">
-                  Expedientes disponibles en <code className="font-mono text-sm">public/expedientes</code> (
+                  Expedientes revisados en <code className="font-mono text-sm">public/expedientes</code> (
                   {expedientes.length})
                 </h3>
               </div>
@@ -405,7 +506,7 @@ export const DespachoGptModal: React.FC<DespachoGptModalProps> = ({
 
             {expedientes.length === 0 ? (
               <div className="rounded-xl border border-dashed border-stone-300 bg-white/60 p-6 text-center text-xs text-stone-600">
-                Todavía no hay expedientes publicados. Encarga el primero al Despacho GPT-OSS arriba.
+                Todavía no hay expedientes revisados en la biblioteca pública.
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -443,42 +544,48 @@ export const DespachoGptModal: React.FC<DespachoGptModalProps> = ({
                           <span>{openingSlug === entry.slug ? 'Abriendo...' : 'Jugar en Mesa'}</span>
                         </button>
 
-                        <a
-                          href={entry.publicJsonUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-[#fbf8f1] px-2.5 py-1.5 font-mono text-[11px] font-medium text-stone-800 hover:border-amber-800"
-                          title={`Abrir ${entry.publicJsonUrl}`}
-                        >
-                          <FileJson className="h-3.5 w-3.5 text-amber-800" />
-                          <span>JSON</span>
-                          <ExternalLink className="h-3 w-3 opacity-60" />
-                        </a>
+                        {entry.publicJsonUrl && (
+                          <a
+                            href={entry.publicJsonUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-[#fbf8f1] px-2.5 py-1.5 font-mono text-[11px] font-medium text-stone-800 hover:border-amber-800"
+                            title={`Abrir ${entry.publicJsonUrl}`}
+                          >
+                            <FileJson className="h-3.5 w-3.5 text-amber-800" />
+                            <span>JSON</span>
+                            <ExternalLink className="h-3 w-3 opacity-60" />
+                          </a>
+                        )}
 
-                        <a
-                          href={entry.publicMdUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-[#fbf8f1] px-2.5 py-1.5 font-mono text-[11px] font-medium text-stone-800 hover:border-amber-800"
-                          title={`Abrir ${entry.publicMdUrl}`}
-                        >
-                          <FileText className="h-3.5 w-3.5 text-stone-700" />
-                          <span>MD</span>
-                          <ExternalLink className="h-3 w-3 opacity-60" />
-                        </a>
+                        {entry.publicMdUrl && (
+                          <a
+                            href={entry.publicMdUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-[#fbf8f1] px-2.5 py-1.5 font-mono text-[11px] font-medium text-stone-800 hover:border-amber-800"
+                            title={`Abrir ${entry.publicMdUrl}`}
+                          >
+                            <FileText className="h-3.5 w-3.5 text-stone-700" />
+                            <span>MD</span>
+                            <ExternalLink className="h-3 w-3 opacity-60" />
+                          </a>
+                        )}
 
-                        <button
-                          type="button"
-                          onClick={() => handleCopyPath(entry.slug, entry.publicJsonUrl)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-[11px] text-stone-700 hover:bg-stone-50"
-                          title="Copiar URL pública del expediente JSON"
-                        >
-                          {copiedKey === entry.slug ? (
-                            <Check className="h-3.5 w-3.5 text-emerald-700" />
-                          ) : (
-                            <Copy className="h-3.5 w-3.5" />
-                          )}
-                        </button>
+                        {entry.publicJsonUrl && (
+                          <button
+                            type="button"
+                            onClick={() => handleCopyPath(entry.slug, entry.publicJsonUrl!)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-[11px] text-stone-700 hover:bg-stone-50"
+                            title="Copiar URL pública del expediente JSON"
+                          >
+                            {copiedKey === entry.slug ? (
+                              <Check className="h-3.5 w-3.5 text-emerald-700" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>

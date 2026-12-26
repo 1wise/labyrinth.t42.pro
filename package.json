@@ -2,7 +2,7 @@
   "name": "t42-pro",
   "private": true,
   "version": "2.9.2",
-  "description": "labyrinth.t42.pro · Protocolo v2/v3 (Jefa de Protocolo · Fox Malapinta Guild): Mariane (DeepSeek · Confucio · Motor de Historias + RAG), Puck (GPT-OSS), Miniyo.v2 (Gemma · tablero de Go /subroot) y SD 1.5 Holmes",
+  "description": "labyrinth.t42.pro · Protocolo v2/v3 (Fox Malapinta Guild): Mariane (Gemma 3 12B · coteja + RAG), Puck (GPT-OSS 20B · crea y guía), Miniyo.v2 (DeepSeek R1 7B · controla /subroot) y SD 1.5 Holmes",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -10,7 +10,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "tsx --test tests/camelot-review-acceptance.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.9.0",

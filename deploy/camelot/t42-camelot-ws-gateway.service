@@ -1,0 +1,67 @@
+# ==============================================================================
+# t42-camelot-ws-gateway.service — Pasarela WebSocket SSH dedicada y sin
+#                                  privilegios para Camelot (candidata a revision)
+#
+# Principios de aislamiento:
+#   - Usuario dedicado sin privilegios (t42-ssh-gw), sin sudo ni acceso a
+#     claves personales del anfitrion (/root, /home bloqueados por ProtectHome).
+#   - Sin acceso a WireGuard ni a los endpoints de modelos en Excalibur:
+#     restringir salida de red por firewalld/nftables unicamente a las IPs
+#     privadas de las VMs asignadas (puerto 22).
+#   - Sin acceso de escritura al arbol de la aplicacion ni a public/expedientes.
+#   - Credenciales efimeras por sesion solo en RuntimeDirectory (/run/t42-ssh-gw).
+#   - NO instalar ni activar en produccion hasta la validacion conjunta de
+#     Maria, Ei y Enki.
+# ==============================================================================
+
+[Unit]
+Description=t42 / Camelot Dedicated Unprivileged WebSocket SSH Gateway
+Documentation=https://github.com/1wise/labyrinth.t42.pro
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=t42-ssh-gw
+Group=t42-ssh-gw
+WorkingDirectory=/opt/labyrinth.t42.pro
+Environment=NODE_ENV=production
+Environment=CAMELOT_WS_GW_HOST=127.0.0.1
+Environment=CAMELOT_WS_ALLOWED_ORIGINS=https://camelot.t42.pro
+EnvironmentFile=/etc/t42-ssh-gw/gateway.env
+ExecStart=/usr/bin/env npx tsx camelot-ws-gateway.ts
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+
+# Endurecimiento estricto compatible con SELinux Enforcing (Fedora 45)
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+RuntimeDirectory=t42-ssh-gw
+RuntimeDirectoryMode=0700
+ReadOnlyPaths=/opt/labyrinth.t42.pro /etc/t42-ssh-gw
+ReadWritePaths=/run/t42-ssh-gw
+
+# Cuotas de recursos del proceso pasarela
+MemoryMax=256M
+TasksMax=64
+LimitNOFILE=512
+
+[Install]
+WantedBy=multi-user.target

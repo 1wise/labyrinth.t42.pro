@@ -7,7 +7,7 @@
   ],
 
   "plataforma": {
-    "_comentario": "Indica que plataforma esta sirviendo este nodo. Valores validos: 'excalibur_web' (servidor Excalibur principal) o 'ovh_baremetal' (nodo bare-metal Camelot · camelot.1wise.es · 192.99.35.15 en OVH BHS2 Canada Este, Fedora 45 testing, KVM/QEMU sobre SSD sin Docker).",
+    "_comentario": "Indica que plataforma esta sirviendo este nodo. Valores validos: 'excalibur_web' (servidor Excalibur principal) o 'ovh_baremetal' (nodo bare-metal Camelot en OVH BHS2 Canada Este, Fedora 45, KVM/QEMU sobre HDD sin Docker).",
     "version": "2.9.2",
     "releaseTag": "Ei-go-1",
     "modoActivo": "excalibur_web",
@@ -128,29 +128,29 @@
         "subdominio": "camelot.t42.pro",
         "url": "https://camelot.t42.pro",
         "estado": "activo",
-        "servidor": "Camelot · camelot.t42.pro / camelot.1wise.es (192.99.35.15 · OVH BHS2 Canada Este)",
-        "descripcion": "Servidor bare-metal KS-1 (Xeon-D 1520, Fedora 45 testing, sin Docker): arranque /t42.ipxe, VMs KVM/QEMU sobre SSD (Fedora general + VM psicodelica), fox.malapinta.es y tunel WireGuard hacia Excalibur."
+        "servidor": "Camelot · camelot.t42.pro (OVH BHS2 · HDD)",
+        "descripcion": "Servidor bare-metal Fedora 45 (sin Docker): arranque /t42.ipxe, VMs KVM/QEMU aisladas sobre HDD (Psicodelica y Taller), Fox independiente y tunel WireGuard hacia Excalibur."
       }
     ]
   },
 
   "ovh_baremetal": {
-    "_comentario": "Configuracion de la Plataforma 2: Servidor Bare-Metal Camelot (camelot.1wise.es · 192.99.35.15 · OVH BHS2 Canada Este · KS-1 Xeon-D 1520 · Fedora 45 testing · KVM/QEMU sobre SSD, SIN Docker).",
+    "_comentario": "Configuracion publica de la Plataforma 2: Camelot (OVH BHS2 · Fedora 45 · KVM/QEMU sobre HDD, SIN Docker). Los valores privados de red, claves y puertos locales van SOLO en configuracion local.",
     "_comentario_activo": "En true porque Camelot bare-metal esta provisionado y en servicio.",
     "activo": true,
-    "servidor": "camelot.1wise.es",
-    "ip": "192.99.35.15",
+    "servidor": "camelot.t42.pro",
+    "ip": "",
     "_comentario_region": "Region y datacenter del bare-metal Camelot en OVHcloud.",
-    "region": "Camelot · OVH Canada Este (BHS2 · 192.99.35.15)",
-    "_comentario_dominio": "Subdominio bare-metal oficial que apunta a Camelot (tambien sirve labyrinth.t42.pro y fox.malapinta.es).",
+    "region": "Camelot · OVH Canada Este (BHS2 · HDD)",
+    "_comentario_dominio": "Subdominio bare-metal oficial que apunta a Camelot.",
     "dominio": "camelot.t42.pro",
-    "_comentario_ipxeHttpUrl": "URL HTTP plana (puerto 80 sin 301 a HTTPS) para ROMs PXE antiguas que no soportan TLS. Ejemplo: 'http://camelot.t42.pro'. Dejala vacia '' para autodetectar.",
+    "_comentario_ipxeHttpUrl": "URL HTTP plana (puerto 80 sin 301 a HTTPS) para ROMs PXE antiguas que no soportan TLS. Dejala vacia '' para autodetectar.",
     "ipxeHttpUrl": "",
-    "_comentario_sshHost": "Host o IP publica de Camelot que se inyecta en /scripts/vm-bootstrap-ssh.sh para la pasarela SSH de las VMs KVM/Alpine.",
+    "_comentario_sshHost": "Host publico de referencia para guias locales; en Camelot no se abren puertos 2222 ni 2223 a Internet (la consola usa wss://camelot.t42.pro/ws/camelot-ssh).",
     "sshHost": "camelot.t42.pro",
-    "_comentario_sshPort": "Puerto TCP de la pasarela SSH hacia las VMs aisladas de /subroot en Camelot (por defecto 2222).",
+    "_comentario_sshPort": "Puerto de referencia para la simulacion iPXE/Excalibur (en Camelot NO se expone publicamente).",
     "sshPort": 2222,
-    "_comentario_sshUser": "Usuario por defecto del puente SSH en la VM cliente Alpine.",
+    "_comentario_sshUser": "Usuario no administrador por defecto en Psicodelica.",
     "sshUser": "angelito"
   },
 

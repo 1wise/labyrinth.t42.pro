@@ -1,5 +1,17 @@
+# ==============================================================================
+# t42-camelot-labyrinth.service — Plantilla de referencia (NO sobreescribir
+#                                 el servicio t42-labyrinth.service ya activo)
+#
+# Separacion de servicios:
+#   - Este servicio ejecuta el backend web y el motor narrativo con acceso
+#     exclusivo a los modelos por WireGuard y persistencia privada en
+#     T42_PRIVATE_STATE_DIR (fuera de public/expedientes).
+#   - NO ejecuta la pasarela WebSocket SSH ni tiene acceso a claves SSH de VMs.
+#     La pasarela SSH corre aparte en t42-camelot-ws-gateway.service.
+# ==============================================================================
+
 [Unit]
-Description=t42 / camelot.t42.pro Bare-Metal Web, RAG & WebSocket SSH Daemon (t42-labyrinth.service · 127.0.0.1:8049)
+Description=t42 / camelot.t42.pro Bare-Metal Web & Narrative Daemon
 Documentation=https://github.com/1wise/labyrinth.t42.pro
 After=network-online.target wg-quick@wg0.service
 Wants=network-online.target wg-quick@wg0.service
@@ -15,8 +27,8 @@ Environment=T42_HOST_LABEL=camelot-ovh-bhs
 Environment=DISABLE_GEMINI_API=1
 Environment=LOCAL_LLM_TIMEOUT_MS=300000
 Environment=HOST=127.0.0.1
-Environment=PORT=8049
-EnvironmentFile=-/opt/labyrinth.t42.pro/.env
+Environment=T42_PRIVATE_STATE_DIR=/var/lib/t42/private-state
+EnvironmentFile=-/etc/t42/labyrinth.env
 ExecStart=/usr/bin/env npx tsx server.ts
 Restart=on-failure
 RestartSec=3
@@ -26,12 +38,12 @@ TimeoutStopSec=20
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
-ProtectHome=read-only
+ProtectHome=true
 ProtectControlGroups=true
 ProtectKernelTunables=true
 ProtectKernelModules=true
 RestrictRealtime=true
-ReadWritePaths=/opt/labyrinth.t42.pro
+ReadWritePaths=/var/lib/t42/private-state
 
 [Install]
 WantedBy=multi-user.target

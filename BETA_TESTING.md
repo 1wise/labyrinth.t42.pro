@@ -14,7 +14,7 @@ Este documento acompaña al paquete completo de **Beta Test (`v1.0-beta.1`)** de
 | **`labyrinth.t42.pro`** | Beta pública lista | Excalibur (`127.0.10.1:3000`) | 3 Sagas + 4 Fases de Angelitos (María, Confucio, Francisco, Cyrano) + Mesa Tea for Two + Guía Logopédica 8+/12+ |
 | **`go.t42.pro`** (`go.1wise.es`) | Integrado por subdominio | Excalibur | Plataforma de Go bajo la filosofía del té, enlazada desde `t42.pro` y `labyrinth.t42.pro` |
 | **`t42.pro`** (Portal raíz) | Plantilla lista | Excalibur (`deploy/t42-root-portal/`) | Página índice ligera para unificar `labyrinth.t42.pro`, `go.t42.pro`, `camelot.t42.pro` y futuros espacios |
-| **`camelot.t42.pro`** (`camelot.1wise.es`) | Bare-metal en servicio | Camelot · OVH BHS2 (`192.99.35.15`, `deploy/camelot/`) | Fedora 45 testing sin Docker, VMs KVM/QEMU sobre SSD, `/t42.ipxe`, `fox.malapinta.es` y túnel WireGuard hacia Excalibur |
+| **`camelot.t42.pro`** | Bare-metal en servicio | Camelot · OVH BHS2 (`deploy/camelot/`) | Fedora 45 sin Docker, VMs KVM/QEMU aisladas sobre HDD, pasarela WebSocket SSH dedicada, Fox independiente y túnel WireGuard hacia Excalibur |
 
 ---
 
@@ -47,5 +47,5 @@ Puedes seguir este recorrido completo desde `https://labyrinth.t42.pro` (o en lo
 
 - **Añadir nuevos proveedores o modelos locales (Ollama / LM Studio)**: edita `facciones_ia` en `config.json` (o crea `config.local.json` / `catalog.json` en Excalibur) y coloca las claves privadas exclusivamente en `.env`.
 - **Sumar nuevos subdominios bajo `*.t42.pro`**: añade el servicio al bloque `ecosistema_subdominios` de `config.json` y una nueva tarjeta en `deploy/t42-root-portal/index.html` + bloque en `deploy/excalibur/Caddyfile`.
-- **Desplegar y operar Camelot Bare-Metal (OVH BHS2 · `192.99.35.15`)**: sigue el manual `deploy/camelot/CAMELOT.8.md` y ejecuta `deploy/camelot/upgrade-f44-to-f45.sh`, `deploy/camelot/provision-camelot.sh` y `deploy/camelot/setup-kvm-lab.sh` (cero Docker, KVM/QEMU nativo sobre SSD + WireGuard hacia Excalibur).
+- **Operar Camelot Bare-Metal (OVH BHS2 · HDD)**: consulta `deploy/camelot/INTEGRATION-NOTES-WS-SSH.md` y `deploy/camelot/CAMELOT.8.md` (no ejecutar scripts de aprovisionamiento histórico sobre la máquina ya desplegada).
 - **Reportar bugs o sugerencias de la Beta**: exporta tu sesión desde **Descargas → Exportar informe Beta (.json)** y envíalo a **`jeeves@t42.pro`** o abre un *Issue* en `https://github.com/1wise/labyrinth.t42.pro/issues`.

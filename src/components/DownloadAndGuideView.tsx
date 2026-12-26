@@ -389,7 +389,7 @@ export function DownloadAndGuideView({
             Material abierto de <strong className="text-[#E8E6E1]">t42 · Tea for Two</strong> para familias, docentes,
             logopedas y mentores técnicos. Reúne el código fuente para desplegar{' '}
             <code className="text-[#E8E6E1]">{platformInfo.excaliburDomain}</code> en Excalibur y{' '}
-            <code className="text-[#E8E6E1]">{platformInfo.ovhDomain}</code> en Camelot (OVH BHS2 · 192.99.35.15), junto al desglose
+            <code className="text-[#E8E6E1]">{platformInfo.ovhDomain}</code> en Camelot (OVH BHS2 · HDD), junto al desglose
             logopédico y científico adaptado a{' '}
             <strong className="text-[#E5A93C]">Modo Novicio (desde 8 años)</strong> y{' '}
             <strong className="text-[#52B788]">Modo Senior (desde 12 años)</strong>.
@@ -646,11 +646,10 @@ export function DownloadAndGuideView({
               <p className="font-terminal text-[11px] text-[#a7dca4]">
                 Plataforma 2 · {platformInfo.ovhActive ? 'Activa en Camelot' : 'Camelot · En despliegue'}
               </p>
-              <p className="text-sm font-semibold text-[#f3eddc]">Camelot · Bare-Metal (OVH BHS2 · 192.99.35.15)</p>
+              <p className="text-sm font-semibold text-[#f3eddc]">Camelot · Bare-Metal (OVH BHS2 · HDD)</p>
               <p className="text-xs leading-relaxed text-[#c6c8b6]">
-                Servidor <code className="text-[#f3eddc]">camelot.1wise.es</code> (Fedora 45 testing, KVM/QEMU sobre SSD
-                sin Docker, <code className="text-[#f3eddc]">{platformInfo.ovhDomain}</code> y{' '}
-                <code className="text-[#f3eddc]">fox.malapinta.es</code>) para el{' '}
+                Servidor <code className="text-[#f3eddc]">{platformInfo.ovhDomain}</code> (Fedora 45, KVM/QEMU sobre HDD
+                sin Docker, pasarela WebSocket SSH dedicada y Fox independiente) para el{' '}
                 <strong className="text-[#f3eddc]">Modo Senior (12+ años)</strong>.
               </p>
             </div>
@@ -778,7 +777,7 @@ export function DownloadAndGuideView({
                 <div>
                   <p className="text-xs font-semibold text-[#E8E6E1]">Plantilla config.json comentada</p>
                   <p className="mt-0.5 text-[11px] leading-relaxed text-[#939DA7]">
-                    Configuración central de Excalibur (127.0.10.1), Camelot (192.99.35.15 · OVH BHS2) y GitHub.
+                    Configuración central de Excalibur, Camelot (OVH BHS2 · HDD) y GitHub.
                   </p>
                 </div>
               </div>

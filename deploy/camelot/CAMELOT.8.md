@@ -1,194 +1,59 @@
-# CAMELOT(8) — Manual de Operaciones Bare-Metal (`192.99.35.15` · OVH East Canada)
+# CAMELOT(8) — Manual de Operaciones Bare-Metal (Camelot · OVH BHS2)
 
 ```text
 CAMELOT(8)          Manual de Sysadmin t42.pro · Hierro Puro          CAMELOT(8)
 ```
 
+> **AVISO DE COMPATIBILIDAD (revisión 26/12/2026):**
+> En el servidor Camelot ya desplegado (Fedora 45, SELinux `Enforcing`, HDD, `t42-labyrinth.service`, certificado HTTPS con autenticación de beta, enlace WireGuard operativo con Excalibur, Fox Malapinta Guild independiente y VMs KVM aisladas), **NO ejecutar** los scripts históricos `provision-camelot.sh`, `camelot-firewalld-selinux.sh`, `camelot-kvm-ssd.sh` ni sustituir el virtualhost de Nginx.
+> Consulta **`deploy/camelot/INTEGRATION-NOTES-WS-SSH.md`** para la integración manual revisada.
+
 ## NOMBRE
 
-**camelot** (`camelot.1wise.es` / `ns5022036.ip-192-99-35.net`) — fortaleza bare-metal **OVH KS-1 (Intel Xeon-D 1520 · 500 Mbps · BHS2 / T02B14, East Canada)** en **`192.99.35.15`** e IPv6 **`2607:5300:60:4a0f::1/128`**, migrada de **Fedora 44 → Fedora 45 (`testing`)**, que sirve sobre hierro puro (cero Docker) a **`labyrinth.t42.pro`** y **`fox.malapinta.es`** detrás de **Nginx + Certbot**, con **SELinux en `Enforcing`** y un túnel cifrado **WireGuard (`wg0`)** hacia **Excalibur**.
-
-> *"Si un Xeon-D en Beauharnois y Excalibur en Andorra no pueden tomarse un té juntos por UDP 51820 sin despertar al cortafuegos, no merece llamarse Camelot."*
-> — Nota al margen del libro de guardia de La Finca.
+**camelot** (`camelot.t42.pro`) — fortaleza bare-metal OVH East Canada (BHS2) sobre **discos HDD** (cero Docker), con **Fedora 45**, **SELinux en `Enforcing`**, **Nginx + TLS**, enlace privado **WireGuard** hacia **Excalibur** y virtualhost independiente para **Fox Malapinta Guild**.
 
 ---
 
-## SINOPSIS
+## POLÍTICA DE RED Y SEPARACIÓN DE SERVICIOS
 
-```bash
-# 0. FASE CERO (obligatoria en KS-1): subir de Fedora 44 a Fedora 45 (testing) sin IPMI
-sudo bash deploy/camelot/upgrade-f44-to-f45.sh --precheck     # diagnóstico seguro (solo lectura)
-sudo bash deploy/camelot/upgrade-f44-to-f45.sh --download     # baja F45 testing, NO reinicia solo
-# (KS-1 no tiene IPMI: revisa que openssh-server/NetworkManager siguen intactos y lanza reboot)
-sudo dnf system-upgrade reboot
-# (Espera 4-8 min vigilando 'ping 192.99.35.15'; red de seguridad: OVH Modo Rescue)
-sudo bash deploy/camelot/upgrade-f44-to-f45.sh --post-check --enable-testing
+- **SSH administrativo**: exclusivamente por la **VPN privada existente**.
+- **Puertos 2222 y 2223**: **NO se abren públicamente**. La consola interactiva del jugador entra únicamente por **`wss://camelot.t42.pro/ws/camelot-ssh`** detrás del HTTPS autenticado de Camelot.
+- **Separación de procesos**:
+  1. **`t42-labyrinth.service`** (motor web/narrativo): mantiene acceso exclusivo a los modelos de Excalibur por el túnel WireGuard existente, guarda los borradores privados del Despacho en `T42_PRIVATE_STATE_DIR` (fuera de `public/expedientes`) y emite autorizaciones HMAC de un solo uso vinculadas a partida y VM.
+  2. **`t42-camelot-ws-gateway.service`** (pasarela WebSocket SSH dedicada): corre bajo un usuario sin privilegios (`t42-ssh-gw`), sin acceso a claves SSH personales del anfitrión ni a WireGuard/modelos; solo dispone de acceso de red estricto hacia las VMs KVM asignadas, con verificación obligatoria de huella SSH (`SHA-256`) y credenciales efímeras revocadas al cerrar.
+- **Configuración local privada**: las direcciones IP concretas de red, puertos internos, claves y rutas privadas de explotación pertenecen exclusivamente a la configuración local del servidor, nunca al repositorio público.
 
-# 1. Aprovisionamiento completo en Fedora 45 testing (Nginx + systemd + sysctl + directorio Fox)
-sudo bash deploy/camelot/provision-camelot.sh --all
+### Mapa lógico de servicios en Camelot
 
-# 2. Cortafuegos firewalld + SELinux Enforcing (primero dry-run, luego --apply)
-sudo bash deploy/camelot/camelot-firewalld-selinux.sh
-sudo bash deploy/camelot/camelot-firewalld-selinux.sh --apply
-
-# 3. Emitir certificados Let's Encrypt para ambos dominios
-sudo certbot --nginx -d labyrinth.t42.pro -d fox.malapinta.es -m jeeves@t42.pro --agree-tos --redirect
-
-# 4. Generar claves WireGuard in situ (umask 077, jamás en Git)
-sudo bash deploy/camelot/provision-camelot.sh --wireguard-keys
-
-# 5. Fabrica KVM/QEMU en SSD (CERO Docker): VM Fedora general + VM Psicodelica
-sudo bash deploy/camelot/camelot-kvm-ssd.sh --check-vt
-sudo bash deploy/camelot/camelot-kvm-ssd.sh --install-kvm --apply
-sudo bash deploy/camelot/camelot-kvm-ssd.sh --create-fedora-general --apply
-sudo bash deploy/camelot/camelot-kvm-ssd.sh --create-psicodelica --apply
-
-# 6. Actualización live desde Git (en Camelot y en Excalibur por separado)
-sudo bash deploy/camelot/update-camelot.sh
-```
+| Servicio / Canal | Alcance | Política |
+| --- | --- | --- |
+| `443/tcp` (`nginx`) | Público (HTTPS autenticado en beta) | Conserva vhost, certificado y auth de Camelot + vhost independiente de Fox |
+| `wss://camelot.t42.pro/ws/camelot-ssh` | Solo HTTPS + `Origin` exacto | Ruta específica hacia la pasarela dedicada (añadir tras superar pruebas) |
+| SSH administrativo | **Solo VPN privada** | No abrir `2222` ni `2223` a Internet |
+| Motor web (`t42-labyrinth.service`) | Loopback local | Acceso exclusivo a modelos por WireGuard; sin claves SSH de VMs |
+| Pasarela WS SSH (`t42-camelot-ws-gateway.service`) | Loopback local | Usuario sin privilegios; red solo hacia VM asignada; sin acceso a modelos |
+| VMs KVM en HDD (`Psicodélica` / `Taller`) | Redes libvirt aisladas | Plantillas de laboratorio; aislamiento por partida y restauración limpia |
 
 ---
 
-## DESCRIPCIÓN
+## LAS 3 EDICIONES Y PROGRESIÓN
 
-**Camelot (`192.99.35.15`)** es el bastión público en el Atlántico Norte (OVH BHS, East Canada) y **Excalibur** es el taller de calderas IA donde rugen los modelos locales (`llama-server` + `sd-server`).
+Un único repositorio (`1wise/labyrinth.t42.pro`) mantiene las modalidades separadas sin mezclar credenciales ni estado:
 
-### Las 5 leyes de la casa (si rompes alguna, la Marmota te cobra una ronda)
-
-1. **Cero Docker en Camelot**: Node 20+, Nginx, Certbot, `firewalld`, SELinux y WireGuard corren nativamente sobre Fedora 45 (`testing`) gestionados por `systemd`. Menos capas, menos drama, arranque en segundos.
-2. **Primero Fedora 45 `testing`, luego los servicios**: OVH entrega la máquina con **Fedora 44**, pero el proyecto corre en **Fedora 45 `testing`**. Se sube de versión el sistema **limpio** antes de compilar nada.
-3. **SELinux siempre en `Enforcing`**: Desactivar SELinux por pereza en un bare-metal público de OVH es como dejar las llaves puestas en la puerta del castillo porque el cerrojo chirría. Aquí se configura bien en 2 comandos.
-4. **Separación sagrada entre `labyrinth.t42.pro` y `fox.malapinta.es`**:
-   - `labyrinth.t42.pro` vive en `/opt/labyrinth.t42.pro` (repo `1wise/labyrinth.t42.pro`) y corre como servicio `systemd` en `127.0.10.1:3000`.
-   - `fox.malapinta.es` vive en `/srv/fox.malapinta.es` (clonado desde su propio repo `1wise/fox.t42.pro`) con su propio *vhost* Nginx. Jamás se mezclan archivos ni despliegues.
-5. **Degradación elegante a 100 % IA-less**: Si Excalibur duerme o el túnel WireGuard (`10.42.0.2`) cae, **Camelot nunca se rompe**: `labyrinth.t42.pro` (Fase 2, Central de Alertas ANC-AD / CCN-CERT y Mama Office Tomo I) y `fox.malapinta.es` siguen operando al 100 % sin IA.
-
----
-
-## TOPOLOGÍA DE RED Y MAPA DE PUERTOS
-
-```text
-                       INTERNET (IPv4: 192.99.35.15)
-                                     │
-                 ┌───────────────────┴───────────────────┐
-                 │  DNS A: labyrinth.t42.pro ──► 192.99.35.15
-                 │  DNS A: fox.malapinta.es   ──► 192.99.35.15
-                 └───────────────────┬───────────────────┘
-                                     ▼
-┌────────────────────────────────────────────────────────────────────────────┐
-│  CAMELOT · 192.99.35.15 · OVH BHS (East Canada) · Fedora 45 (testing)      │
-│  firewalld (public): 22/tcp, 80/tcp, 443/tcp, 51820/udp                    │
-│  SELinux: Enforcing + httpd_can_network_connect=1                          │
-│                                                                            │
-│  Nginx (/etc/nginx/conf.d/) + Certbot (Let's Encrypt)                      │
-│   ├── labyrinth.t42.pro  ──► http://127.0.10.1:3000                        │
-│   │                          (t42-camelot-labyrinth.service · User=t42)    │
-│   └── fox.malapinta.es    ──► /srv/fox.malapinta.es                          │
-│                              (repo independiente 1wise/fox.t42.pro)        │
-│                                                                            │
-│  WireGuard wg0: 10.42.0.1/24  (ListenPort 51820/udp)                       │
-└────────────────────────────────────┬───────────────────────────────────────┘
-                                     │ Túnel cifrado UDP/51820
-                                     │ (Excalibur inicia con Keepalive=25s)
-                                     ▼
-┌────────────────────────────────────────────────────────────────────────────┐
-│  EXCALIBUR · Bare-Metal Local · WireGuard wg0: 10.42.0.2/24                │
-│  Cero puertos abiertos en router doméstico/oficina                         │
-│   ├── 10.42.0.2:17001 ──► Gemma 3 12B    (Mariane · RAG completo)          │
-│   ├── 10.42.0.2:17003 ──► DeepSeek R1 7B (Miniyo.v2 · Espejo y poda)       │
-│   ├── 10.42.0.2:17005 ──► GPT-OSS 20B    (Puck · Despacho y pruebas)       │
-│   └── 10.42.0.2:7860  ──► sd-server      (Grabados Belle Époque SD 1.5)    │
-└────────────────────────────────────────────────────────────────────────────┘
-```
-
-### Tabla de puertos en Camelot (`192.99.35.15`)
-
-| Puerto / Proto | Interfaz / Zona | Servicio | Quién puede entrar |
-| -------------- | --------------- | -------- | ------------------ |
-| `22/tcp`       | Pública (`eth0`/`eno1`) | `sshd` (solo clave pública + Fail2Ban) | Solo sysadmin |
-| `80/tcp`       | Pública | `nginx` (ACME Certbot + redirección 301 → 443) | Público |
-| `443/tcp`      | Pública | `nginx` (`labyrinth.t42.pro` + `fox.malapinta.es`) | Público |
-| `51820/udp`    | Pública | `wg-quick@wg0` (WireGuard hacia Excalibur) | Solo peer con clave pública de Excalibur |
-| `8049/tcp`     | **SOLO `127.0.0.1`** | `t42-labyrinth.service` (Express/Vite + WebSocket SSH) | **RECHAZADO** en zona pública |
-| `17001-17006`  | **NO existen en pública** | Remotos en `10.42.6.1` (Excalibur vía WireGuard `10.42.6.2`) | **RECHAZADO** en zona pública |
-| `7860/tcp`     | **NO existe en pública** | Remoto en `10.42.6.1` (Stable Diffusion local en Excalibur) | **RECHAZADO** en zona pública |
-| `2222/tcp`     | Pública (opcional · Solo SSH) | `firewalld` forward → `t42-psicodelica` (`172.31.42.2:22`) | Participantes Full Bare-Metal |
-| `2223/tcp`     | Pública (opcional · Solo SSH) | `firewalld` forward → `t42-fedora` Taller (`172.31.43.2:22`) | Participantes Full Bare-Metal |
+1. **Edición Web / Excalibur (`excalibur_web` · `labyrinth.t42.pro`)**:
+   - `CAMELOT_WS_SSH_ENABLED="0"`. Sirve el recorrido completo, el emulador interactivo Alpine Virt + BusyBox `ash`, el guardado JSON/HTML y el Guion local.
+2. **Edición Camelot · Pasarela WebSocket SSH dedicada (`ovh_baremetal` · `camelot.t42.pro`)**:
+   - **`Psicodélica` (Alpine)**: usuario no administrador **`angelito`**, una sola instancia descartable por partida en la prueba inicial (y clones/equipos aislados con limpieza posterior para multijugador).
+   - **`Taller` (Fedora)**: **bloqueado hasta superar la fase correspondiente**; nunca utiliza cuentas administrativas existentes como identidad general de jugador.
+   - **Fase Gentoo**: permanece separada y pendiente.
+3. **Acceso de laboratorio por VPN (solo administración / mantenimiento)**:
+   - Exclusivamente por la VPN privada y credenciales administrativas separadas; nunca compartido con las cuentas de jugadores ni expuesto en puertos `2222`/`2223`.
 
 ---
 
-## LAS 3 EDICIONES (MISMO CÓDIGO, CERO RÉPLICAS IDÉNTICAS)
+## NOTAS HISTÓRICAS DE REFERENCIA (SOLO CONSULTA)
 
-Un único repositorio (`1wise/labyrinth.t42.pro` · v2.9.2) despliega las **3 ediciones** diferenciadas por `T42_PLATFORM_MODE` y `CAMELOT_WS_SSH_ENABLED`:
-
-1. **Edición 1 · Excalibur Web (`excalibur_web` · `labyrinth.t42.pro`)**:
-   - `CAMELOT_WS_SSH_ENABLED="0"` (por defecto). Sirve el emulador interactivo Alpine Virt + BusyBox `ash` y los 2 daemons simulados directamente en el navegador.
-2. **Edición 2 · Camelot Bare-Metal · WebSocket SSH (`ovh_baremetal` · `camelot.t42.pro` · `http://127.0.0.1:8049` · `t42-labyrinth.service`)**:
-   - `T42_PLATFORM_MODE="ovh_baremetal"` + `CAMELOT_WS_SSH_ENABLED="1"` en el entorno de `t42-labyrinth.service`.
-   - Expone el puente endurecido `wss://camelot.t42.pro/ws/camelot-ssh` hacia tus 2 VMs aisladas:
-     - **`t42-psicodelica`** (`Alpine 3.25.1` · `172.31.42.2:22` · usuario `angelito` · 2 vCPU / 2 GiB · snapshot `clean-tea-zero` · red aislada sin ruta a Internet).
-     - **`t42-fedora` (Taller)** (`Fedora 45` · `172.31.43.2:22` · 2 vCPU / 4 GiB · red aislada separada de Psicodélica).
-   - El cliente web detecta automáticamente el modo al consultar `GET /api/camelot/ssh-status` y arranca directamente en la edición Camelot.
-3. **Edición 3 · Full Bare-Metal · Solo SSH (terminal nativa, sin proxy web)**:
-   - Acceso directo por OpenSSH (`ssh -p 2222 angelito@camelot.t42.pro` para `t42-psicodelica` y `ssh -p 2223 t42admin@camelot.t42.pro` para `t42-fedora`) o por `ProxyJump` directo (`ssh -J root@camelot.t42.pro angelito@172.31.42.2` / `172.31.43.2`).
-
-### Activar el puente WebSocket SSH y Solo SSH en Camelot (una sola vez)
-
-```bash
-# 1. Verificar que ambas VMs aisladas responden por SSH desde el host Camelot
-ssh -o BatchMode=yes -o ConnectTimeout=3 angelito@172.31.42.2 id
-ssh -o BatchMode=yes -o ConnectTimeout=3 t42admin@172.31.43.2 id
-
-# 2. Crear clave SSH dedicada para el puente (solo legible por el usuario del servicio t42-labyrinth.service)
-sudo install -d -m 750 -o root -g t42 /etc/t42
-sudo ssh-keygen -t ed25519 -N "" -C "camelot-ws-ssh-bridge" -f /etc/t42/camelot_vm_ed25519
-sudo chown root:t42 /etc/t42/camelot_vm_ed25519 && sudo chmod 640 /etc/t42/camelot_vm_ed25519
-cat /etc/t42/camelot_vm_ed25519.pub
-# -> Añade esa clave pública a ~/.ssh/authorized_keys de 'angelito' (172.31.42.2) y en 't42-fedora' (172.31.43.2).
-
-# 3. En el .env de t42-labyrinth.service, confirmar:
-#    T42_PLATFORM_MODE="ovh_baremetal"
-#    CAMELOT_WS_SSH_ENABLED="1"
-#    CAMELOT_SSH_PRIVATE_KEY_PATH="/etc/t42/camelot_vm_ed25519"
-#    CAMELOT_VM_PSICODELICA_HOST="172.31.42.2"
-#    CAMELOT_VM_TALLER_HOST="172.31.43.2"
-#    (y asegurar el bloque location /ws/ con proxy_pass http://127.0.0.1:8049 en Nginx)
-sudo nginx -t && sudo systemctl reload nginx
-sudo systemctl restart t42-labyrinth.service
-
-# 4. (Opcional · Edición 3 Solo SSH) Reenviar 2222 y 2223 desde firewalld hacia las 2 VMs aisladas:
-sudo firewall-cmd --permanent --add-masquerade
-sudo firewall-cmd --permanent --add-forward-port=port=2222:proto=tcp:toport=22:toaddr=172.31.42.2
-sudo firewall-cmd --permanent --add-forward-port=port=2223:proto=tcp:toport=22:toaddr=172.31.43.2
-sudo firewall-cmd --reload
-```
-
----
-
-## DNS PREVIO (ANTES DE LANZAR CERTBOT)
-
-Antes de pedir certificados a Let's Encrypt, confirma que los registros DNS apuntan a **`192.99.35.15`** (IPv4) y, si activas dual-stack, a **`2607:5300:60:4a0f::1`** (IPv6):
-
-```text
-Tipo  Nombre               Valor                    TTL
-A     camelot.t42.pro      192.99.35.15             300
-AAAA  camelot.t42.pro      2607:5300:60:4a0f::1     300
-A     camelot.1wise.es     192.99.35.15             300
-AAAA  camelot.1wise.es     2607:5300:60:4a0f::1     300
-A     labyrinth.t42.pro    192.99.35.15             300
-AAAA  labyrinth.t42.pro    2607:5300:60:4a0f::1     300
-A     fox.malapinta.es      192.99.35.15             300
-AAAA  fox.malapinta.es      2607:5300:60:4a0f::1     300
-```
-
-*(En OVHcloud Manager → Bare Metal → `camelot.1wise.es` → IP: configura el rDNS de `192.99.35.15` a `camelot.1wise.es`.)*
-
-Comprueba la propagación desde tu terminal antes de lanzar Certbot:
-
-```bash
-dig +short A camelot.t42.pro labyrinth.t42.pro fox.malapinta.es camelot.1wise.es
-dig +short AAAA camelot.t42.pro labyrinth.t42.pro fox.malapinta.es camelot.1wise.es
-```
+> Las secciones siguientes se conservan únicamente como registro histórico del salto inicial Fedora 44 → 45. **No ejecutar sobre la máquina Camelot ya operativa.**
 
 ---
 

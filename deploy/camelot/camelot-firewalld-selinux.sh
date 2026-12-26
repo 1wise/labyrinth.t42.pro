@@ -1,18 +1,16 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# camelot-firewalld-selinux.sh(8) — Reglas firewalld + SELinux Enforcing
-#                                   para Camelot (192.99.35.15 · Fedora 45)
+# AVISO CRITICO — NO EJECUTAR SOBRE EL CAMELOT YA DESPLEGADO
+#   Este script historico de aprovisionamiento inicial contiene supuestos
+#   distintos de la maquina real en produccion y podria interferir con
+#   servicios, VPN administrativa, WireGuard o SELinux ya configurados.
+#   Mantener SSH administrativo exclusivamente por la VPN privada existente.
+#   NO abrir puertos 2222 ni 2223 publicamente.
+#   Ver deploy/camelot/INTEGRATION-NOTES-WS-SSH.md.
+# ==============================================================================
+# camelot-firewalld-selinux.sh(8) — Plantilla historica firewalld + SELinux
 #
-# Filosofia de seguridad bare-metal:
-#   - Zona publica: permitir SOLO ssh (22/tcp), http (80/tcp), https (443/tcp)
-#     y WireGuard (51820/udp).
-#   - Zona publica: rechazar explicitamente 3000/tcp (Node), 7860/tcp (SD) y
-#     17001-17006/tcp (LLMs).
-#   - SELinux SIEMPRE en Enforcing: activa httpd_can_network_connect=1 para
-#     Nginx -> 127.0.10.1:3000 y etiqueta /srv/fox.malapinta.es como
-#     httpd_sys_content_t.
-#
-# Uso:
+# Uso (solo laboratorios limpios desde cero, NUNCA en produccion ya instalada):
 #   sudo bash deploy/camelot/camelot-firewalld-selinux.sh           # dry-run seguro
 #   sudo bash deploy/camelot/camelot-firewalld-selinux.sh --apply   # aplica cambios
 # ==============================================================================

@@ -1,27 +1,19 @@
 # ==============================================================================
-# wireguard-camelot-wg0.conf.example — Extremo CAMELOT (192.99.35.15 · OVH BHS)
+# wireguard-camelot-wg0.conf.example — Plantilla de referencia (NO ejecutar si
+#                                      el tunel WireGuard ya esta operativo)
 #
-# Destino en Camelot:
-#   /etc/wireguard/wg0.conf  (permisos obligatorios: chmod 600)
-#
-# Generar claves en Camelot (NUNCA subir la clave privada a Git):
-#   sudo bash deploy/camelot/provision-camelot.sh --wireguard-keys
-#
-# Arrancar en Camelot:
-#   sudo systemctl enable --now wg-quick@wg0
-#   sudo wg show
+# AVISO: Si Camelot ya dispone de un enlace WireGuard operativo hacia Excalibur,
+# NO modificar ni recrear esta configuracion. Los valores concretos de red y
+# claves pertenecen exclusivamente a la configuracion local del servidor.
 # ==============================================================================
 
 [Interface]
-Address = 10.42.6.2/24
-ListenPort = 51820
-# Sustituye por el contenido de /etc/wireguard/camelot.key
-PrivateKey = <PEGAR_CLAVE_PRIVADA_DE_CAMELOT>
-# MTU conservador para evitar fragmentacion entre OVH BHS y enlaces residenciales/fibra
+Address = <IP_PRIVADA_WG_CAMELOT>/24
+ListenPort = <PUERTO_UDP_WG>
+PrivateKey = <CLAVE_PRIVADA_LOCAL_CAMELOT>
 MTU = 1420
 
 [Peer]
-# Excalibur (servidor local bare-metal · inicia conexion saliente sin abrir puertos en router)
-# Sustituye por el contenido de /etc/wireguard/excalibur.pub
-PublicKey = <PEGAR_CLAVE_PUBLICA_DE_EXCALIBUR>
-AllowedIPs = 10.42.6.1/32
+# Excalibur (modelos locales; inicia conexion saliente)
+PublicKey = <CLAVE_PUBLICA_EXCALIBUR>
+AllowedIPs = <IP_PRIVADA_WG_EXCALIBUR>/32

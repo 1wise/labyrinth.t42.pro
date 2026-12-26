@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import {
   AlertTriangle,
   ExternalLink,
-  KeyRound,
+  Lock,
   Plug,
   Power,
   RefreshCw,
@@ -15,43 +15,49 @@ import {
 
 export type CamelotVmId = 'psicodelica' | 'taller';
 
-export interface CamelotVmPublicInfo {
+export interface CamelotVmPublicCatalogEntry {
   id: CamelotVmId;
   label: string;
   subtitle: string;
-  system?: string;
-  libvirtDomain?: string;
-  resources?: string;
-  networkIsolation?: string;
-  user: string;
-  publicPort: number;
+  system: string;
+  playerUser: string;
+  requiresPhaseUnlock: boolean;
+  phaseRequirementLabel: string;
+  isolationMode: 'disposable_single' | 'per_team_clone';
+  availableSlots: number;
+  totalSlots: number;
   wsReady: boolean;
-  directSshCmd: string;
 }
 
 export interface CamelotSshStatusPayload {
   ok: true;
   platformMode: string;
   hostLabel: string;
+  gatewayArchitecture: 'dedicated_unprivileged_service';
   wsSshEnabled: boolean;
   wsPath: string;
-  tokenRequired: boolean;
+  grantEndpoint: string;
+  authMode: 'single_use_hmac_grant';
+  grantTtlSeconds: number;
   activeSessions: number;
   maxSessions: number;
-  sshPublicHost: string;
-  privateKeyConfigured: boolean;
-  vms: CamelotVmPublicInfo[];
+  gentooPhaseStatus: 'separate_pending';
+  vms: CamelotVmPublicCatalogEntry[];
 }
 
 interface CamelotWsTerminalProps {
   status: CamelotSshStatusPayload | null;
   statusLoading?: boolean;
+  sessionId: string;
+  teamId?: string;
+  tallerUnlocked: boolean;
+  phase2Completed: boolean;
   onRefreshStatus?: () => void;
   onSwitchToSimulated?: () => void;
   onSwitchToFullSsh?: () => void;
 }
 
-type ConnectionPhase = 'idle' | 'connecting' | 'connected' | 'closed' | 'error';
+type ConnectionPhase = 'idle' | 'requesting_grant' | 'connecting' | 'connected' | 'closed' | 'error';
 
 const MAX_BUFFER_CHARS = 48_000;
 
@@ -60,13 +66,9 @@ const MAX_BUFFER_CHARS = 48_000;
  * renders cleanly and safely as plain React text (zero innerHTML).
  */
 function sanitizeTerminalChunk(raw: string): string {
-  // Remove OSC sequences: ESC ] ... (BEL or ST)
   let clean = raw.replace(/\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, '');
-  // Remove CSI sequences: ESC [ ... final byte
   clean = clean.replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, '');
-  // Remove 2-byte ESC sequences
   clean = clean.replace(/\u001b[@-Z\\-_]/g, '');
-  // Normalize CRLF -> LF, drop bare CR except overwrite hint, drop BEL
   clean = clean.replace(/\r\n/g, '\n').replace(/\r/g, '').replace(/\u0007/g, '');
   return clean;
 }
@@ -94,26 +96,72 @@ function appendTerminalOutput(previous: string, rawChunk: string): string {
 export function CamelotWsTerminal({
   status,
   statusLoading = false,
+  sessionId,
+  teamId,
+  tallerUnlocked,
+  phase2Completed,
   onRefreshStatus,
   onSwitchToSimulated,
   onSwitchToFullSsh,
 }: CamelotWsTerminalProps) {
   const [selectedVmId, setSelectedVmId] = useState<CamelotVmId>('psicodelica');
-  const [accessToken, setAccessToken] = useState('');
   const [phase, setPhase] = useState<ConnectionPhase>('idle');
   const [statusMessage, setStatusMessage] = useState<string>(
-    'Selecciona una de las 2 VMs KVM de Camelot y pulsa «Conectar WebSocket SSH».',
+    'Solicita un pase efímero de un solo uso para abrir una PTY aislada en Psicodélica.',
   );
   const [terminalText, setTerminalText] = useState<string>('');
   const [commandInput, setCommandInput] = useState<string>('');
-  const [connectedVmLabel, setConnectedVmLabel] = useState<string | null>(null);
+  const [connectedSlotLabel, setConnectedSlotLabel] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const activeSlotIdRef = useRef<string | null>(null);
   const terminalViewportRef = useRef<HTMLDivElement | null>(null);
   const pingIntervalRef = useRef<number | null>(null);
 
-  const selectedVm = status?.vms.find((v) => v.id === selectedVmId) ?? status?.vms[0] ?? null;
+  const vms: CamelotVmPublicCatalogEntry[] = status?.vms ?? [
+    {
+      id: 'psicodelica',
+      label: 'VM Psicodélica · Alpine',
+      subtitle: 'Instancia descartable no privilegiada en red aislada sin ruta a Internet (snapshot limpio al cierre)',
+      system: 'Alpine Linux (aislada)',
+      playerUser: 'angelito',
+      requiresPhaseUnlock: false,
+      phaseRequirementLabel: 'Disponible con partida autorizada (Fase I / II)',
+      isolationMode: 'disposable_single',
+      availableSlots: 0,
+      totalSlots: 0,
+      wsReady: false,
+    },
+    {
+      id: 'taller',
+      label: 'VM Taller · Fedora',
+      subtitle: 'Habilitada únicamente al superar la fase correspondiente · cuenta no administrativa dedicada',
+      system: 'Fedora (aislada, separada de Psicodélica)',
+      playerUser: 'tallerista',
+      requiresPhaseUnlock: true,
+      phaseRequirementLabel: 'Requiere superar la fase previa antes de desbloquear Taller',
+      isolationMode: 'disposable_single',
+      availableSlots: 0,
+      totalSlots: 0,
+      wsReady: false,
+    },
+  ];
+
+  const selectedVm = vms.find((v) => v.id === selectedVmId) ?? vms[0];
+  const isSelectedVmLocked = selectedVm.id === 'taller' && !(tallerUnlocked && phase2Completed);
   const wsEnabled = Boolean(status?.wsSshEnabled);
+
+  const releaseSlotOnServer = useCallback(
+    (slotId: string | null) => {
+      if (!slotId) return;
+      void fetch('/api/camelot/ssh-release', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId, slotId }),
+      }).catch(() => undefined);
+    },
+    [sessionId],
+  );
 
   const clearSocket = useCallback((sendClose = true) => {
     if (pingIntervalRef.current !== null) {
@@ -139,9 +187,12 @@ export function CamelotWsTerminal({
 
   useEffect(() => {
     return () => {
+      const slotId = activeSlotIdRef.current;
+      activeSlotIdRef.current = null;
       clearSocket(true);
+      releaseSlotOnServer(slotId);
     };
-  }, [clearSocket]);
+  }, [clearSocket, releaseSlotOnServer]);
 
   useEffect(() => {
     const el = terminalViewportRef.current;
@@ -157,58 +208,101 @@ export function CamelotWsTerminal({
   }, []);
 
   const handleDisconnect = useCallback(() => {
+    const slotId = activeSlotIdRef.current;
+    activeSlotIdRef.current = null;
     clearSocket(true);
+    releaseSlotOnServer(slotId);
     setPhase('closed');
-    setConnectedVmLabel(null);
-    setStatusMessage('Sesión WebSocket SSH desconectada por el usuario.');
+    setConnectedSlotLabel(null);
+    setStatusMessage('Sesión SSH cerrada, credencial efímera revocada e instancia liberada.');
     onRefreshStatus?.();
-  }, [clearSocket, onRefreshStatus]);
+  }, [clearSocket, onRefreshStatus, releaseSlotOnServer]);
 
-  const handleConnect = useCallback(() => {
+  const handleConnect = useCallback(async () => {
     if (!status || !status.wsSshEnabled) {
       setPhase('error');
       setStatusMessage(
-        'Este servidor no tiene el puente WebSocket SSH habilitado. Abre camelot.t42.pro o activa CAMELOT_WS_SSH_ENABLED=1.',
+        'La pasarela WebSocket SSH dedicada no está activa en este nodo. Usa Excalibur (simulado) o la beta validada de Camelot.',
       );
       return;
     }
-    if (status.tokenRequired && !accessToken.trim()) {
+    if (isSelectedVmLocked) {
       setPhase('error');
-      setStatusMessage('Introduce la clave de acceso del puente WebSocket SSH (CAMELOT_WS_SSH_TOKEN).');
+      setStatusMessage('El Taller Fedora solo se habilita tras superar la fase previa.');
       return;
     }
 
     clearSocket(true);
-    setPhase('connecting');
-    setConnectedVmLabel(null);
-    setStatusMessage(`Abriendo túnel WSS hacia ${selectedVm?.label ?? selectedVmId}...`);
+    setPhase('requesting_grant');
+    setConnectedSlotLabel(null);
+    setStatusMessage(`Solicitando autorización de un solo uso para ${selectedVm.label}...`);
     setTerminalText(
-      `[camelot-ws-ssh] Iniciando conexión cifrada hacia ${selectedVm?.label ?? selectedVmId}...\n`,
+      `[camelot-ws-gw] Solicitando pase efímero HMAC vinculado a la partida (${selectedVm.id})...\n`,
     );
 
+    let grantResponse: {
+      ok?: boolean;
+      grant?: string;
+      slotId?: string;
+      allowedUser?: string;
+      wsPath?: string;
+      error?: string;
+    };
+    try {
+      const resp = await fetch(status.grantEndpoint || '/api/camelot/ssh-grant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId,
+          teamId,
+          vmId: selectedVmId,
+          tallerUnlocked,
+          phase2Completed,
+        }),
+      });
+      grantResponse = (await resp.json()) as typeof grantResponse;
+      if (!resp.ok || !grantResponse.ok || !grantResponse.grant) {
+        setPhase('error');
+        setStatusMessage(grantResponse.error || 'Autorización rechazada por el servidor.');
+        setTerminalText((prev) => `${prev}[denegado] ${grantResponse.error || 'Sin pase autorizado.'}\n`);
+        return;
+      }
+    } catch {
+      setPhase('error');
+      setStatusMessage('No se pudo obtener la autorización temporal desde /api/camelot/ssh-grant.');
+      return;
+    }
+
+    activeSlotIdRef.current = grantResponse.slotId || null;
+    setPhase('connecting');
+    setStatusMessage(`Conectando a la pasarela dedicada con pase de un solo uso (${grantResponse.slotId})...`);
+
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsPath = status.wsPath || '/ws/camelot-ssh';
+    const wsPath = grantResponse.wsPath || status.wsPath || '/ws/camelot-ssh';
     const wsUrl = `${wsProtocol}//${window.location.host}${wsPath}`;
 
     let ws: WebSocket;
     try {
       ws = new WebSocket(wsUrl);
     } catch {
+      releaseSlotOnServer(activeSlotIdRef.current);
+      activeSlotIdRef.current = null;
       setPhase('error');
-      setStatusMessage('No se pudo inicializar el socket WebSocket en el navegador.');
+      setStatusMessage('No se pudo inicializar el socket WebSocket.');
       return;
     }
 
     wsRef.current = ws;
+    const oneTimeGrant = grantResponse.grant;
 
     ws.onopen = () => {
+      // Browser sends ONLY the single-use grant + PTY dimensions (NEVER host/port/user/key)
       ws.send(
         JSON.stringify({
           type: 'connect',
-          vmId: selectedVmId,
+          grant: oneTimeGrant,
           cols: 110,
           rows: 30,
-          ...(accessToken.trim() ? { token: accessToken.trim() } : {}),
         }),
       );
       pingIntervalRef.current = window.setInterval(() => {
@@ -225,7 +319,7 @@ export function CamelotWsTerminal({
           state?: ConnectionPhase;
           data?: string;
           message?: string;
-          vmLabel?: string;
+          slotId?: string;
         };
         if (msg.type === 'output' && typeof msg.data === 'string') {
           setTerminalText((prev) => appendTerminalOutput(prev, msg.data!));
@@ -234,24 +328,28 @@ export function CamelotWsTerminal({
         if (msg.type === 'status') {
           if (msg.state === 'connected') {
             setPhase('connected');
-            setConnectedVmLabel(msg.vmLabel || selectedVm?.label || selectedVmId);
-            setStatusMessage(msg.message || 'Sesión SSH activa.');
+            setConnectedSlotLabel(`${selectedVm.label} · ${msg.slotId || grantResponse.slotId || 'aislada'}`);
+            setStatusMessage(msg.message || 'PTY aislada conectada.');
             onRefreshStatus?.();
-            window.setTimeout(() => {
-              terminalViewportRef.current?.focus();
-            }, 60);
+            window.setTimeout(() => terminalViewportRef.current?.focus(), 60);
           } else if (msg.state === 'connecting') {
             setPhase('connecting');
-            setStatusMessage(msg.message || 'Conectando con la VM...');
+            setStatusMessage(msg.message || 'Verificando identidad SSH de la VM...');
           } else if (msg.state === 'error') {
+            const slotToRelease = activeSlotIdRef.current;
+            activeSlotIdRef.current = null;
+            releaseSlotOnServer(slotToRelease);
             setPhase('error');
-            setConnectedVmLabel(null);
-            setStatusMessage(msg.message || 'Error en el puente WebSocket SSH.');
+            setConnectedSlotLabel(null);
+            setStatusMessage(msg.message || 'Conexión rechazada por la pasarela.');
             setTerminalText((prev) => `${prev}\n[error] ${msg.message || 'Conexión rechazada.'}\n`);
             onRefreshStatus?.();
           } else if (msg.state === 'closed') {
+            const slotToRelease = activeSlotIdRef.current;
+            activeSlotIdRef.current = null;
+            releaseSlotOnServer(slotToRelease);
             setPhase('closed');
-            setConnectedVmLabel(null);
+            setConnectedSlotLabel(null);
             setStatusMessage(msg.message || 'Sesión SSH finalizada.');
             setTerminalText((prev) => `${prev}\n[closed] ${msg.message || 'Sesión cerrada.'}\n`);
             onRefreshStatus?.();
@@ -265,17 +363,33 @@ export function CamelotWsTerminal({
     ws.onerror = () => {
       setPhase('error');
       setStatusMessage(
-        'Error de transporte WebSocket. Verifica que Nginx en Camelot proxya /ws/camelot-ssh con Upgrade.',
+        'Error de transporte WebSocket hacia la pasarela dedicada (/ws/camelot-ssh).',
       );
     };
 
     ws.onclose = () => {
+      const slotToRelease = activeSlotIdRef.current;
+      activeSlotIdRef.current = null;
       clearSocket(false);
-      setConnectedVmLabel(null);
+      releaseSlotOnServer(slotToRelease);
+      setConnectedSlotLabel(null);
       setPhase((prev) => (prev === 'error' ? 'error' : 'closed'));
       onRefreshStatus?.();
     };
-  }, [accessToken, clearSocket, onRefreshStatus, selectedVm?.label, selectedVmId, status]);
+  }, [
+    clearSocket,
+    isSelectedVmLocked,
+    onRefreshStatus,
+    phase2Completed,
+    releaseSlotOnServer,
+    selectedVm.id,
+    selectedVm.label,
+    selectedVmId,
+    sessionId,
+    status,
+    tallerUnlocked,
+    teamId,
+  ]);
 
   const handleTerminalKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (phase !== 'connected') return;
@@ -340,22 +454,21 @@ export function CamelotWsTerminal({
 
   return (
     <div className="space-y-4">
-      {/* Node Status & VM Selector */}
       <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="font-terminal text-[11px] uppercase tracking-wider text-[#52B788]">
-              Edición 2 · Bare-Metal WebSocket SSH (Camelot KVM/QEMU)
+              Edición 2 · Pasarela WebSocket SSH Dedicada (sin privilegios)
             </p>
             <h2 className="mt-1 text-base font-semibold text-[#E8E6E1]">
-              Terminal SSH real en navegador contra las 2 VMs de Camelot
+              Terminal PTY aislada por partida en Camelot
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-[#939DA7]">
-              Conecta mediante <code className="text-[#E8E6E1]">wss://camelot.t42.pro/ws/camelot-ssh</code> directamente
-              a la VM KVM elegida sin exponer claves privadas al navegador ni permitir destinos arbitrarios.
+              Servicio independiente del motor narrativo: autorización obligatoria de un solo uso vinculada a tu
+              partida, verificación estricta de clave de anfitrión SSH, credenciales efímeras y limpieza al cerrar.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span
               className={`rounded-md border px-2.5 py-1 font-terminal text-[11px] ${
                 wsEnabled
@@ -364,8 +477,8 @@ export function CamelotWsTerminal({
               }`}
             >
               {wsEnabled
-                ? `Puente activo · ${status?.activeSessions ?? 0}/${status?.maxSessions ?? 10} sesiones`
-                : `Nodo actual: ${status?.hostLabel || 'excalibur'} (simulado)`}
+                ? `Pasarela dedicada · ${status?.activeSessions ?? 0}/${status?.maxSessions ?? 5} sesiones`
+                : `Nodo actual: ${status?.hostLabel || 'excalibur'} (sin pasarela WS)`}
             </span>
             {onRefreshStatus && (
               <button
@@ -373,7 +486,6 @@ export function CamelotWsTerminal({
                 onClick={onRefreshStatus}
                 disabled={statusLoading}
                 className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-[#2E3841] bg-[#111519] px-2.5 py-1 text-xs text-[#C8CFD6] hover:border-[#E5A93C] hover:text-[#E5A93C] disabled:opacity-50"
-                title="Comprobar estado del puente WebSocket SSH"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${statusLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
                 Actualizar
@@ -382,7 +494,6 @@ export function CamelotWsTerminal({
           </div>
         </div>
 
-        {/* Notice when WS SSH bridge is disabled or pending key configuration */}
         {status && !status.wsSshEnabled && (
           <div className="rounded-lg border border-[#E5A93C]/40 bg-[#E5A93C]/10 p-4 space-y-3">
             <div className="flex items-start gap-2.5">
@@ -390,26 +501,13 @@ export function CamelotWsTerminal({
               <div className="space-y-1 text-xs text-[#F2DFB4]">
                 <p className="font-semibold text-[#F6D58E]">
                   {status.platformMode === 'ovh_baremetal' || status.platformMode === 'camelot_ws_ssh'
-                    ? `Camelot (${status.platformMode}) está activo, pero falta activar el puente WebSocket SSH.`
-                    : `Este servidor (${status.hostLabel} · modo ${status.platformMode}) sirve la edición Web Simulada.`}
+                    ? 'La pasarela WebSocket SSH dedicada aún no está habilitada en Camelot.'
+                    : `Este nodo (${status.hostLabel} · ${status.platformMode}) sirve el recorrido web simulado.`}
                 </p>
                 <p className="leading-relaxed text-[#E5D4AF]">
-                  {status.platformMode === 'ovh_baremetal' || status.platformMode === 'camelot_ws_ssh' ? (
-                    <>
-                      Activa <code className="text-[#FFF3D6]">CAMELOT_WS_SSH_ENABLED=1</code> y apunta{' '}
-                      <code className="text-[#FFF3D6]">CAMELOT_SSH_PRIVATE_KEY_PATH</code> a la clave autorizada en{' '}
-                      <code className="text-[#FFF3D6]">t42-psicodelica</code> (172.31.42.2) y{' '}
-                      <code className="text-[#FFF3D6]">t42-fedora</code> (172.31.43.2), y reinicia{' '}
-                      <code className="text-[#FFF3D6]">t42-labyrinth.service</code>.
-                    </>
-                  ) : (
-                    <>
-                      El puente WebSocket SSH está apagado aquí por diseño para mantener aislados Excalibur (simulado) y
-                      Camelot (bare-metal KVM). Para abrir sesiones PTY reales en el navegador, entra en{' '}
-                      <code className="text-[#FFF3D6]">https://camelot.t42.pro</code> con{' '}
-                      <code className="text-[#FFF3D6]">CAMELOT_WS_SSH_ENABLED=1</code>.
-                    </>
-                  )}
+                  La terminal real corre en un servicio separado sin privilegios (sin acceso a WireGuard ni a claves del
+                  anfitrión) y solo se habilita tras validar la configuración local de slots aislados y claves de
+                  anfitrión fijadas.
                 </p>
               </div>
             </div>
@@ -429,7 +527,7 @@ export function CamelotWsTerminal({
                   onClick={onSwitchToSimulated}
                   className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-[#37424D] bg-[#111519] px-3 py-1.5 text-xs font-medium text-[#E8E6E1] hover:border-[#E5A93C] hover:text-[#E5A93C]"
                 >
-                  Usar SSH simulado (Excalibur)
+                  Usar SSH simulado (Guion local)
                 </button>
               )}
               {onSwitchToFullSsh && (
@@ -438,118 +536,92 @@ export function CamelotWsTerminal({
                   onClick={onSwitchToFullSsh}
                   className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-[#37424D] bg-[#111519] px-3 py-1.5 text-xs font-medium text-[#E8E6E1] hover:border-[#52B788] hover:text-[#52B788]"
                 >
-                  Ver Full Bare-Metal · Solo SSH
+                  Ver arquitectura Bare-Metal
                 </button>
               )}
             </div>
           </div>
         )}
 
-        {/* Two KVM VMs selector */}
+        {/* Two isolated VMs + Gentoo phase pending note */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {(
-            status?.vms ?? [
-              {
-                id: 'psicodelica' as const,
-                label: 'VM Psicodélica · Alpine 3.25.1',
-                subtitle: 'Entorno /subroot · snapshot clean-tea-zero · red aislada sin ruta a Internet',
-                system: 'Alpine 3.25.1',
-                libvirtDomain: 't42-psicodelica',
-                resources: '2 vCPU · 2 GiB RAM',
-                networkIsolation: 'Red aislada · sin ruta a Internet',
-                user: 'angelito',
-                publicPort: 2222,
-                wsReady: false,
-                directSshCmd: 'ssh -p 2222 angelito@camelot.t42.pro',
-              },
-              {
-                id: 'taller' as const,
-                label: 'VM Taller · Fedora 45',
-                subtitle: 'Laboratorio general KVM · red aislada separada de Psicodélica',
-                system: 'Fedora 45',
-                libvirtDomain: 't42-fedora',
-                resources: '2 vCPU · 4 GiB RAM',
-                networkIsolation: 'Red aislada · separada de Psicodélica',
-                user: 't42admin',
-                publicPort: 2223,
-                wsReady: false,
-                directSshCmd: 'ssh -p 2223 t42admin@camelot.t42.pro',
-              },
-            ]
-          ).map((vm) => {
+          {vms.map((vm) => {
             const isSelected = selectedVmId === vm.id;
+            const lockedByProgression = vm.id === 'taller' && !(tallerUnlocked && phase2Completed);
             return (
               <button
                 key={vm.id}
                 type="button"
-                disabled={phase === 'connected' || phase === 'connecting'}
+                disabled={phase === 'connected' || phase === 'connecting' || phase === 'requesting_grant'}
                 onClick={() => setSelectedVmId(vm.id)}
                 className={`rounded-lg border p-3.5 text-left transition-colors disabled:opacity-60 ${
                   isSelected
-                    ? 'border-[#52B788] bg-[#13221C]'
+                    ? lockedByProgression
+                      ? 'border-[#E5A93C] bg-[#1F1A12]'
+                      : 'border-[#52B788] bg-[#13221C]'
                     : 'border-[#262E35] bg-[#111519] hover:border-[#3A4652]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#E8E6E1]">
-                    <Server className="h-3.5 w-3.5 text-[#52B788]" aria-hidden="true" />
+                    {lockedByProgression ? (
+                      <Lock className="h-3.5 w-3.5 text-[#E5A93C]" aria-hidden="true" />
+                    ) : (
+                      <Server className="h-3.5 w-3.5 text-[#52B788]" aria-hidden="true" />
+                    )}
                     {vm.label}
                   </span>
                   <span
                     className={`font-terminal text-[10px] ${
-                      vm.wsReady ? 'text-[#52B788]' : 'text-[#939DA7]'
+                      lockedByProgression
+                        ? 'text-[#E5A93C]'
+                        : vm.wsReady
+                          ? 'text-[#52B788]'
+                          : 'text-[#939DA7]'
                     }`}
                   >
-                    {vm.wsReady ? 'LISTA WSS' : vm.libvirtDomain || `TCP :${vm.publicPort}`}
+                    {lockedByProgression
+                      ? 'BLOQUEADA POR FASE'
+                      : vm.wsReady
+                        ? `${vm.availableSlots}/${vm.totalSlots} LIBRE`
+                        : 'PENDIENTE'}
                   </span>
                 </div>
                 <p className="mt-1 text-[11px] leading-relaxed text-[#939DA7]">{vm.subtitle}</p>
                 <p className="mt-2 font-terminal text-[11px] text-[#C8CFD6]">
-                  {vm.resources ? `${vm.resources} · ` : ''}
-                  Usuario: <span className="text-[#E5A93C]">{vm.user}</span> · Directo:{' '}
-                  <span className="text-[#52B788]">:{vm.publicPort}</span>
+                  Usuario no admin: <span className="text-[#E5A93C]">{vm.playerUser}</span> ·{' '}
+                  <span className="text-[#939DA7]">{vm.phaseRequirementLabel}</span>
                 </p>
               </button>
             );
           })}
         </div>
 
-        {/* Optional Bridge Token + Action Controls */}
-        <div className="flex flex-wrap items-end justify-between gap-3 border-t border-[#222A31] pt-3">
-          {status?.tokenRequired ? (
-            <label className="flex-1 min-w-[220px] space-y-1">
-              <span className="inline-flex items-center gap-1 font-terminal text-[11px] text-[#E5A93C]">
-                <KeyRound className="h-3 w-3" aria-hidden="true" />
-                Clave de acceso WebSocket SSH
-              </span>
-              <input
-                type="password"
-                value={accessToken}
-                onChange={(e) => setAccessToken(e.target.value)}
-                placeholder="Introduce el token del puente Camelot"
-                disabled={phase === 'connected' || phase === 'connecting'}
-                className="w-full rounded-md border border-[#313B44] bg-[#0D1013] px-3 py-1.5 font-terminal text-xs text-[#E8E6E1] placeholder:text-[#66717C] focus:border-[#52B788] focus:outline-none"
-              />
-            </label>
-          ) : (
-            <div className="inline-flex items-center gap-2 text-[11px] text-[#939DA7]">
-              <ShieldCheck className="h-4 w-4 text-[#52B788]" aria-hidden="true" />
-              <span>
-                Destinos fijos del servidor · clave SSH solo en Camelot · límite {status?.maxSessions ?? 10} sesiones
-              </span>
-            </div>
-          )}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#222A31] pt-3">
+          <div className="inline-flex flex-wrap items-center gap-2 text-[11px] text-[#939DA7]">
+            <ShieldCheck className="h-4 w-4 text-[#52B788] shrink-0" aria-hidden="true" />
+            <span>
+              Pase HMAC de un solo uso · clave de anfitrión fijada · aislamiento por partida · Fase Gentoo separada y
+              pendiente
+            </span>
+          </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {phase !== 'connected' ? (
               <button
                 type="button"
-                onClick={handleConnect}
-                disabled={!wsEnabled || phase === 'connecting'}
+                onClick={() => void handleConnect()}
+                disabled={!wsEnabled || isSelectedVmLocked || phase === 'connecting' || phase === 'requesting_grant'}
                 className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md bg-[#52B788] px-3.5 py-1.5 text-xs font-semibold text-[#0E1113] transition-colors hover:bg-[#65C798] disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Plug className="h-3.5 w-3.5" aria-hidden="true" />
-                {phase === 'connecting' ? 'Conectando...' : 'Conectar WebSocket SSH'}
+                {phase === 'requesting_grant'
+                  ? 'Autorizando pase...'
+                  : phase === 'connecting'
+                    ? 'Conectando...'
+                    : isSelectedVmLocked
+                      ? 'Supera la fase previa'
+                      : 'Conectar WebSocket SSH'}
               </button>
             ) : (
               <button
@@ -558,7 +630,7 @@ export function CamelotWsTerminal({
                 className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md bg-[#D96B52] px-3.5 py-1.5 text-xs font-semibold text-[#0E1113] transition-colors hover:bg-[#E57D65]"
               >
                 <Power className="h-3.5 w-3.5" aria-hidden="true" />
-                Desconectar
+                Desconectar y limpiar
               </button>
             )}
           </div>
@@ -571,7 +643,7 @@ export function CamelotWsTerminal({
           <div className="flex items-center gap-2 font-terminal text-xs">
             <Terminal className="h-3.5 w-3.5 text-[#52B788]" aria-hidden="true" />
             <span className="text-[#E8E6E1]">
-              {connectedVmLabel ? `PTY activa · ${connectedVmLabel}` : 'Consola WebSocket SSH · Camelot'}
+              {connectedSlotLabel ? `PTY aislada · ${connectedSlotLabel}` : 'Consola WebSocket SSH · Camelot'}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -626,10 +698,9 @@ export function CamelotWsTerminal({
           className="h-[340px] overflow-y-auto p-4 font-terminal text-xs leading-relaxed text-[#D8E2DC] whitespace-pre-wrap break-words focus:outline-none focus:ring-1 focus:ring-inset focus:ring-[#52B788]/60"
         >
           {terminalText ||
-            'Haz clic en «Conectar WebSocket SSH» para abrir una PTY real en la VM KVM seleccionada.\nUna vez conectado, haz clic aquí para escribir directamente o usa la barra de comandos inferior.'}
+            'Pulsa «Conectar WebSocket SSH» para solicitar un pase de un solo uso y abrir una PTY aislada.\nUna vez conectado, haz clic aquí para escribir directamente o usa la barra inferior.'}
         </div>
 
-        {/* Mobile / Paste-friendly command bar */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -648,7 +719,7 @@ export function CamelotWsTerminal({
             placeholder={
               phase === 'connected'
                 ? 'Escribe un comando y pulsa Enter (o teclea directamente en la consola)...'
-                : 'Conecta primero a una VM de Camelot para enviar comandos...'
+                : 'Conecta primero con un pase autorizado para enviar comandos...'
             }
             className="flex-1 bg-transparent font-terminal text-xs text-[#E8E6E1] placeholder:text-[#66717C] focus:outline-none disabled:opacity-50"
           />
