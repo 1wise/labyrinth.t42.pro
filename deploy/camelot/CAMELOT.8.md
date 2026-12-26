@@ -6,7 +6,7 @@ CAMELOT(8)          Manual de Sysadmin t42.pro · Hierro Puro          CAMELOT(8
 
 ## NOMBRE
 
-**camelot** (`camelot.1wise.es` / `ns5022036.ip-192-99-35.net`) — fortaleza bare-metal **OVH KS-1 (Intel Xeon-D 1520 · 500 Mbps · BHS2 / T02B14, East Canada)** en **`192.99.35.15`** e IPv6 **`2607:5300:60:4a0f::1/128`**, migrada de **Fedora 44 → Fedora 45 (`testing`)**, que sirve sobre hierro puro (cero Docker) a **`labyrinth.t42.pro`** y **`fox.malapina.es`** detrás de **Nginx + Certbot**, con **SELinux en `Enforcing`** y un túnel cifrado **WireGuard (`wg0`)** hacia **Excalibur**.
+**camelot** (`camelot.1wise.es` / `ns5022036.ip-192-99-35.net`) — fortaleza bare-metal **OVH KS-1 (Intel Xeon-D 1520 · 500 Mbps · BHS2 / T02B14, East Canada)** en **`192.99.35.15`** e IPv6 **`2607:5300:60:4a0f::1/128`**, migrada de **Fedora 44 → Fedora 45 (`testing`)**, que sirve sobre hierro puro (cero Docker) a **`labyrinth.t42.pro`** y **`fox.malapinta.es`** detrás de **Nginx + Certbot**, con **SELinux en `Enforcing`** y un túnel cifrado **WireGuard (`wg0`)** hacia **Excalibur**.
 
 > *"Si un Xeon-D en Beauharnois y Excalibur en Andorra no pueden tomarse un té juntos por UDP 51820 sin despertar al cortafuegos, no merece llamarse Camelot."*
 > — Nota al margen del libro de guardia de La Finca.
@@ -32,7 +32,7 @@ sudo bash deploy/camelot/camelot-firewalld-selinux.sh
 sudo bash deploy/camelot/camelot-firewalld-selinux.sh --apply
 
 # 3. Emitir certificados Let's Encrypt para ambos dominios
-sudo certbot --nginx -d labyrinth.t42.pro -d fox.malapina.es -m jeeves@t42.pro --agree-tos --redirect
+sudo certbot --nginx -d labyrinth.t42.pro -d fox.malapinta.es -m jeeves@t42.pro --agree-tos --redirect
 
 # 4. Generar claves WireGuard in situ (umask 077, jamás en Git)
 sudo bash deploy/camelot/provision-camelot.sh --wireguard-keys
@@ -58,10 +58,10 @@ sudo bash deploy/camelot/update-camelot.sh
 1. **Cero Docker en Camelot**: Node 20+, Nginx, Certbot, `firewalld`, SELinux y WireGuard corren nativamente sobre Fedora 45 (`testing`) gestionados por `systemd`. Menos capas, menos drama, arranque en segundos.
 2. **Primero Fedora 45 `testing`, luego los servicios**: OVH entrega la máquina con **Fedora 44**, pero el proyecto corre en **Fedora 45 `testing`**. Se sube de versión el sistema **limpio** antes de compilar nada.
 3. **SELinux siempre en `Enforcing`**: Desactivar SELinux por pereza en un bare-metal público de OVH es como dejar las llaves puestas en la puerta del castillo porque el cerrojo chirría. Aquí se configura bien en 2 comandos.
-4. **Separación sagrada entre `labyrinth.t42.pro` y `fox.malapina.es`**:
+4. **Separación sagrada entre `labyrinth.t42.pro` y `fox.malapinta.es`**:
    - `labyrinth.t42.pro` vive en `/opt/labyrinth.t42.pro` (repo `1wise/labyrinth.t42.pro`) y corre como servicio `systemd` en `127.0.10.1:3000`.
-   - `fox.malapina.es` vive en `/srv/fox.malapina.es` (clonado desde su propio repo `1wise/fox.t42.pro`) con su propio *vhost* Nginx. Jamás se mezclan archivos ni despliegues.
-5. **Degradación elegante a 100 % IA-less**: Si Excalibur duerme o el túnel WireGuard (`10.42.0.2`) cae, **Camelot nunca se rompe**: `labyrinth.t42.pro` (Fase 2, Central de Alertas ANC-AD / CCN-CERT y Mama Office Tomo I) y `fox.malapina.es` siguen operando al 100 % sin IA.
+   - `fox.malapinta.es` vive en `/srv/fox.malapinta.es` (clonado desde su propio repo `1wise/fox.t42.pro`) con su propio *vhost* Nginx. Jamás se mezclan archivos ni despliegues.
+5. **Degradación elegante a 100 % IA-less**: Si Excalibur duerme o el túnel WireGuard (`10.42.0.2`) cae, **Camelot nunca se rompe**: `labyrinth.t42.pro` (Fase 2, Central de Alertas ANC-AD / CCN-CERT y Mama Office Tomo I) y `fox.malapinta.es` siguen operando al 100 % sin IA.
 
 ---
 
@@ -72,7 +72,7 @@ sudo bash deploy/camelot/update-camelot.sh
                                      │
                  ┌───────────────────┴───────────────────┐
                  │  DNS A: labyrinth.t42.pro ──► 192.99.35.15
-                 │  DNS A: fox.malapina.es   ──► 192.99.35.15
+                 │  DNS A: fox.malapinta.es   ──► 192.99.35.15
                  └───────────────────┬───────────────────┘
                                      ▼
 ┌────────────────────────────────────────────────────────────────────────────┐
@@ -83,7 +83,7 @@ sudo bash deploy/camelot/update-camelot.sh
 │  Nginx (/etc/nginx/conf.d/) + Certbot (Let's Encrypt)                      │
 │   ├── labyrinth.t42.pro  ──► http://127.0.10.1:3000                        │
 │   │                          (t42-camelot-labyrinth.service · User=t42)    │
-│   └── fox.malapina.es    ──► /srv/fox.malapina.es                          │
+│   └── fox.malapinta.es    ──► /srv/fox.malapinta.es                          │
 │                              (repo independiente 1wise/fox.t42.pro)        │
 │                                                                            │
 │  WireGuard wg0: 10.42.0.1/24  (ListenPort 51820/udp)                       │
@@ -107,11 +107,61 @@ sudo bash deploy/camelot/update-camelot.sh
 | -------------- | --------------- | -------- | ------------------ |
 | `22/tcp`       | Pública (`eth0`/`eno1`) | `sshd` (solo clave pública + Fail2Ban) | Solo sysadmin |
 | `80/tcp`       | Pública | `nginx` (ACME Certbot + redirección 301 → 443) | Público |
-| `443/tcp`      | Pública | `nginx` (`labyrinth.t42.pro` + `fox.malapina.es`) | Público |
+| `443/tcp`      | Pública | `nginx` (`labyrinth.t42.pro` + `fox.malapinta.es`) | Público |
 | `51820/udp`    | Pública | `wg-quick@wg0` (WireGuard hacia Excalibur) | Solo peer con clave pública de Excalibur |
-| `3000/tcp`     | **SOLO `127.0.10.1`** | `t42-camelot-labyrinth.service` (Express/Vite) | **RECHAZADO** en zona pública |
-| `17001-17006`  | **NO existen en pública** | Remotos en `10.42.0.2` (Excalibur vía `wg0`) | **RECHAZADO** en zona pública |
-| `7860/tcp`     | **NO existe en pública** | Remoto en `10.42.0.2` (Excalibur vía `wg0`) | **RECHAZADO** en zona pública |
+| `8049/tcp`     | **SOLO `127.0.0.1`** | `t42-labyrinth.service` (Express/Vite + WebSocket SSH) | **RECHAZADO** en zona pública |
+| `17001-17006`  | **NO existen en pública** | Remotos en `10.42.6.1` (Excalibur vía WireGuard `10.42.6.2`) | **RECHAZADO** en zona pública |
+| `7860/tcp`     | **NO existe en pública** | Remoto en `10.42.6.1` (Stable Diffusion local en Excalibur) | **RECHAZADO** en zona pública |
+| `2222/tcp`     | Pública (opcional · Solo SSH) | `firewalld` forward → `t42-psicodelica` (`172.31.42.2:22`) | Participantes Full Bare-Metal |
+| `2223/tcp`     | Pública (opcional · Solo SSH) | `firewalld` forward → `t42-fedora` Taller (`172.31.43.2:22`) | Participantes Full Bare-Metal |
+
+---
+
+## LAS 3 EDICIONES (MISMO CÓDIGO, CERO RÉPLICAS IDÉNTICAS)
+
+Un único repositorio (`1wise/labyrinth.t42.pro` · v2.9.2) despliega las **3 ediciones** diferenciadas por `T42_PLATFORM_MODE` y `CAMELOT_WS_SSH_ENABLED`:
+
+1. **Edición 1 · Excalibur Web (`excalibur_web` · `labyrinth.t42.pro`)**:
+   - `CAMELOT_WS_SSH_ENABLED="0"` (por defecto). Sirve el emulador interactivo Alpine Virt + BusyBox `ash` y los 2 daemons simulados directamente en el navegador.
+2. **Edición 2 · Camelot Bare-Metal · WebSocket SSH (`ovh_baremetal` · `camelot.t42.pro` · `http://127.0.0.1:8049` · `t42-labyrinth.service`)**:
+   - `T42_PLATFORM_MODE="ovh_baremetal"` + `CAMELOT_WS_SSH_ENABLED="1"` en el entorno de `t42-labyrinth.service`.
+   - Expone el puente endurecido `wss://camelot.t42.pro/ws/camelot-ssh` hacia tus 2 VMs aisladas:
+     - **`t42-psicodelica`** (`Alpine 3.25.1` · `172.31.42.2:22` · usuario `angelito` · 2 vCPU / 2 GiB · snapshot `clean-tea-zero` · red aislada sin ruta a Internet).
+     - **`t42-fedora` (Taller)** (`Fedora 45` · `172.31.43.2:22` · 2 vCPU / 4 GiB · red aislada separada de Psicodélica).
+   - El cliente web detecta automáticamente el modo al consultar `GET /api/camelot/ssh-status` y arranca directamente en la edición Camelot.
+3. **Edición 3 · Full Bare-Metal · Solo SSH (terminal nativa, sin proxy web)**:
+   - Acceso directo por OpenSSH (`ssh -p 2222 angelito@camelot.t42.pro` para `t42-psicodelica` y `ssh -p 2223 t42admin@camelot.t42.pro` para `t42-fedora`) o por `ProxyJump` directo (`ssh -J root@camelot.t42.pro angelito@172.31.42.2` / `172.31.43.2`).
+
+### Activar el puente WebSocket SSH y Solo SSH en Camelot (una sola vez)
+
+```bash
+# 1. Verificar que ambas VMs aisladas responden por SSH desde el host Camelot
+ssh -o BatchMode=yes -o ConnectTimeout=3 angelito@172.31.42.2 id
+ssh -o BatchMode=yes -o ConnectTimeout=3 t42admin@172.31.43.2 id
+
+# 2. Crear clave SSH dedicada para el puente (solo legible por el usuario del servicio t42-labyrinth.service)
+sudo install -d -m 750 -o root -g t42 /etc/t42
+sudo ssh-keygen -t ed25519 -N "" -C "camelot-ws-ssh-bridge" -f /etc/t42/camelot_vm_ed25519
+sudo chown root:t42 /etc/t42/camelot_vm_ed25519 && sudo chmod 640 /etc/t42/camelot_vm_ed25519
+cat /etc/t42/camelot_vm_ed25519.pub
+# -> Añade esa clave pública a ~/.ssh/authorized_keys de 'angelito' (172.31.42.2) y en 't42-fedora' (172.31.43.2).
+
+# 3. En el .env de t42-labyrinth.service, confirmar:
+#    T42_PLATFORM_MODE="ovh_baremetal"
+#    CAMELOT_WS_SSH_ENABLED="1"
+#    CAMELOT_SSH_PRIVATE_KEY_PATH="/etc/t42/camelot_vm_ed25519"
+#    CAMELOT_VM_PSICODELICA_HOST="172.31.42.2"
+#    CAMELOT_VM_TALLER_HOST="172.31.43.2"
+#    (y asegurar el bloque location /ws/ con proxy_pass http://127.0.0.1:8049 en Nginx)
+sudo nginx -t && sudo systemctl reload nginx
+sudo systemctl restart t42-labyrinth.service
+
+# 4. (Opcional · Edición 3 Solo SSH) Reenviar 2222 y 2223 desde firewalld hacia las 2 VMs aisladas:
+sudo firewall-cmd --permanent --add-masquerade
+sudo firewall-cmd --permanent --add-forward-port=port=2222:proto=tcp:toport=22:toaddr=172.31.42.2
+sudo firewall-cmd --permanent --add-forward-port=port=2223:proto=tcp:toport=22:toaddr=172.31.43.2
+sudo firewall-cmd --reload
+```
 
 ---
 
@@ -127,8 +177,8 @@ A     camelot.1wise.es     192.99.35.15             300
 AAAA  camelot.1wise.es     2607:5300:60:4a0f::1     300
 A     labyrinth.t42.pro    192.99.35.15             300
 AAAA  labyrinth.t42.pro    2607:5300:60:4a0f::1     300
-A     fox.malapina.es      192.99.35.15             300
-AAAA  fox.malapina.es      2607:5300:60:4a0f::1     300
+A     fox.malapinta.es      192.99.35.15             300
+AAAA  fox.malapinta.es      2607:5300:60:4a0f::1     300
 ```
 
 *(En OVHcloud Manager → Bare Metal → `camelot.1wise.es` → IP: configura el rDNS de `192.99.35.15` a `camelot.1wise.es`.)*
@@ -136,8 +186,8 @@ AAAA  fox.malapina.es      2607:5300:60:4a0f::1     300
 Comprueba la propagación desde tu terminal antes de lanzar Certbot:
 
 ```bash
-dig +short A camelot.t42.pro labyrinth.t42.pro fox.malapina.es camelot.1wise.es
-dig +short AAAA camelot.t42.pro labyrinth.t42.pro fox.malapina.es camelot.1wise.es
+dig +short A camelot.t42.pro labyrinth.t42.pro fox.malapinta.es camelot.1wise.es
+dig +short AAAA camelot.t42.pro labyrinth.t42.pro fox.malapinta.es camelot.1wise.es
 ```
 
 ---
@@ -236,50 +286,50 @@ cd /opt/labyrinth.t42.pro
 # Vista previa de todo lo que hará sin tocar nada:
 sudo bash deploy/camelot/provision-camelot.sh --all --dry-run
 
-# Instalación real (paquetes dnf, usuario t42, loopback 127.0.10.1, sysctl, Nginx, systemd y /srv/fox.malapina.es):
+# Instalación real (paquetes dnf, usuario t42, loopback 127.0.10.1, sysctl, Nginx, systemd y /srv/fox.malapinta.es):
 sudo bash deploy/camelot/provision-camelot.sh --all
 ```
 
 ### ¿Qué deja preparado exactamente `--all`?
 
 1. **Paquetes Fedora 45 (`dnf`)**: `nodejs`, `npm`, `nginx`, `certbot`, `python3-certbot-nginx`, `wireguard-tools`, `firewalld`, `fail2ban`, `policycoreutils-python-utils`, `jq`, `curl`, `git`, `rsync`.
-2. **Usuario del sistema `t42`**: Sin shell interactivo (`/sbin/nologin`), dueño de `/opt/labyrinth.t42.pro` y `/srv/fox.malapina.es`.
+2. **Usuario del sistema `t42`**: Sin shell interactivo (`/sbin/nologin`), dueño de `/opt/labyrinth.t42.pro` y `/srv/fox.malapinta.es`.
 3. **Configuración `.env` de Camelot**: Si no existe `/opt/labyrinth.t42.pro/.env`, copia `deploy/camelot/camelot.env.example` con permisos `640` (`root:t42`) para que edites solo los ajustes locales (nunca se pisa en actualizaciones futuras).
 4. **Compilación de `labyrinth.t42.pro`**: `npm ci` + `npm run build` como usuario `t42`, e instalación de `/etc/systemd/system/t42-camelot-labyrinth.service` (atado a `127.0.10.1:3000`).
 5. **Vhosts de Nginx en `/etc/nginx/conf.d/`**:
    - `/etc/nginx/conf.d/labyrinth.t42.pro.conf`
-   - `/etc/nginx/conf.d/fox.malapina.es.conf`
+   - `/etc/nginx/conf.d/fox.malapinta.es.conf`
 6. **Tuning `sysctl`**: `/etc/sysctl.d/99-camelot-t42.conf` (`net.core.somaxconn`, BBR si el kernel lo soporta, `vm.swappiness=10`, `fs.inotify.max_user_watches`).
-7. **Directorio independiente de `fox.malapina.es`**: `/srv/fox.malapina.es` listo para recibir el clon limpio de `1wise/fox.t42.pro`.
+7. **Directorio independiente de `fox.malapinta.es`**: `/srv/fox.malapinta.es` listo para recibir el clon limpio de `1wise/fox.t42.pro`.
 
 ---
 
-## FASE 2 — DESPLIEGUE INDEPENDIENTE DE `fox.malapina.es`
+## FASE 2 — DESPLIEGUE INDEPENDIENTE DE `fox.malapinta.es`
 
-`fox.malapina.es` comparte el hierro de Camelot (`192.99.35.15`), pero vive en su **propio castillo** (`/srv/fox.malapina.es`), con su **propio repo** (`1wise/fox.t42.pro`) y su **propio vhost Nginx** (`/etc/nginx/conf.d/fox.malapina.es.conf`).
+`fox.malapinta.es` comparte el hierro de Camelot (`192.99.35.15`), pero vive en su **propio castillo** (`/srv/fox.malapinta.es`), con su **propio repo** (`1wise/fox.t42.pro`) y su **propio vhost Nginx** (`/etc/nginx/conf.d/fox.malapinta.es.conf`).
 
 ```bash
-# Clonar el repositorio independiente de Fox en /srv/fox.malapina.es
-sudo rm -rf /srv/fox.malapina.es
-sudo git clone https://github.com/1wise/fox.t42.pro.git /srv/fox.malapina.es
-sudo chown -R t42:t42 /srv/fox.malapina.es
+# Clonar el repositorio independiente de Fox en /srv/fox.malapinta.es
+sudo rm -rf /srv/fox.malapinta.es
+sudo git clone https://github.com/1wise/fox.t42.pro.git /srv/fox.malapinta.es
+sudo chown -R t42:t42 /srv/fox.malapinta.es
 
 # Etiquetar contexto SELinux de lectura web (indispensable en Fedora 45 Enforcing)
-sudo semanage fcontext -a -t httpd_sys_content_t "/srv/fox.malapina.es(/.*)?" 2>/dev/null || \
-  sudo semanage fcontext -m -t httpd_sys_content_t "/srv/fox.malapina.es(/.*)?"
-sudo restorecon -Rv /srv/fox.malapina.es
+sudo semanage fcontext -a -t httpd_sys_content_t "/srv/fox.malapinta.es(/.*)?" 2>/dev/null || \
+  sudo semanage fcontext -m -t httpd_sys_content_t "/srv/fox.malapinta.es(/.*)?"
+sudo restorecon -Rv /srv/fox.malapinta.es
 ```
 
-> **¿Y si `fox.malapina.es` compila a `dist/` o usa su propio servidor Node?**
+> **¿Y si `fox.malapinta.es` compila a `dist/` o usa su propio servidor Node?**
 > - Si `1wise/fox.t42.pro` sirve archivos estáticos desde la raíz del repo, ya funciona directo.
-> - Si compila a `dist/`, cambia `root /srv/fox.malapina.es;` por `root /srv/fox.malapina.es/dist;` en `/etc/nginx/conf.d/fox.malapina.es.conf`.
-> - Si más adelante corre un backend propio (ej. `127.0.10.4:3004`), tienes el bloque `upstream fox_malapina_backend` ya redactado y comentado dentro de `nginx-fox.malapina.es.conf`.
+> - Si compila a `dist/`, cambia `root /srv/fox.malapinta.es;` por `root /srv/fox.malapinta.es/dist;` en `/etc/nginx/conf.d/fox.malapinta.es.conf`.
+> - Si más adelante corre un backend propio (ej. `127.0.10.4:3004`), tienes el bloque `upstream fox_malapinta_backend` ya redactado y comentado dentro de `nginx-fox.malapinta.es.conf`.
 
-Para actualizar `fox.malapina.es` en cualquier momento sin tocar `labyrinth.t42.pro`:
+Para actualizar `fox.malapinta.es` en cualquier momento sin tocar `labyrinth.t42.pro`:
 
 ```bash
-sudo -u t42 git -C /srv/fox.malapina.es pull --ff-only
-sudo restorecon -Rv /srv/fox.malapina.es
+sudo -u t42 git -C /srv/fox.malapinta.es pull --ff-only
+sudo restorecon -Rv /srv/fox.malapinta.es
 ```
 
 ---
@@ -300,7 +350,7 @@ Qué hace exactamente `--apply`:
 - Permite `ssh` (`22/tcp`), `http` (`80/tcp`), `https` (`443/tcp`) y WireGuard (`51820/udp`) en zona `public`.
 - Rechaza explícitamente el tráfico entrante público hacia `3000/tcp`, `7860/tcp` y `17001-17006/tcp`.
 - Activa `setsebool -P httpd_can_network_connect 1` para que Nginx pueda hablar con `127.0.10.1:3000` sin caer en `502 Bad Gateway` bajo SELinux `Enforcing`.
-- Etiqueta `/srv/fox.malapina.es` como `httpd_sys_content_t` para evitar `403 Forbidden`.
+- Etiqueta `/srv/fox.malapinta.es` como `httpd_sys_content_t` para evitar `403 Forbidden`.
 
 ### 3.2. Emitir certificados Let's Encrypt con Certbot
 
@@ -313,7 +363,7 @@ sudo certbot certonly --standalone \
   -d labyrinth.t42.pro -d camelot.t42.pro \
   -m jeeves@t42.pro --agree-tos --non-interactive
 sudo certbot certonly --standalone \
-  -d fox.malapina.es \
+  -d fox.malapinta.es \
   -m jeeves@t42.pro --agree-tos --non-interactive
 
 # Validar sintaxis de ambos vhosts y levantar Nginx + renovación automática
@@ -455,7 +505,7 @@ Para una carga máxima prevista de **5 a 10 usuarios concurrentes**, el Xeon-D 1
 
 | Bloque | Presupuesto típico | Comportamiento con 5–10 usuarios |
 | ------ | ------------------ | -------------------------------- |
-| Host Fedora 45 + Nginx + `labyrinth.t42.pro` + `fox.malapina.es` | ~300–450 MB RAM · <5 % CPU | Respuesta instantánea en HTTPS/HTTP2 y modo 100 % IA-less |
+| Host Fedora 45 + Nginx + `labyrinth.t42.pro` + `fox.malapinta.es` | ~300–450 MB RAM · <5 % CPU | Respuesta instantánea en HTTPS/HTTP2 y modo 100 % IA-less |
 | VM 1 · `camelot-fedora-gen` (KVM SSD) | 2 vCPU · 4 GB RAM · 30 GB *thin* | Margen cómodo para laboratorio general y compilaciones |
 | VM 2 · `camelot-psicodelica` (KVM SSD) | 2 vCPU · 2 GB RAM · 20 GB *thin* | `/subroot` aislado para hasta 10 sesiones SSH y *reset* en 1 s |
 | Túnel WireGuard `wg0` → Excalibur | UDP `51820` · MTU `1420` | Cifrado despreciable en CPU; el cuello real son solo las colas de inferencia en Excalibur (timeout Nginx 600 s cubre picos sin `504`) |
@@ -475,8 +525,8 @@ sudo bash deploy/excalibur/update-excalibur.sh
 cd /opt/labyrinth.t42.pro
 sudo bash deploy/camelot/update-camelot.sh
 
-# 4. Cuando actualices fox.malapina.es (repo independiente 1wise/fox.t42.pro):
-sudo -u t42 git -C /srv/fox.malapina.es pull --ff-only && sudo restorecon -Rv /srv/fox.malapina.es
+# 4. Cuando actualices fox.malapinta.es (repo independiente 1wise/fox.t42.pro):
+sudo -u t42 git -C /srv/fox.malapinta.es pull --ff-only && sudo restorecon -Rv /srv/fox.malapinta.es
 ```
 
 ---
@@ -486,7 +536,7 @@ sudo -u t42 git -C /srv/fox.malapina.es pull --ff-only && sudo restorecon -Rv /s
 | Síntoma | Causa probable en Fedora 45 / OVH | Comando de diagnóstico y cura |
 | ------- | --------------------------------- | ----------------------------- |
 | `502 Bad Gateway` en `labyrinth.t42.pro` | SELinux bloqueando conexión Nginx → `127.0.10.1:3000` o servicio caído | `getsebool httpd_can_network_connect` → `sudo setsebool -P httpd_can_network_connect 1`; `sudo journalctl -u t42-camelot-labyrinth -n 50` |
-| `403 Forbidden` en `fox.malapina.es` | Contexto SELinux incorrecto o permisos en `/srv/fox.malapina.es` | `ls -Z /srv/fox.malapina.es` → `sudo restorecon -Rv /srv/fox.malapina.es` y verifica permiso `o+rx` en `/srv` |
+| `403 Forbidden` en `fox.malapinta.es` | Contexto SELinux incorrecto o permisos en `/srv/fox.malapinta.es` | `ls -Z /srv/fox.malapinta.es` → `sudo restorecon -Rv /srv/fox.malapinta.es` y verifica permiso `o+rx` en `/srv` |
 | `dnf system-upgrade` no arranca F45 tras reboot | Kernel netboot de OVH activo en lugar del disco local | `uname -r` → cambia a *Boot from hard disk* en OVH Manager y reintenta |
 | `wg0` no tiene *handshake* | UDP `51820` cerrado en `firewalld` o claves invertidas | `sudo wg show`; `sudo firewall-cmd --list-ports`; confirma `PersistentKeepalive = 25` en Excalibur |
 | Corte `504` durante una forja larga de Puck | Timeout corto en Nginx o buffering activo | Verifica `proxy_buffering off` y `proxy_read_timeout 600s` en `/etc/nginx/conf.d/labyrinth.t42.pro.conf` |
@@ -499,7 +549,7 @@ cat /etc/fedora-release                                     # Fedora release 45
 getenforce                                                  # Enforcing
 sudo systemctl is-active nginx t42-camelot-labyrinth wg-quick@wg0 firewalld fail2ban
 curl -fsSI https://labyrinth.t42.pro | head -n 5            # HTTP/2 200
-curl -fsSI https://fox.malapina.es   | head -n 5            # HTTP/2 200
+curl -fsSI https://fox.malapinta.es   | head -n 5            # HTTP/2 200
 curl -fsS  https://labyrinth.t42.pro/api/health | jq .
 sudo wg show wg0 latest-handshakes
 ```

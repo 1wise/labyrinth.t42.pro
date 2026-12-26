@@ -2,7 +2,7 @@
 
 ## La Tríada Activa de Excalibur y el papel de Mariane
 
-- **Motor 1 · Gemma 3 12B (`local_gemma`, `:17001`) — Motor de Historias y Mariane (RAG completo)**: teje la historia viva en español, adapta el relato al perfil elegido y al libro traído desde `fox.t42.pro` / `fox.malapina.es` (Tomo I, billete de La Marmota, La taza del ausente), y recrea **La Pasarela** (`B17/R17/P22/T-02`). (El antiguo servicio `:17002` está apagado y retirado.)
+- **Motor 1 · Gemma 3 12B (`local_gemma`, `:17001`) — Motor de Historias y Mariane (RAG completo)**: teje la historia viva en español, adapta el relato al perfil elegido y al libro traído desde `fox.t42.pro` / `fox.malapinta.es` (Tomo I, billete de La Marmota, La taza del ausente), y recrea **La Pasarela** (`B17/R17/P22/T-02`). (El antiguo servicio `:17002` está apagado y retirado.)
 - **Motor 2 · GPT-OSS 20B (`local_gpt_oss`, `:17005`) — Puck (el Ángel)**: diseña y recrea **Las Pruebas** (`F31/A31/R31`, Parte de Ausencia, Observaciones y pregunta de autoinclusión) y el Despacho de Expedientes.
 - **Motor 3 · DeepSeek R1 7B (`local_deepseek`, `:17003`) — Miniyo.v2 (Laberinto `/subroot`)**: muta las salas y archivos de `/subroot`, responde a la libertad de paso del jugador, ejecuta la poda y genera la atmósfera visual/mimética de la escena.
 

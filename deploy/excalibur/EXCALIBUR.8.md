@@ -32,7 +32,7 @@ Excalibur es un servidor Linux **live** que ejecuta `labyrinth.t42.pro` directam
 Reglas de oro de la casa:
 1. **Sin contenedores innecesarios**: Node 20+ y `llama-server` hablan por loopback local a latencia sub-milisegundo.
 2. **RAG asimétrico**: `excalibur-llm@gemma` (`:17001`, **Mariane**, Motor de Historias) recibe el RAG completo (`rag/qwen/` + `rag/human_research_shared/` + `rag/mariane_hr/`) para mantenerse lúcida; `excalibur-llm@deepseek` (`:17003`, **Miniyo.v2**) y `excalibur-llm@gpt-oss` (`:17005`, **Puck**) reciben únicamente selecciones del Core RAG (Biblioteca Alawise) para jugar con su delirio controlado.
-3. **Privacidad de serie**: `DISABLE_GEMINI_API=1` por defecto; el libro de `fox.t42.pro` / `fox.malapina.es` se importa en el navegador del jugador sin almacenarlo en servidores intermedios.
+3. **Privacidad de serie**: `DISABLE_GEMINI_API=1` por defecto; el libro de `fox.t42.pro` / `fox.malapinta.es` se importa en el navegador del jugador sin almacenarlo en servidores intermedios.
 4. **Repositorios separados**: `1wise/fox.t42.pro` vive en su propio repo y jamás se toca desde aquí.
 
 ## MAPA DE PUERTOS (`127.0.10.1`)

@@ -7,9 +7,9 @@
 #   --packages       Paquetes dnf (nodejs, nginx, certbot, wireguard, fail2ban, SELinux)
 #   --user           Usuario sin shell 't42', loopback 127.0.10.1 en /etc/hosts y .env base
 #   --sysctl         Tuning de kernel /etc/sysctl.d/99-camelot-t42.conf
-#   --nginx          Copia vhosts de labyrinth.t42.pro y fox.malapina.es a /etc/nginx/conf.d/
+#   --nginx          Copia vhosts de labyrinth.t42.pro y fox.malapinta.es a /etc/nginx/conf.d/
 #   --systemd        Compila app como 't42' e instala t42-camelot-labyrinth.service
-#   --fox-scaffold   Prepara /srv/fox.malapina.es aislado (sin mezclar con labyrinth)
+#   --fox-scaffold   Prepara /srv/fox.malapinta.es aislado (sin mezclar con labyrinth)
 #   --wireguard-keys Genera par de claves WireGuard en /etc/wireguard/ (umask 077)
 #   --all            Ejecuta packages + user + sysctl + nginx + systemd + fox-scaffold
 #   --dry-run        Muestra los comandos sin modificar el sistema
@@ -127,16 +127,16 @@ fi
 if [[ "${DO_NGINX}" -eq 1 ]]; then
   echo "[..] Instalando vhosts Nginx en /etc/nginx/conf.d/..."
   run_cmd install -m 0644 "${CAMELOT_DIR}/nginx-labyrinth.t42.pro.conf" /etc/nginx/conf.d/labyrinth.t42.pro.conf
-  run_cmd install -m 0644 "${CAMELOT_DIR}/nginx-fox.malapina.es.conf" /etc/nginx/conf.d/fox.malapina.es.conf
+  run_cmd install -m 0644 "${CAMELOT_DIR}/nginx-fox.malapinta.es.conf" /etc/nginx/conf.d/fox.malapinta.es.conf
   echo "[INFO] Emite certificados Certbot antes de 'nginx -t && systemctl enable --now nginx'."
 fi
 
 if [[ "${DO_FOX}" -eq 1 ]]; then
-  echo "[..] Preparando directorio independiente /srv/fox.malapina.es..."
-  run_cmd install -d -m 0755 -o t42 -g t42 /srv/fox.malapina.es
-  if [[ ! -d /srv/fox.malapina.es/.git ]]; then
-    echo "[INFO] /srv/fox.malapina.es listo. Clona ahi el repo independiente de Fox:"
-    echo "       sudo -u t42 git clone https://github.com/1wise/fox.t42.pro.git /srv/fox.malapina.es"
+  echo "[..] Preparando directorio independiente /srv/fox.malapinta.es..."
+  run_cmd install -d -m 0755 -o t42 -g t42 /srv/fox.malapinta.es
+  if [[ ! -d /srv/fox.malapinta.es/.git ]]; then
+    echo "[INFO] /srv/fox.malapinta.es listo. Clona ahi el repo independiente de Fox:"
+    echo "       sudo -u t42 git clone https://github.com/1wise/fox.t42.pro.git /srv/fox.malapinta.es"
   fi
 fi
 

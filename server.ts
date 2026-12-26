@@ -13,6 +13,10 @@ import {
 import { buildCleanProjectZip } from './src/server/projectZip.ts';
 import { LocalRagStore, type DualCorpusId, type QwenRagMode } from './src/server/ragEngine.ts';
 import { RecruitingTeamsStore } from './src/server/recruitingTeams.ts';
+import {
+  attachCamelotSshWebSocket,
+  getCamelotSshStatus,
+} from './src/server/camelotSshBridge.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -229,11 +233,17 @@ const TRUST_PROXY = fileConfig.servidor?.trustProxy !== false;
 const MODEL_NAME = (fileConfig.ia?.modelo || 'gemini-4-hydrogen').trim();
 const T42_HOST_LABEL = (process.env.T42_HOST_LABEL || fileConfig.plataforma?.etiquetaServidor || 'excalibur').trim();
 const resolvedModeRaw = process.env.T42_PLATFORM_MODE || fileConfig.plataforma?.modoActivo || 'excalibur_web';
-const T42_PLATFORM_MODE: 'excalibur_web' | 'ovh_baremetal' =
-  resolvedModeRaw === 'ovh_baremetal' ? 'ovh_baremetal' : 'excalibur_web';
+const T42_PLATFORM_MODE: 'excalibur_web' | 'ovh_baremetal' | 'camelot_ws_ssh' =
+  resolvedModeRaw === 'camelot_ws_ssh'
+    ? 'camelot_ws_ssh'
+    : resolvedModeRaw === 'ovh_baremetal'
+      ? 'ovh_baremetal'
+      : 'excalibur_web';
+const IS_BAREMETAL_PLATFORM =
+  T42_PLATFORM_MODE === 'ovh_baremetal' || T42_PLATFORM_MODE === 'camelot_ws_ssh';
 const T42_DOMAIN = (
   process.env.T42_DOMAIN ||
-  (T42_PLATFORM_MODE === 'ovh_baremetal' ? fileConfig.ovh_baremetal?.dominio : fileConfig.excalibur_web?.dominio) ||
+  (IS_BAREMETAL_PLATFORM ? fileConfig.ovh_baremetal?.dominio : fileConfig.excalibur_web?.dominio) ||
   ''
 ).trim();
 const T42_CONFIG_PUBLIC_URL = (fileConfig.excalibur_web?.urlPublica || '').trim();
@@ -601,7 +611,8 @@ async function startServer() {
       ? fileConfig.fox_pasarela.origenesConfianza
       : []),
     'https://fox.t42.pro',
-    'https://fox.malapina.es',
+    'https://fox.malapinta.es',
+    'https://camelot.t42.pro',
     'https://pxe.t42.pro',
     'https://labyrinth.t42.pro',
     'https://t42.pro',
@@ -616,8 +627,8 @@ async function startServer() {
         u.protocol === 'https:' &&
         (u.hostname === 't42.pro' ||
           u.hostname.endsWith('.t42.pro') ||
-          u.hostname === 'malapina.es' ||
-          u.hostname.endsWith('.malapina.es'))
+          u.hostname === 'malapinta.es' ||
+          u.hostname.endsWith('.malapinta.es'))
       ) {
         return true;
       }
@@ -662,6 +673,10 @@ async function startServer() {
 
   app.get('/api/health', (req, res) => {
     const ragStatus = ragStore.getStatus();
+    const camelotSshStatus = getCamelotSshStatus({
+      platformMode: T42_PLATFORM_MODE,
+      hostLabel: T42_HOST_LABEL,
+    });
     res.json({
       ok: true,
       service: 'lsdlaberinto',
@@ -669,11 +684,13 @@ async function startServer() {
       releaseTag: 'Ei-go-1',
       host: T42_HOST_LABEL,
       platformMode: T42_PLATFORM_MODE,
-      baremetalReady: T42_PLATFORM_MODE === 'ovh_baremetal' || Boolean(fileConfig.ovh_baremetal?.activo),
+      baremetalReady: IS_BAREMETAL_PLATFORM || Boolean(fileConfig.ovh_baremetal?.activo),
+      camelotWsSshEnabled: camelotSshStatus.wsSshEnabled,
+      camelotWsSshPath: camelotSshStatus.wsPath,
       domain: T42_DOMAIN || req.get('host') || `localhost:${PORT}`,
       daemons: ['aux-pasarela-d', 'cronista-espejo-d'],
       ipxeEndpoint: '/t42.ipxe',
-      sshPort: T42_PLATFORM_MODE === 'ovh_baremetal' ? Number(T42_SSH_PORT) || 2222 : null,
+      sshPort: IS_BAREMETAL_PLATFORM ? Number(T42_SSH_PORT) || 2222 : null,
       geminiAvailable: isGeminiServerEnabled(),
       localImageConfigured: Boolean(LOCAL_IMAGE_URL),
       localLlmTimeoutSec: LOCAL_LLM_TIMEOUT_SEC,
@@ -692,6 +709,15 @@ async function startServer() {
       },
       uptimeSeconds: Math.round(process.uptime()),
     });
+  });
+
+  app.get('/api/camelot/ssh-status', (_req, res) => {
+    res.json(
+      getCamelotSshStatus({
+        platformMode: T42_PLATFORM_MODE,
+        hostLabel: T42_HOST_LABEL,
+      }),
+    );
   });
 
   app.get('/api/rag/status', (_req, res) => {
@@ -802,7 +828,12 @@ async function startServer() {
         defaultEngine: 'local_gemma',
       },
       ovhBaremetal: {
-        activo: T42_PLATFORM_MODE === 'ovh_baremetal' || Boolean(fileConfig.ovh_baremetal?.activo),
+        activo: IS_BAREMETAL_PLATFORM || Boolean(fileConfig.ovh_baremetal?.activo),
+        wsSshActivo: getCamelotSshStatus({
+          platformMode: T42_PLATFORM_MODE,
+          hostLabel: T42_HOST_LABEL,
+        }).wsSshEnabled,
+        wsSshPath: '/ws/camelot-ssh',
         region: fileConfig.ovh_baremetal?.region || 'Camelot · OVH Canadá Este (BHS2 · 192.99.35.15)',
         dominio: fileConfig.ovh_baremetal?.dominio || 'camelot.t42.pro',
       },
@@ -1236,7 +1267,7 @@ async function startServer() {
       protocol: 't42-fox-handoff-v2',
       backwardsCompatibleWith: ['t42-fox-handoff-v1'],
       prerequisiteOrigin: fileConfig.fox_pasarela?.url || 'https://fox.t42.pro',
-      alternativeFoxOrigin: fileConfig.fox_pasarela?.urlAlternativa || 'https://fox.malapina.es',
+      alternativeFoxOrigin: fileConfig.fox_pasarela?.urlAlternativa || 'https://fox.malapinta.es',
       independentRepositories: {
         separated: fileConfig.fox_pasarela?.repositorioPropio !== false,
         foxRepo: fileConfig.fox_pasarela?.githubUrl || 'https://github.com/1wise/fox.t42.pro',
@@ -1248,7 +1279,8 @@ async function startServer() {
       },
       trustedOrigins: fileConfig.fox_pasarela?.origenesConfianza || [
         'https://fox.t42.pro',
-        'https://fox.malapina.es',
+        'https://fox.malapinta.es',
+        'https://camelot.t42.pro',
         'https://pxe.t42.pro',
         'https://t42.pro',
       ],
@@ -7995,9 +8027,10 @@ Contexto de partida: ${sourceContext} · Escala ${boardSize}×${boardSize} · Pr
 
   const httpServer = app.listen(PORT, HOST, () => {
     console.log(
-      `LSDLaberinto server listening on http://${HOST}:${PORT} (local LLM timeout=${LOCAL_LLM_TIMEOUT_SEC}s)`,
+      `LSDLaberinto server listening on http://${HOST}:${PORT} (mode=${T42_PLATFORM_MODE}, local LLM timeout=${LOCAL_LLM_TIMEOUT_SEC}s)`,
     );
   });
+  attachCamelotSshWebSocket(httpServer);
   // Alinear timeouts del servidor Node con el límite PHP de 5 minutos (300s) + margen
   httpServer.requestTimeout = LOCAL_LLM_TIMEOUT_MS + 15000;
   httpServer.headersTimeout = LOCAL_LLM_TIMEOUT_MS + 10000;

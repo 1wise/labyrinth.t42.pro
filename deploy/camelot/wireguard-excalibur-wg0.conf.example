@@ -14,11 +14,11 @@
 #
 # Arrancar en Excalibur:
 #   sudo systemctl enable --now wg-quick@wg0
-#   ping -c 3 10.42.0.1
+#   ping -c 3 10.42.6.2
 # ==============================================================================
 
 [Interface]
-Address = 10.42.0.2/24
+Address = 10.42.6.1/24
 # Sustituye por el contenido de /etc/wireguard/excalibur.key
 PrivateKey = <PEGAR_CLAVE_PRIVADA_DE_EXCALIBUR>
 MTU = 1420
@@ -28,5 +28,5 @@ MTU = 1420
 # Sustituye por el contenido de /etc/wireguard/camelot.pub
 PublicKey = <PEGAR_CLAVE_PUBLICA_DE_CAMELOT>
 Endpoint = 192.99.35.15:51820
-AllowedIPs = 10.42.0.1/32
+AllowedIPs = 10.42.6.2/32
 PersistentKeepalive = 25

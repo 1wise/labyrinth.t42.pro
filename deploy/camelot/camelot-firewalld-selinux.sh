@@ -9,7 +9,7 @@
 #   - Zona publica: rechazar explicitamente 3000/tcp (Node), 7860/tcp (SD) y
 #     17001-17006/tcp (LLMs).
 #   - SELinux SIEMPRE en Enforcing: activa httpd_can_network_connect=1 para
-#     Nginx -> 127.0.10.1:3000 y etiqueta /srv/fox.malapina.es como
+#     Nginx -> 127.0.10.1:3000 y etiqueta /srv/fox.malapinta.es como
 #     httpd_sys_content_t.
 #
 # Uso:
@@ -82,19 +82,19 @@ if command -v getenforce >/dev/null 2>&1; then
 
   if command -v semanage >/dev/null 2>&1; then
     if [[ "${APPLY}" -eq 1 ]]; then
-      semanage fcontext -a -t httpd_sys_content_t '/srv/fox\.malapina\.es(/.*)?' 2>/dev/null || \
-        semanage fcontext -m -t httpd_sys_content_t '/srv/fox\.malapina\.es(/.*)?'
+      semanage fcontext -a -t httpd_sys_content_t '/srv/fox\.malapinta\.es(/.*)?' 2>/dev/null || \
+        semanage fcontext -m -t httpd_sys_content_t '/srv/fox\.malapinta\.es(/.*)?'
     else
-      echo "[DRY-RUN] semanage fcontext -a -t httpd_sys_content_t '/srv/fox\\.malapina\\.es(/.*)?'"
+      echo "[DRY-RUN] semanage fcontext -a -t httpd_sys_content_t '/srv/fox\\.malapinta\\.es(/.*)?'"
     fi
   else
     echo "[AVISO] semanage no encontrado (instala policycoreutils-python-utils)." >&2
   fi
 
-  if [[ -d /srv/fox.malapina.es ]]; then
-    run_cmd restorecon -Rv /srv/fox.malapina.es
+  if [[ -d /srv/fox.malapinta.es ]]; then
+    run_cmd restorecon -Rv /srv/fox.malapinta.es
   else
-    echo "[INFO] /srv/fox.malapina.es aun no existe; ejecuta restorecon tras clonar fox.malapina.es."
+    echo "[INFO] /srv/fox.malapinta.es aun no existe; ejecuta restorecon tras clonar fox.malapinta.es."
   fi
 else
   echo "[AVISO] Utilidades SELinux no detectadas en este host." >&2

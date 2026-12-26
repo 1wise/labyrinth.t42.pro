@@ -13,7 +13,7 @@
 # ==============================================================================
 
 [Interface]
-Address = 10.42.0.1/24
+Address = 10.42.6.2/24
 ListenPort = 51820
 # Sustituye por el contenido de /etc/wireguard/camelot.key
 PrivateKey = <PEGAR_CLAVE_PRIVADA_DE_CAMELOT>
@@ -24,4 +24,4 @@ MTU = 1420
 # Excalibur (servidor local bare-metal · inicia conexion saliente sin abrir puertos en router)
 # Sustituye por el contenido de /etc/wireguard/excalibur.pub
 PublicKey = <PEGAR_CLAVE_PUBLICA_DE_EXCALIBUR>
-AllowedIPs = 10.42.0.2/32
+AllowedIPs = 10.42.6.1/32

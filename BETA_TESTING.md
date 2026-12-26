@@ -14,7 +14,7 @@ Este documento acompaña al paquete completo de **Beta Test (`v1.0-beta.1`)** de
 | **`labyrinth.t42.pro`** | Beta pública lista | Excalibur (`127.0.10.1:3000`) | 3 Sagas + 4 Fases de Angelitos (María, Confucio, Francisco, Cyrano) + Mesa Tea for Two + Guía Logopédica 8+/12+ |
 | **`go.t42.pro`** (`go.1wise.es`) | Integrado por subdominio | Excalibur | Plataforma de Go bajo la filosofía del té, enlazada desde `t42.pro` y `labyrinth.t42.pro` |
 | **`t42.pro`** (Portal raíz) | Plantilla lista | Excalibur (`deploy/t42-root-portal/`) | Página índice ligera para unificar `labyrinth.t42.pro`, `go.t42.pro`, `camelot.t42.pro` y futuros espacios |
-| **`camelot.t42.pro`** (`camelot.1wise.es`) | Bare-metal en servicio | Camelot · OVH BHS2 (`192.99.35.15`, `deploy/camelot/`) | Fedora 45 testing sin Docker, VMs KVM/QEMU sobre SSD, `/t42.ipxe`, `fox.malapina.es` y túnel WireGuard hacia Excalibur |
+| **`camelot.t42.pro`** (`camelot.1wise.es`) | Bare-metal en servicio | Camelot · OVH BHS2 (`192.99.35.15`, `deploy/camelot/`) | Fedora 45 testing sin Docker, VMs KVM/QEMU sobre SSD, `/t42.ipxe`, `fox.malapinta.es` y túnel WireGuard hacia Excalibur |
 
 ---
 

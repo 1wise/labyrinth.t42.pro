@@ -38,6 +38,10 @@ import { assessDeliriumState, distortTextForDelirium } from '../engine/delirium'
 import { resolvePasarelaContent } from '../engine/worldContent';
 import type { EntryTrack, FoxBookBundle, GameState } from '../types/game';
 import type { ActiveSquadSelection } from '../types/teams';
+import {
+  CamelotWsTerminal,
+  type CamelotSshStatusPayload,
+} from './CamelotWsTerminal';
 import { NoviceIpxeVmEmulator } from './NoviceIpxeVmEmulator';
 import { SysadminSquadPanel } from './SysadminSquadPanel';
 
@@ -59,7 +63,8 @@ interface IpxeBootViewProps {
   onLaunchSquadRoom?: (squad: ActiveSquadSelection) => void;
 }
 
-type PasarelaTab = 'emulador' | 'pasarela' | 'recetas' | 'script' | 'vm_ssh';
+type PasarelaTab = 'emulador' | 'ws_ssh' | 'pasarela' | 'recetas' | 'script' | 'vm_ssh';
+type EditionMode = 'excalibur_sim' | 'camelot_ws' | 'full_baremetal';
 
 const SSH_BOOT_SEQUENCE = [
   'AUX / iPXE 1.21.1+ -- t42 / LSDLaberinto -- La pasarela',
@@ -97,7 +102,13 @@ export function IpxeBootView({
     () => resolvePasarelaContent(state.recreatedWorld, delirium.level),
     [state.recreatedWorld, delirium.level],
   );
-  const [activeTab, setActiveTab] = useState<PasarelaTab>(isNoviceTrack ? 'emulador' : 'pasarela');
+  const [editionMode, setEditionMode] = useState<EditionMode>(
+    isNoviceTrack ? 'excalibur_sim' : 'full_baremetal',
+  );
+  const [userChoseEdition, setUserChoseEdition] = useState(false);
+  const [camelotSshStatus, setCamelotSshStatus] = useState<CamelotSshStatusPayload | null>(null);
+  const [camelotSshLoading, setCamelotSshLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState<PasarelaTab>(isNoviceTrack ? 'emulador' : 'vm_ssh');
   const [openedDocId, setOpenedDocId] = useState<'B17' | 'R17' | 'P22' | 'FICHA_TALLER' | null>(null);
   const [chosenRecipeId, setChosenRecipeId] = useState<string>(state.phase1.selectedRecipeId ?? '');
   const [chosenProofs, setChosenProofs] = useState<string[]>(state.phase1.selectedProofIds);
@@ -214,11 +225,49 @@ export function IpxeBootView({
     }
   };
 
-  const handleSwitchPhilosophy = (track: EntryTrack) => {
-    onSelectEntryTrack(track);
-    if (track === 'novice') {
+  const fetchCamelotSshStatus = async (allowAutoSwitch = false) => {
+    setCamelotSshLoading(true);
+    try {
+      const res = await fetch('/api/camelot/ssh-status');
+      if (!res.ok) return;
+      const data = (await res.json()) as CamelotSshStatusPayload;
+      if (data && data.ok) {
+        setCamelotSshStatus(data);
+        if (allowAutoSwitch && !userChoseEdition) {
+          if (data.wsSshEnabled) {
+            setEditionMode('camelot_ws');
+            setActiveTab('ws_ssh');
+            onSelectEntryTrack('ipxe_vm');
+          } else if (data.platformMode === 'ovh_baremetal' || data.platformMode === 'camelot_ws_ssh') {
+            setEditionMode('camelot_ws');
+            setActiveTab('ws_ssh');
+            onSelectEntryTrack('ipxe_vm');
+          }
+        }
+      }
+    } catch {
+      // Ignore network hiccup when checking Camelot bridge status
+    } finally {
+      setCamelotSshLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void fetchCamelotSshStatus(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleSelectEdition = (mode: EditionMode) => {
+    setUserChoseEdition(true);
+    setEditionMode(mode);
+    if (mode === 'excalibur_sim') {
+      onSelectEntryTrack('novice');
       setActiveTab('emulador');
-    } else if (activeTab === 'emulador') {
+    } else if (mode === 'camelot_ws') {
+      onSelectEntryTrack('ipxe_vm');
+      setActiveTab('ws_ssh');
+    } else {
+      onSelectEntryTrack('ipxe_vm');
       setActiveTab('vm_ssh');
     }
   };
@@ -290,9 +339,11 @@ export function IpxeBootView({
         <div>
           <p className="font-terminal text-xs text-[#E5A93C]">
             Fase I · t42 / LSDLaberinto ·{' '}
-            {isNoviceTrack
-              ? 'Plataforma Web Simplificada (Excalibur · Activa)'
-              : 'Plataforma Bare-Metal (Camelot · 192.99.35.15 · OVH BHS2)'}
+            {editionMode === 'excalibur_sim'
+              ? 'Edición 1 · Excalibur Web (SSH simulado)'
+              : editionMode === 'camelot_ws'
+                ? 'Edición 2 · Camelot Bare-Metal (WebSocket SSH · 2 VMs KVM)'
+                : 'Edición 3 · Full Bare-Metal (Solo SSH nativo · sin proxy web)'}
           </p>
           <h1 className="mt-1.5 font-editorial text-3xl font-semibold text-[#E8E6E1]">
             {pasarelaData.caseHeading}
@@ -316,27 +367,46 @@ export function IpxeBootView({
             </button>
           )}
 
-          {/* Segmented Platform Control: Excalibur Web (Active) vs Camelot Bare-Metal (OVH BHS2) */}
-          <div className="inline-flex items-center rounded-lg border border-[#262E35] bg-[#151A1E] p-1">
+          {/* 3-Edition Segmented Platform Control */}
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-[#262E35] bg-[#151A1E] p-1">
             <button
               type="button"
-              onClick={() => handleSwitchPhilosophy('novice')}
+              onClick={() => handleSelectEdition('excalibur_sim')}
               className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                isNoviceTrack ? 'bg-[#E5A93C] text-[#0E1113]' : 'text-[#939DA7] hover:text-[#E8E6E1]'
+                editionMode === 'excalibur_sim'
+                  ? 'bg-[#E5A93C] text-[#0E1113]'
+                  : 'text-[#939DA7] hover:text-[#E8E6E1]'
               }`}
             >
               <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
-              Web · Excalibur
+              Excalibur · Simulado
             </button>
             <button
               type="button"
-              onClick={() => handleSwitchPhilosophy('ipxe_vm')}
+              onClick={() => handleSelectEdition('camelot_ws')}
               className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                !isNoviceTrack ? 'bg-[#E5A93C] text-[#0E1113]' : 'text-[#939DA7] hover:text-[#E8E6E1]'
+                editionMode === 'camelot_ws'
+                  ? 'bg-[#52B788] text-[#0E1113]'
+                  : 'text-[#939DA7] hover:text-[#E8E6E1]'
               }`}
             >
               <Server className="h-3.5 w-3.5" aria-hidden="true" />
-              Bare-Metal · Camelot
+              Camelot · WebSocket SSH
+              {camelotSshStatus?.wsSshEnabled && (
+                <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectEdition('full_baremetal')}
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                editionMode === 'full_baremetal'
+                  ? 'bg-[#E5A93C] text-[#0E1113]'
+                  : 'text-[#939DA7] hover:text-[#E8E6E1]'
+              }`}
+            >
+              <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
+              Full Bare-Metal · Solo SSH
             </button>
           </div>
 
@@ -587,32 +657,37 @@ export function IpxeBootView({
         />
       )}
 
-      {/* Platform Banner */}
+      {/* Platform Banner (3 Editions) */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#262E35] bg-[#151A1E] px-5 py-3.5 text-xs">
-        {isNoviceTrack ? (
+        {editionMode === 'excalibur_sim' && (
           <p className="text-[#C8CFD6] leading-relaxed">
-            <span className="font-semibold text-[#E5A93C]">Plataforma Web Simplificada (Excalibur · Activa):</span>{' '}
-            juega toda la caza del tesoro interactiva de <code className="text-[#E8E6E1]">t42.ipxe</code> contra ambos
-            daemons (<code className="text-[#E5A93C]">aux-pasarela-d</code> y{' '}
-            <code className="text-[#52B788]">cronista-espejo-d</code>), levanta la VM Alpine Virt (512 MB) y entra en{' '}
-            <code className="text-[#E8E6E1]">/subroot</code> directamente desde el navegador.
+            <span className="font-semibold text-[#E5A93C]">Edición 1 · Excalibur Web (SSH simulado):</span>{' '}
+            juega la caza interactiva de <code className="text-[#E8E6E1]">t42.ipxe</code> contra{' '}
+            <code className="text-[#E5A93C]">aux-pasarela-d</code> y{' '}
+            <code className="text-[#52B788]">cronista-espejo-d</code> con la VM Alpine Virt simulada en navegador y
+            entra en <code className="text-[#E8E6E1]">/subroot</code> sin tocar servidores remotos.
           </p>
-        ) : (
+        )}
+        {editionMode === 'camelot_ws' && (
           <p className="text-[#C8CFD6] leading-relaxed">
             <span className="font-semibold text-[#52B788]">
-              Plataforma Bare-Metal (Camelot · camelot.1wise.es · 192.99.35.15 · OVH BHS2):
+              Edición 2 · Camelot Bare-Metal (WebSocket SSH · camelot.t42.pro · Fedora 45):
             </span>{' '}
-            despliegue bare-metal en Fedora 45 testing sin Docker (arranque PXE/KVM/QEMU real sobre SSD contra{' '}
-            <code className="text-[#E8E6E1]">GET /t42.ipxe</code> y pasarela SSH 2222 hacia VMs Fedora/Alpine
-            aisladas). Si prefieres jugar al instante desde el navegador, usa la{' '}
-            <button
-              type="button"
-              onClick={() => handleSwitchPhilosophy('novice')}
-              className="font-medium text-[#E5A93C] underline underline-offset-2 hover:text-[#F6D58E]"
-            >
-              versión web de Excalibur
-            </button>
-            .
+            terminal PTY real en el navegador sobre <code className="text-[#E8E6E1]">wss://camelot.t42.pro/ws/camelot-ssh</code>{' '}
+            conectada a tus 2 VMs aisladas (<code className="text-[#52B788]">t42-psicodelica · Alpine 3.25.1</code> y{' '}
+            <code className="text-[#E5A93C]">t42-fedora · Taller Fedora 45</code>), con la tríada IA servida desde
+            Excalibur vía WireGuard (<code className="text-[#E8E6E1]">10.42.6.2 → 10.42.6.1</code>).
+          </p>
+        )}
+        {editionMode === 'full_baremetal' && (
+          <p className="text-[#C8CFD6] leading-relaxed">
+            <span className="font-semibold text-[#E5A93C]">
+              Edición 3 · Full Bare-Metal · Solo SSH (sin proxy de navegador):
+            </span>{' '}
+            conéctate desde tu terminal nativa por SSH hacia las 2 VMs aisladas de{' '}
+            <code className="text-[#E8E6E1]">camelot.t42.pro</code> (<code className="text-[#52B788]">t42-psicodelica :2222</code>{' '}
+            y <code className="text-[#E5A93C]">t42-fedora Taller :2223</code>) o por <code className="text-[#E8E6E1]">ProxyJump</code>{' '}
+            directo hacia <code className="text-[#E8E6E1]">172.31.42.2</code> / <code className="text-[#E8E6E1]">172.31.43.2</code>.
           </p>
         )}
       </div>
@@ -624,20 +699,28 @@ export function IpxeBootView({
           {/* Segmented Navigation Tabs */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-[#262E35] bg-[#111519] p-1">
-              {(isNoviceTrack
+              {(editionMode === 'excalibur_sim'
                 ? [
-                    { id: 'emulador' as const, label: 'Emulador t42.ipxe + 2 daemons' },
+                    { id: 'emulador' as const, label: 'Emulador SSH simulado + 2 daemons' },
                     { id: 'pasarela' as const, label: 'Expediente (B17 / R17 / P22)' },
                     { id: 'recetas' as const, label: 'Recetas AUX y código' },
                     { id: 'script' as const, label: 't42.ipxe real' },
                   ]
-                : [
-                    { id: 'pasarela' as const, label: '01. Expediente (B17 / R17 / P22)' },
-                    { id: 'recetas' as const, label: '02. Recetas AUX y código' },
-                    { id: 'script' as const, label: '03. t42.ipxe real' },
-                    { id: 'vm_ssh' as const, label: '04. Bare-Metal QEMU / PXE' },
-                    { id: 'emulador' as const, label: 'Emulador + 2 daemons' },
-                  ]
+                : editionMode === 'camelot_ws'
+                  ? [
+                      { id: 'ws_ssh' as const, label: 'Terminal WebSocket SSH (2 VMs)' },
+                      { id: 'vm_ssh' as const, label: 'Solo SSH / PXE' },
+                      { id: 'pasarela' as const, label: 'Expediente (B17 / R17 / P22)' },
+                      { id: 'recetas' as const, label: 'Recetas AUX y código' },
+                      { id: 'script' as const, label: 't42.ipxe real' },
+                    ]
+                  : [
+                      { id: 'vm_ssh' as const, label: 'Full Bare-Metal · Solo SSH' },
+                      { id: 'ws_ssh' as const, label: 'WebSocket SSH (Navegador)' },
+                      { id: 'script' as const, label: 't42.ipxe real' },
+                      { id: 'pasarela' as const, label: 'Expediente (B17 / R17 / P22)' },
+                      { id: 'recetas' as const, label: 'Recetas AUX y código' },
+                    ]
               ).map((tab) => (
                 <button
                   key={tab.id}
@@ -672,6 +755,16 @@ export function IpxeBootView({
               onOpenExpediente={() => setActiveTab('pasarela')}
               onUnlockRecipeFromEmulator={onUnlockRecipeFromEmulator}
               onSshConnectedToSubroot={onConnectSshToSubroot}
+            />
+          )}
+
+          {activeTab === 'ws_ssh' && (
+            <CamelotWsTerminal
+              status={camelotSshStatus}
+              statusLoading={camelotSshLoading}
+              onRefreshStatus={() => void fetchCamelotSshStatus(false)}
+              onSwitchToSimulated={() => handleSelectEdition('excalibur_sim')}
+              onSwitchToFullSsh={() => handleSelectEdition('full_baremetal')}
             />
           )}
 
@@ -1103,33 +1196,91 @@ export function IpxeBootView({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-3">
+              <div className="rounded-xl border border-[#262E35] bg-[#151A1E] p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-[#E8E6E1]">
-                    Plataforma Bare-Metal · Camelot (PXE / KVM / QEMU · OVH BHS2)
-                  </h2>
-                  <span className="font-terminal text-[11px] text-[#52B788]">camelot.1wise.es · 192.99.35.15</span>
+                  <div>
+                    <p className="font-terminal text-[11px] uppercase tracking-wider text-[#E5A93C]">
+                      Edición 3 · Full Bare-Metal · Solo SSH (sin navegador)
+                    </p>
+                    <h2 className="mt-0.5 text-sm font-semibold text-[#E8E6E1]">
+                      Acceso SSH directo a las 2 VMs KVM de Camelot (OVH BHS2)
+                    </h2>
+                  </div>
+                  <span className="font-terminal text-[11px] text-[#52B788]">camelot.t42.pro · 192.99.35.15</span>
                 </div>
                 <p className="text-xs leading-relaxed text-[#939DA7]">
-                  Esta arquitectura corresponde al servidor dedicado{' '}
-                  <strong className="text-[#E8E6E1]">Camelot (OVH Canadá Este BHS2 · KS-1 Xeon-D 1520 · Fedora 45 testing, sin Docker)</strong>{' '}
-                  con arranque PXE real, VMs KVM/QEMU sobre SSD contra <code className="text-[#E5A93C]">/t42.ipxe</code>,
-                  pasarela SSH 2222 y túnel WireGuard hacia <strong className="text-[#E8E6E1]">Excalibur</strong>.
+                  Para sysadmins que prefieren trabajar 100 % desde su terminal nativa (OpenSSH, tmux, mosh) sin proxy
+                  WebSocket. El hipervisor{' '}
+                  <strong className="text-[#E8E6E1]">Camelot (Xeon-D 1520 · Fedora 45 testing · cero Docker)</strong>{' '}
+                  expone ambas VMs KVM sobre SSD y sirve <code className="text-[#E5A93C]">/t42.ipxe</code> por HTTP/HTTPS.
                 </p>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {(
+                    camelotSshStatus?.vms ?? [
+                      {
+                        id: 'psicodelica' as const,
+                        label: 'VM Psicodélica · Alpine 3.25.1',
+                        subtitle: 't42-psicodelica · 2 vCPU / 2 GiB · clean-tea-zero · aislada sin Internet',
+                        user: 'angelito',
+                        publicPort: 2222,
+                        wsReady: false,
+                        directSshCmd: 'ssh -p 2222 angelito@camelot.t42.pro',
+                      },
+                      {
+                        id: 'taller' as const,
+                        label: 'VM Taller · Fedora 45',
+                        subtitle: 't42-fedora · 2 vCPU / 4 GiB · red aislada separada de Psicodélica',
+                        user: 't42admin',
+                        publicPort: 2223,
+                        wsReady: false,
+                        directSshCmd: 'ssh -p 2223 t42admin@camelot.t42.pro',
+                      },
+                    ]
+                  ).map((vm) => (
+                    <div key={vm.id} className="rounded-lg border border-[#262E35] bg-[#111519] p-3.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#E8E6E1]">{vm.label}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(`direct_${vm.id}`, vm.directSshCmd)}
+                          className="inline-flex items-center gap-1 font-terminal text-xs text-[#E5A93C] hover:underline whitespace-nowrap shrink-0"
+                        >
+                          {copiedId === `direct_${vm.id}` ? 'Copiado' : 'Copiar'}
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-[#939DA7]">{vm.subtitle}</p>
+                      <pre className="overflow-x-auto rounded bg-[#0B0E11] px-2.5 py-2 font-terminal text-xs text-[#52B788]">
+                        {vm.directSshCmd}
+                      </pre>
+                    </div>
+                  ))}
+                </div>
+
                 {[
                   {
+                    id: 'cmd_proxyjump_psico',
+                    label: 'ProxyJump directo a t42-psicodelica (Alpine 3.25.1 · 172.31.42.2 aislada, sin abrir 2222)',
+                    cmd: 'ssh -J root@camelot.t42.pro angelito@172.31.42.2',
+                  },
+                  {
+                    id: 'cmd_proxyjump_taller',
+                    label: 'ProxyJump directo a t42-fedora · Taller (Fedora 45 · 172.31.43.2 aislada, sin abrir 2223)',
+                    cmd: 'ssh -J root@camelot.t42.pro t42admin@172.31.43.2',
+                  },
+                  {
                     id: 'cmd_qemu',
-                    label: '1. Hipervisor QEMU con ipxe.iso (512 MB RAM, sin disco local)',
+                    label: 'Arranque local QEMU con ipxe.iso (512 MB RAM, sin disco local)',
                     cmd: 'qemu-system-x86_64 -m 512M -cdrom ipxe.iso -net nic -net user',
                   },
                   {
                     id: 'cmd_chain',
-                    label: '2. Bare-Metal PXE / consola iPXE: iniciar la caza del tesoro t42.ipxe',
-                    cmd: `dhcp && chain ${originUrl}/t42.ipxe`,
+                    label: 'Bare-Metal PXE / consola iPXE: encadenar t42.ipxe desde Camelot',
+                    cmd: 'dhcp && chain http://camelot.t42.pro/t42.ipxe',
                   },
                   {
                     id: 'cmd_wget',
-                    label: '3. Dentro de Alpine Virt (bare-metal o VM): instalar SSH y cruzar puerto 2222',
+                    label: 'Dentro de Alpine Virt (bare-metal o VM): instalar SSH y cruzar puerto 2222',
                     cmd: `wget -qO- ${originUrl}/scripts/vm-bootstrap-ssh.sh | sh`,
                   },
                 ].map((item) => (

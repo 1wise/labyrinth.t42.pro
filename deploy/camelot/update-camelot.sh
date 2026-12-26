@@ -3,13 +3,13 @@
 # update-camelot.sh(8) — Actualizacion live desde Git en Camelot (192.99.35.15)
 #
 # Actualiza SOLO labyrinth.t42.pro (/opt/labyrinth.t42.pro) sin tocar
-# /srv/fox.malapina.es, .env ni certificados Certbot:
+# /srv/fox.malapinta.es, .env ni certificados Certbot:
 #   1. Guarda stash con marca de tiempo si hay cambios locales sin commitear.
 #   2. git fetch + git pull --ff-only.
 #   3. npm ci (o npm install) + npm run build como usuario 't42'.
 #   4. Reinicia t42-camelot-labyrinth.service.
 #   5. Comprueba /api/health, estado del tunel WireGuard wg0 hacia Excalibur
-#      (10.42.0.2) y respuesta HTTP de fox.malapina.es.
+#      (10.42.0.2) y respuesta HTTP de fox.malapinta.es.
 #
 # Uso:
 #   sudo bash deploy/camelot/update-camelot.sh [rama]
@@ -79,7 +79,7 @@ sleep 2
 echo "[4/5] Verificando salud local de labyrinth.t42.pro (127.0.10.1:3000)..."
 curl -fsS --max-time 5 http://127.0.10.1:3000/api/health && echo ""
 
-echo "[5/5] Comprobando enlace WireGuard con Excalibur (10.42.0.2) y fox.malapina.es..."
+echo "[5/5] Comprobando enlace WireGuard con Excalibur (10.42.0.2) y fox.malapinta.es..."
 if command -v wg >/dev/null 2>&1 && ip link show wg0 >/dev/null 2>&1; then
   if ping -c 1 -W 2 10.42.0.2 >/dev/null 2>&1; then
     echo "[OK] Tunel WireGuard wg0 activo: Excalibur (10.42.0.2) responde."
@@ -91,8 +91,8 @@ else
   echo "[INFO] Interfaz wg0 no levantada todavia; Camelot opera en modo 100% IA-less."
 fi
 
-if [[ -d /srv/fox.malapina.es ]]; then
-  echo "[INFO] Directorio fox.malapina.es presente (intacto, gestionado desde su repo propio)."
+if [[ -d /srv/fox.malapinta.es ]]; then
+  echo "[INFO] Directorio fox.malapinta.es presente (intacto, gestionado desde su repo propio)."
 fi
 
 echo "[OK] Camelot actualizado y en guardia. Hay tiempo para una taza de te."

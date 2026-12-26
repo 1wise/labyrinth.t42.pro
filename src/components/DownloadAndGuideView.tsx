@@ -650,7 +650,7 @@ export function DownloadAndGuideView({
               <p className="text-xs leading-relaxed text-[#c6c8b6]">
                 Servidor <code className="text-[#f3eddc]">camelot.1wise.es</code> (Fedora 45 testing, KVM/QEMU sobre SSD
                 sin Docker, <code className="text-[#f3eddc]">{platformInfo.ovhDomain}</code> y{' '}
-                <code className="text-[#f3eddc]">fox.malapina.es</code>) para el{' '}
+                <code className="text-[#f3eddc]">fox.malapinta.es</code>) para el{' '}
                 <strong className="text-[#f3eddc]">Modo Senior (12+ años)</strong>.
               </p>
             </div>

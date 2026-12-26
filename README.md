@@ -2,7 +2,7 @@
 
 > *«Hay tiempo para una taza de té antes de decidir.»*  
 > Servidor **Excalibur** (Linux live bare-metal, **sin Docker**) · Tríada activa de LLMs locales en `127.0.10.1` (`:17001` Gemma 3 12B · Mariane, `:17003` DeepSeek R1 7B · Miniyo.v2, `:17005` GPT-OSS 20B · Puck; puerto `:17002` apagado/retirado) · **RAG asimétrico** · Importación de libro **100 % en el navegador**.  
-> Nota: [`1wise/fox.t42.pro`](https://github.com/1wise/fox.t42.pro) (también servido en `fox.malapina.es`) vive en su **propio repositorio Git independiente** y nunca se mezcla con este árbol.
+> Nota: [`1wise/fox.t42.pro`](https://github.com/1wise/fox.t42.pro) (también servido en `fox.malapinta.es`) vive en su **propio repositorio Git independiente** y nunca se mezcla con este árbol.
 
 ---
 
@@ -83,5 +83,5 @@ El script conserva intactos `.git/`, `.env`, `config.local.json` y `catalog.loca
 ## Mecánica clave de v2.9.0
 
 - **RAG asimétrico (`src/server/ragEngine.ts`)**: `local_gemma` (Mariane · Gemma 3 12B, `:17001`) carga el corpus completo de `rag/qwen/` como ancla lúcida (puerto `:17002` apagado/retirado); `local_deepseek` (Miniyo.v2, `:17003`) y `local_gpt_oss` (Puck, `:17005`) reciben únicamente selecciones del Core RAG (Biblioteca Alawise) para jugar con el contraste y el delirio controlado de las IAs.
-- **Privacidad total del libro (`src/components/IntroScreen.tsx`)**: pantalla de ingreso en 3 pasos — (1) usuario y equipo, (2) clave de acceso o Demo, (3) importación local del libro de `fox.t42.pro` / `fox.malapina.es` (`.json` / `.md` / `.txt` leído con `FileReader` en el navegador, sin subir datos personales a servidores intermedios) o libro Demo.
+- **Privacidad total del libro (`src/components/IntroScreen.tsx`)**: pantalla de ingreso en 3 pasos — (1) usuario y equipo, (2) clave de acceso o Demo, (3) importación local del libro de `fox.t42.pro` / `fox.malapinta.es` (`.json` / `.md` / `.txt` leído con `FileReader` en el navegador, sin subir datos personales a servidores intermedios) o libro Demo.
 - **Modo 100 % local por defecto**: `DISABLE_GEMINI_API=1` en `.env` y `config.json`, con respaldo local limpio (`guion_local`) si se abre en un entorno sin la tríada local (`:17001`, `:17003`, `:17005`).

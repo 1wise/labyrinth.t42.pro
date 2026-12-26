@@ -83,7 +83,8 @@ export function createDemoFoxBookBundle(travelerAlias?: string): import('../type
 
 export const TRUSTED_FOX_ORIGINS = new Set<string>([
   'https://fox.t42.pro',
-  'https://fox.malapina.es',
+  'https://fox.malapinta.es',
+  'https://camelot.t42.pro',
   'https://pxe.t42.pro',
   'https://t42.pro',
 ]);
@@ -167,8 +168,8 @@ export function isTrustedFoxOrigin(origin: string): boolean {
       u.protocol === 'https:' &&
       (u.hostname === 't42.pro' ||
         u.hostname.endsWith('.t42.pro') ||
-        u.hostname === 'malapina.es' ||
-        u.hostname.endsWith('.malapina.es'))
+        u.hostname === 'malapinta.es' ||
+        u.hostname.endsWith('.malapinta.es'))
     ) {
       return true;
     }
