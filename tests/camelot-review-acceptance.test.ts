@@ -857,6 +857,7 @@ describe('5. Integración real del servidor narrativo (/api/reinvent-scene-v3)',
       );
     });
 
+    const tmpStateDir = fs.mkdtempSync(path.join(os.tmpdir(), 't42-acc-51-'));
     const app = await createT42ExpressApp({
       localLlmBaseUrlsOverride: {
         local_gemma: mockMariane.v1BaseUrl,
@@ -864,6 +865,7 @@ describe('5. Integración real del servidor narrativo (/api/reinvent-scene-v3)',
         local_deepseek: mockMiniyo.v1BaseUrl,
       },
       localLlmTimeoutMsOverride: 3_000,
+      privateStateDirOverride: tmpStateDir,
     });
     const appServer = http.createServer(app);
     await new Promise<void>((resolve) => appServer.listen(0, '127.0.0.1', () => resolve()));
@@ -902,6 +904,7 @@ describe('5. Integración real del servidor narrativo (/api/reinvent-scene-v3)',
     } finally {
       await new Promise<void>((resolve) => appServer.close(() => resolve()));
       await Promise.all([mockMariane.close(), mockPuck.close(), mockMiniyo.close()]);
+      fs.rmSync(tmpStateDir, { recursive: true, force: true });
     }
   });
 
@@ -924,6 +927,7 @@ describe('5. Integración real del servidor narrativo (/api/reinvent-scene-v3)',
       createSlowMock(),
     ]);
 
+    const tmpStateDir = fs.mkdtempSync(path.join(os.tmpdir(), 't42-acc-52-'));
     const app = await createT42ExpressApp({
       localLlmBaseUrlsOverride: {
         local_gemma: slowMariane.v1BaseUrl,
@@ -931,6 +935,7 @@ describe('5. Integración real del servidor narrativo (/api/reinvent-scene-v3)',
         local_deepseek: slowMiniyo.v1BaseUrl,
       },
       localLlmTimeoutMsOverride: 250,
+      privateStateDirOverride: tmpStateDir,
     });
     const appServer = http.createServer(app);
     await new Promise<void>((resolve) => appServer.listen(0, '127.0.0.1', () => resolve()));
@@ -964,6 +969,7 @@ describe('5. Integración real del servidor narrativo (/api/reinvent-scene-v3)',
       for (const t of pendingTimers) clearTimeout(t);
       await new Promise<void>((resolve) => appServer.close(() => resolve()));
       await Promise.all([slowMariane.close(), slowPuck.close(), slowMiniyo.close()]);
+      fs.rmSync(tmpStateDir, { recursive: true, force: true });
     }
   });
 });
@@ -1003,10 +1009,12 @@ describe('6. Progresión del Taller validada exclusivamente por estado de servid
       noopDriver,
     );
 
+    const tmpStateDir = fs.mkdtempSync(path.join(os.tmpdir(), 't42-acc-61-'));
     const app = await createT42ExpressApp({
       camelotWsSshEnabledOverride: true,
       camelotGrantSecretOverride: TEST_GRANT_SECRET,
       lifecycleAuthority: authority,
+      privateStateDirOverride: tmpStateDir,
     });
     const appServer = http.createServer(app);
     await new Promise<void>((resolve) => appServer.listen(0, '127.0.0.1', () => resolve()));
@@ -1097,6 +1105,7 @@ describe('6. Progresión del Taller validada exclusivamente por estado de servid
       assert.ok(grantJson.grant);
     } finally {
       await new Promise<void>((resolve) => appServer.close(() => resolve()));
+      fs.rmSync(tmpStateDir, { recursive: true, force: true });
     }
   });
 });
@@ -1191,10 +1200,12 @@ describe('7. Autoridad única de ciclo de vida de VMs descartables (revocación 
 
     // server.ts NO tiene tabla local de slots: delega 100% en la autoridad única por loopback HMAC
     const remoteClient = new RemoteLifecycleAuthorityClient(gwHttpUrl, TEST_GRANT_SECRET);
+    const tmpStateDir = fs.mkdtempSync(path.join(os.tmpdir(), 't42-acc-71-'));
     const app = await createT42ExpressApp({
       camelotWsSshEnabledOverride: true,
       camelotGrantSecretOverride: TEST_GRANT_SECRET,
       lifecycleAuthority: remoteClient,
+      privateStateDirOverride: tmpStateDir,
     });
     const appServer = http.createServer(app);
     await new Promise<void>((resolve) => appServer.listen(0, '127.0.0.1', () => resolve()));
@@ -1286,6 +1297,7 @@ describe('7. Autoridad única de ciclo de vida de VMs descartables (revocación 
       await gwHandle.close();
       await new Promise<void>((resolve) => appServer.close(() => resolve()));
       await new Promise<void>((resolve) => gwServer.close(() => resolve()));
+      fs.rmSync(tmpStateDir, { recursive: true, force: true });
     }
   });
 

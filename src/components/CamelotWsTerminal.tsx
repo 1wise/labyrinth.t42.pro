@@ -54,6 +54,8 @@ interface CamelotWsTerminalProps {
   statusLoading?: boolean;
   sessionId: string;
   teamId?: string;
+  worldToken?: string | null;
+  onWorldTokenIssued?: (token: string) => void;
   recreatedWorld?: RecreatedWorldContent | null;
   journeyRevision?: number;
   profileId?: string;
@@ -105,6 +107,8 @@ export function CamelotWsTerminal({
   statusLoading = false,
   sessionId,
   teamId,
+  worldToken = null,
+  onWorldTokenIssued,
   recreatedWorld,
   journeyRevision,
   profileId,
@@ -265,12 +269,17 @@ export function CamelotWsTerminal({
       expedienteId?: string;
       journeyRevision?: number;
       manifestSha256?: string;
+      worldToken?: string;
       error?: string;
     };
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (worldToken) {
+        headers.Authorization = `Bearer ${worldToken}`;
+      }
       const resp = await fetch(status.grantEndpoint || '/api/camelot/ssh-grant', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           sessionId,
           teamId,
@@ -282,6 +291,9 @@ export function CamelotWsTerminal({
         }),
       });
       grantResponse = (await resp.json()) as typeof grantResponse;
+      if (grantResponse.worldToken) {
+        onWorldTokenIssued?.(grantResponse.worldToken);
+      }
       if (!resp.ok || !grantResponse.ok || !grantResponse.grant) {
         setPhase('error');
         setStatusMessage(grantResponse.error || 'Autorización rechazada por el servidor.');
@@ -415,6 +427,7 @@ export function CamelotWsTerminal({
     isSelectedVmLocked,
     journeyRevision,
     onRefreshStatus,
+    onWorldTokenIssued,
     profileId,
     recreatedWorld,
     releaseSlotOnServer,
@@ -424,6 +437,7 @@ export function CamelotWsTerminal({
     sessionId,
     status,
     teamId,
+    worldToken,
   ]);
 
   const handleTerminalKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {

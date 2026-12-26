@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 
 import {
   applyEvidenceToClaim,
@@ -70,7 +73,8 @@ test('Every Cerco movement triggers both Miniyo.v2 reaction and a cooperative Ma
 });
 
 test('POST /api/phase2/mariane-step returns Mariane cooperative message and promptQuestion with Guion local fallback', async () => {
-  const app = await createT42ExpressApp();
+  const tmpStateDir = fs.mkdtempSync(path.join(os.tmpdir(), 't42-mariane-cerco-'));
+  const app = await createT42ExpressApp({ privateStateDirOverride: tmpStateDir });
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -112,5 +116,6 @@ test('POST /api/phase2/mariane-step returns Mariane cooperative message and prom
     assert.equal(data.promptQuestion, '¿Me indicas si cotejo ahora el eco mimético o abrimos otra sala?');
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(tmpStateDir, { recursive: true, force: true });
   }
 });

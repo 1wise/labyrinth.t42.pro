@@ -22,6 +22,7 @@ import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import type http from 'node:http';
 import path from 'node:path';
+import ssh2 from 'ssh2';
 import {
   isAllowedUnprivilegedPlayerUser,
   isValidHostKeyFingerprint,
@@ -65,6 +66,15 @@ export interface EphemeralEd25519Keypair {
   keyTag: string;
 }
 
+export interface SubrootMaterializationReceipt {
+  ok: true;
+  manifestSha256: string;
+  writtenFiles: number;
+  verifiedFiles: number;
+  /** Exact relativePath -> SHA-256 read back and verified inside the VM after writing. */
+  filesSha256: Record<string, string>;
+}
+
 export interface CamelotVmLifecycleDriver {
   readonly driverName: string;
   provisionDisposableVm(params: {
@@ -76,8 +86,9 @@ export interface CamelotVmLifecycleDriver {
 
   /**
    * Hypervisor-agnostic step executed BEFORE opening any PTY:
-   * materializes the sealed `t42-subroot-v1` fictional text tree into `/subroot`.
-   * Failure MUST block/quarantine the instance.
+   * materializes the sealed `t42-subroot-v1` fictional text tree into `/subroot`
+   * and returns a real verification receipt (count + per-file SHA-256 + manifestSha256).
+   * Failure or receipt mismatch MUST block/quarantine the instance.
    */
   materializeSubrootOnVm?(params: {
     slot: CamelotVmSlotConfig;
@@ -86,7 +97,7 @@ export interface CamelotVmLifecycleDriver {
     grantId: string;
     user: string;
     manifest: SubrootManifestV1;
-  }): Promise<{ ok: true; materializedFiles: number; manifestSha256: string } | { ok: false; error: string }>;
+  }): Promise<SubrootMaterializationReceipt | { ok: false; error: string }>;
 
   installEphemeralKeyOnVm(params: {
     slot: CamelotVmSlotConfig;
@@ -154,33 +165,97 @@ export interface LifecycleAuthorityClient {
 }
 
 const SAFE_TOKEN_RE = /^[a-zA-Z0-9._:-]{1,96}$/;
+const SHA256_HEX_RE = /^[a-f0-9]{64}$/;
 
-function encodeSshString(buf: Buffer): Buffer {
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(buf.length, 0);
-  return Buffer.concat([len, buf]);
+/**
+ * Verifies a real `materialize-subroot` receipt returned by the VM helper/driver
+ * against the sealed `t42-subroot-v1` manifest. Never assumes success without matching
+ * file count, every individual file's SHA-256, and global `manifestSha256`.
+ */
+export function verifySubrootMaterializationReceipt(
+  manifest: SubrootManifestV1,
+  rawReceipt: unknown,
+): { ok: true; receipt: SubrootMaterializationReceipt } | { ok: false; reason: string } {
+  if (!rawReceipt || typeof rawReceipt !== 'object' || Array.isArray(rawReceipt)) {
+    return { ok: false, reason: 'receipt_missing_or_malformed' };
+  }
+  const r = rawReceipt as Record<string, unknown>;
+  if (r.ok !== true) {
+    return { ok: false, reason: 'receipt_not_ok' };
+  }
+  const receiptManifestSha = typeof r.manifestSha256 === 'string' ? r.manifestSha256.trim().toLowerCase() : '';
+  if (!SHA256_HEX_RE.test(receiptManifestSha) || receiptManifestSha !== manifest.manifestSha256) {
+    return { ok: false, reason: 'receipt_manifest_sha256_mismatch' };
+  }
+  const expectedCount = manifest.files.length;
+  const writtenFiles = typeof r.writtenFiles === 'number' ? r.writtenFiles : -1;
+  const verifiedFiles = typeof r.verifiedFiles === 'number' ? r.verifiedFiles : -1;
+  if (
+    !Number.isInteger(writtenFiles) ||
+    !Number.isInteger(verifiedFiles) ||
+    writtenFiles !== expectedCount ||
+    verifiedFiles !== expectedCount
+  ) {
+    return { ok: false, reason: 'receipt_file_count_mismatch' };
+  }
+  if (!r.filesSha256 || typeof r.filesSha256 !== 'object' || Array.isArray(r.filesSha256)) {
+    return { ok: false, reason: 'receipt_files_sha256_missing' };
+  }
+  const reportedMap = r.filesSha256 as Record<string, unknown>;
+  const reportedKeys = Object.keys(reportedMap);
+  if (reportedKeys.length !== expectedCount) {
+    return { ok: false, reason: 'receipt_files_map_count_mismatch' };
+  }
+  const verifiedMap: Record<string, string> = {};
+  for (const expectedFile of manifest.files) {
+    const rawSha = reportedMap[expectedFile.relativePath];
+    const normalizedSha = typeof rawSha === 'string' ? rawSha.trim().toLowerCase() : '';
+    if (!SHA256_HEX_RE.test(normalizedSha) || normalizedSha !== expectedFile.sha256) {
+      return { ok: false, reason: `receipt_file_sha256_mismatch:${expectedFile.relativePath}` };
+    }
+    verifiedMap[expectedFile.relativePath] = normalizedSha;
+  }
+  return {
+    ok: true,
+    receipt: {
+      ok: true,
+      manifestSha256: receiptManifestSha,
+      writtenFiles,
+      verifiedFiles,
+      filesSha256: verifiedMap,
+    },
+  };
 }
 
 /**
- * Generates an ephemeral Ed25519 SSH keypair purely in memory (never touches /root or /home).
- * Converts the SPKI Ed25519 public key into canonical OpenSSH `ssh-ed25519 <base64> <tag>` format.
+ * Generates an ephemeral Ed25519 SSH keypair purely in memory (never touches /root or /home)
+ * using `ssh2.utils.generateKeyPairSync('ed25519')` in canonical OpenSSH format
+ * (`-----BEGIN OPENSSH PRIVATE KEY-----` + `ssh-ed25519 <base64> <tag>`), never PKCS#8.
  */
 export function generateEphemeralEd25519Keypair(grantId: string): EphemeralEd25519Keypair {
   const safeTag = `t42-grant:${grantId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32)}`;
-  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
-  const privateKeyPem = Buffer.from(
-    privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
-    'utf8',
-  );
-  // Ed25519 SPKI DER is 44 bytes: 12-byte ASN.1 header + 32-byte raw public key
-  const spkiDer = publicKey.export({ type: 'spki', format: 'der' }) as Buffer;
-  const rawPub32 = spkiDer.subarray(spkiDer.length - 32);
-  const keyType = Buffer.from('ssh-ed25519', 'ascii');
-  const wireBlob = Buffer.concat([encodeSshString(keyType), encodeSshString(rawPub32)]);
-  const publicKeyOpenSsh = `ssh-ed25519 ${wireBlob.toString('base64')} ${safeTag}`;
+  const ssh2Utils = (ssh2 as unknown as {
+    utils?: {
+      generateKeyPairSync?: (type: 'ed25519', opts?: { comment?: string }) => { private: string; public: string };
+    };
+  }).utils;
+  if (!ssh2Utils || typeof ssh2Utils.generateKeyPairSync !== 'function') {
+    throw new Error('ssh2.utils.generateKeyPairSync is unavailable');
+  }
+  const generated = ssh2Utils.generateKeyPairSync('ed25519', { comment: safeTag });
+  const privateOpenSsh = String(generated.private || '').trim();
+  const publicRaw = String(generated.public || '').trim();
+  if (!privateOpenSsh.startsWith('-----BEGIN OPENSSH PRIVATE KEY-----')) {
+    throw new Error('Generated Ed25519 private key is not in OpenSSH format');
+  }
+  const pubParts = publicRaw.split(/\s+/);
+  if (pubParts.length < 2 || pubParts[0] !== 'ssh-ed25519') {
+    throw new Error('Generated Ed25519 public key is not in OpenSSH format');
+  }
+  const publicKeyOpenSsh = `${pubParts[0]} ${pubParts[1]} ${safeTag}`;
 
   return {
-    privateKeyPem,
+    privateKeyPem: Buffer.from(`${privateOpenSsh}\n`, 'utf8'),
     publicKeyOpenSsh,
     keyTag: safeTag,
   };
@@ -293,11 +368,29 @@ export function createHelperCommandLifecycleDriver(helperBinPath: string): Camel
         45_000,
       );
       if (!res.ok) return res;
-      return {
-        ok: true,
-        materializedFiles: checked.manifest.files.length,
-        manifestSha256: checked.manifest.manifestSha256,
-      };
+      if (!res.stdout) {
+        return {
+          ok: false,
+          error: 'Helper materialize-subroot no devolvió recibo JSON de archivos escritos y verificados.',
+        };
+      }
+      let parsedReceipt: unknown;
+      try {
+        parsedReceipt = JSON.parse(res.stdout);
+      } catch {
+        return {
+          ok: false,
+          error: 'Helper materialize-subroot devolvió un recibo JSON inválido.',
+        };
+      }
+      const verified = verifySubrootMaterializationReceipt(checked.manifest, parsedReceipt);
+      if (!verified.ok) {
+        return {
+          ok: false,
+          error: `Recibo de materialización /subroot inválido (${verified.reason}).`,
+        };
+      }
+      return verified.receipt;
     },
     async installEphemeralKeyOnVm({ slot, instanceId, grantId, user, publicKeyOpenSsh }) {
       if (!isAllowedUnprivilegedPlayerUser(user)) {
@@ -361,6 +454,10 @@ export class CamelotVmLifecycleAuthority implements LifecycleAuthorityClient {
 
   public isDriverReady(): boolean {
     return this.driver.driverName !== 'unconfigured_fail_closed';
+  }
+
+  public supportsSubrootMaterialization(): boolean {
+    return typeof this.driver.materializeSubrootOnVm === 'function';
   }
 
   public getSlot(slotId: string): CamelotVmSlotConfig | null {
@@ -439,7 +536,13 @@ export class CamelotVmLifecycleAuthority implements LifecycleAuthorityClient {
     let validatedManifest: SubrootManifestV1 | undefined;
     if (params.manifest !== undefined) {
       const checked = validateSubrootManifestV1(params.manifest);
-      if (!checked.ok || checked.manifest.sessionId !== params.sessionId.trim()) {
+      const teamMatch =
+        Boolean(params.teamId?.trim()) &&
+        Boolean(checked.ok && checked.manifest.teamId) &&
+        checked.ok &&
+        checked.manifest.teamId === params.teamId!.trim();
+      const sessionMatch = checked.ok && checked.manifest.sessionId === params.sessionId.trim();
+      if (!checked.ok || (!sessionMatch && !teamMatch)) {
         return { ok: false, reason: 'invalid_subroot_manifest' };
       }
       validatedManifest = checked.manifest;
@@ -540,6 +643,7 @@ export class CamelotVmLifecycleAuthority implements LifecycleAuthorityClient {
         instanceId: string;
         privateKeyPem: Buffer;
         materializedManifestSha256?: string;
+        materializationReceipt?: SubrootMaterializationReceipt;
       }
     | { ok: false; reason: string; message: string }
   > {
@@ -609,7 +713,13 @@ export class CamelotVmLifecycleAuthority implements LifecycleAuthorityClient {
     }
     if (boundManifest) {
       const checked = validateSubrootManifestV1(boundManifest);
-      if (!checked.ok || checked.manifest.sessionId !== params.sessionId.trim()) {
+      const teamMatch =
+        Boolean(params.teamId?.trim()) &&
+        Boolean(checked.ok && checked.manifest.teamId) &&
+        checked.ok &&
+        checked.manifest.teamId === params.teamId!.trim();
+      const sessionMatch = checked.ok && checked.manifest.sessionId === params.sessionId.trim();
+      if (!checked.ok || (!sessionMatch && !teamMatch)) {
         return {
           ok: false,
           reason: 'invalid_subroot_manifest',
@@ -653,6 +763,8 @@ export class CamelotVmLifecycleAuthority implements LifecycleAuthorityClient {
     lease.instanceId = prov.instanceId;
 
     // Step 2: Materialize sealed `t42-subroot-v1` manifest into `/subroot` BEFORE opening any PTY
+    // and verify the real receipt (written count + verified count + per-file SHA-256 + manifestSha256)
+    let verifiedMaterializationReceipt: SubrootMaterializationReceipt | undefined;
     if (boundManifest && this.driver.materializeSubrootOnVm) {
       const mat = await this.driver.materializeSubrootOnVm({
         slot,
@@ -662,7 +774,8 @@ export class CamelotVmLifecycleAuthority implements LifecycleAuthorityClient {
         user: slot.user,
         manifest: boundManifest,
       });
-      if (!mat.ok || mat.manifestSha256 !== boundManifest.manifestSha256) {
+      const receiptCheck = mat.ok ? verifySubrootMaterializationReceipt(boundManifest, mat) : null;
+      if (!mat.ok || !receiptCheck || !receiptCheck.ok) {
         // Attempt clean restore of any partial state, then force-block instance in `quarantined`
         await this.driver.restoreVmToCleanState({
           slot,
@@ -675,13 +788,17 @@ export class CamelotVmLifecycleAuthority implements LifecycleAuthorityClient {
         return {
           ok: false,
           reason: 'vm_materialize_failed',
-          message: 'Fallo al materializar /subroot (t42-subroot-v1): instancia bloqueada en cuarentena.',
+          message:
+            receiptCheck && !receiptCheck.ok
+              ? `Recibo de materialización /subroot rechazado (${receiptCheck.reason}): instancia bloqueada en cuarentena.`
+              : 'Fallo al materializar /subroot (t42-subroot-v1): instancia bloqueada en cuarentena.',
         };
       }
-      lease.materializedManifestSha256 = mat.manifestSha256;
+      verifiedMaterializationReceipt = receiptCheck.receipt;
+      lease.materializedManifestSha256 = receiptCheck.receipt.manifestSha256;
     }
 
-    // Step 3: Generate ephemeral Ed25519 keypair in memory & install public key inside VM
+    // Step 3: Generate ephemeral Ed25519 keypair in memory (OpenSSH format) & install public key inside VM
     const keypair = generateEphemeralEd25519Keypair(params.grantId);
     const install = await this.driver.installEphemeralKeyOnVm({
       slot,
@@ -712,6 +829,7 @@ export class CamelotVmLifecycleAuthority implements LifecycleAuthorityClient {
       instanceId: prov.instanceId,
       privateKeyPem: keypair.privateKeyPem,
       ...(lease.materializedManifestSha256 ? { materializedManifestSha256: lease.materializedManifestSha256 } : {}),
+      ...(verifiedMaterializationReceipt ? { materializationReceipt: verifiedMaterializationReceipt } : {}),
     };
   }
 

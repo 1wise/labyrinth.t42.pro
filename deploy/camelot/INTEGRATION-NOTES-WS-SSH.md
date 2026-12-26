@@ -91,13 +91,18 @@
 
 ## 5. Unificación de partida, mundo y VM — Contrato `t42-subroot-v1`
 
-### 5.1 Principio de autoridad única del mundo
-- Una partida (`sessionId`) o equipo (`teamId`) posee **un único mundo persistente** (`UnifiedWorldStore` en `src/server/unifiedWorldStore.ts`).
-- **Web (`web`), WebSocket SSH (`ws_ssh`) y SSH nativo (`native_ssh`)** son tres interfaces sobre exactamente el mismo expediente, revisión de jornada y pruebas acreditadas:
-  - `GET /api/world/state?sessionId=...` consulta o sella idempotentemente la edición vigente sin reiniciar progreso al salir y volver.
-  - `POST /api/world/access-mode` cambia entre `web`, `ws_ssh` y `native_ssh` sin recrear el mundo.
-  - `POST /api/world/accredit-evidence` valida evidencias exclusivamente contra el `SHA-256` del archivo sellado en `t42-subroot-v1`, rechaza acreditaciones basadas en texto impreso en consola, rechaza ecos miméticos y deduplica estrictamente por `originId`.
-  - `POST /api/world/advance-journey` y `POST /api/reinvent-scene-v3` (con `sessionId`) actualizan el mismo mundo incrementando `journeyRevision`, pero **nunca mutan el disco de una VM en ejecución**: si la VM está activa, el manifiesto nuevo queda diferido en `pendingManifest` (`deferredUntilVmRestart: true`) y solo se promueve tras cerrar, revocar credenciales y restaurar la instancia.
+### 5.1 Principio de autoridad única del mundo e identidades separadas
+- Una partida individual o equipo posee **un único mundo persistente** (`UnifiedWorldStore` en `src/server/unifiedWorldStore.ts`), identificado por un **`worldId` común** (`team:<teamId>` o `solo:<ownerSessionId>`), separado de la **sesión individual** (`sessionId`) y del **token de pertenencia** individual (`worldToken` firmado con HMAC-SHA256, enviado por `Authorization: Bearer` o `X-T42-World-Token`, nunca almacenado en `localStorage`).
+- **Validación obligatoria de pertenencia en `/api/world/*`**:
+  - `POST /api/world/accredit` acredita al participante (o une a un compañero de equipo mediante `teamJoinToken`) y emite su `worldToken` individual.
+  - Todas las demás rutas (`/api/world/state`, `/api/world/access-mode`, `/api/world/vfs-inspect`, `/api/world/accredit-evidence`, `/api/world/advance-journey`, `/api/world/native-ssh-handoff`) exigen `worldToken` válido que acredite pertenencia a esa partida/equipo (HTTP `403` en caso contrario).
+- **Web (`web`) y WebSocket SSH (`ws_ssh`)** comparten el mismo expediente, revisión de jornada y registro común de pruebas acreditadas; **SSH nativo (`native_ssh`) permanece pendiente** (solo ofrece un handoff descriptivo en `POST /api/world/native-ssh-handoff` con `implemented: false`, `nativeSshReady: false`, `handoffOnly: true`, y NO se marca como realizado ni permite acreditar pruebas hasta probarlo contra una VM aislada real).
+- **Acreditación verificada por el servidor (nunca por hash suelto ni por texto de consola)**:
+  - `GET /api/world/state` devuelve únicamente el resumen público del mundo (`worldId`, `memberSessionIds`, `discoveredPaths`, `accreditedEvidenceIds`, `manifestSummary`) sin filtrar los SHA-256 ni el contenido de los ficheros.
+  - La interfaz web está conectada al registro común: al inspeccionar ficheros en `/subroot` (`cat`/`ver`) o cotejar en la Mesa de Cerco, registra primero el descubrimiento en `POST /api/world/vfs-inspect` y envía después la acción real de cotejo (`cotejoAction`: `vfs_cat_cotejo`, `cerco_cotejo` o `vm_read_cotejo`) junto con un fragmento literal observado (`observedExcerpt`) a `POST /api/world/accredit-evidence`.
+  - El servidor rechaza cualquier intento de acreditar una prueba solo por presentar un hash (`403 discovery_or_cotejo_required`), por texto impreso en consola (`consoleTextOnly`), por eco mimético (`isMimeticEcho`), por fragmento que no pertenezca al fichero sellado (`400 cotejo_excerpt_mismatch`) o por canal `native_ssh` (`403 native_ssh_not_implemented`), y deduplica estrictamente por `originId`.
+- **Evolución por jornadas sin mutar discos en vivo**:
+  - `POST /api/world/advance-journey` y `POST /api/reinvent-scene-v3` actualizan el mismo mundo incrementando `journeyRevision`, pero **nunca mutan el disco de una VM en ejecución**: si la VM está activa, el manifiesto nuevo queda diferido en `pendingManifest` (`deferredUntilVmRestart: true`) y solo se promueve tras cerrar, revocar credenciales y restaurar la instancia.
 
 ### 5.2 Esquema versionado `t42-subroot-v1` (agnóstico al hipervisor · libvirt hoy, KubeVirt mañana)
 - Definido y validado en `src/server/subrootManifest.ts`:
@@ -111,14 +116,27 @@
   - Rechazo duro de rutas absolutas, `..`, barras invertidas, enlaces simbólicos, extensiones ejecutables (`.sh`, `.py`, `.elf`, etc.), bytes NUL y cabeceras `#!` (shebang).
   - Límite de tamaño por archivo (16 KiB) y por manifiesto total (256 KiB).
 
-### 5.3 Coordinación con `/usr/local/libexec/t42-vm-lifecycle-helper`
-- Se extiende el contrato del ciclo de vida con el subcomando `materialize-subroot`, ejecutado **obligatoriamente después de `provision` y antes de `install-key` / apertura de PTY**:
+### 5.3 Claves Ed25519 en formato OpenSSH y recibo verificado de `materialize-subroot`
+- **Claves efímeras en formato OpenSSH**: `generateEphemeralEd25519Keypair` utiliza `ssh2.utils.generateKeyPairSync('ed25519')` y genera siempre clave privada en formato OpenSSH (`-----BEGIN OPENSSH PRIVATE KEY-----`) y clave pública `ssh-ed25519 ...` (nunca PKCS#8).
+- **Subcomando `materialize-subroot` con recibo obligatorio en `stdout`**:
   ```
   /usr/local/libexec/t42-vm-lifecycle-helper materialize-subroot <slotId> <instanceId> <user> <grantId> <manifestSha256>
   ```
 - El manifiesto JSON `t42-subroot-v1` validado se envía exclusivamente por `stdin` (sin pasar contenido en argumentos ni variables de entorno).
-- El helper debe verificar `manifestSha256`, crear el árbol en `/subroot` con archivos de solo lectura (`0444`) sin permisos de ejecución y salir con código `0` únicamente cuando `/subroot` esté íntegro y listo.
-- **Orden estricto garantizado**: `reserve → provision → materialize-subroot → install-key → active PTY → close → revoke-key → restore-clean → available`.
-- **Fail-closed**: si falla `materialize-subroot`, `revoke-key` o `restore-clean`, la autoridad única bloquea la instancia en `quarantined` e impide reutilizarla.
-- El formato JSON `t42-subroot-v1` es independiente de libvirt: permite materializarlo mediante guest-agent/virtiofs hoy en Camelot o mediante volumen efímero / cloud-init / ConfigMap en una futura migración a KubeVirt sin cambiar la lógica de juego ni el servidor narrativo.
+- El helper debe crear `/subroot` con archivos de solo lectura (`0444`), volver a leer y calcular el SHA-256 real de cada archivo escrito y emitir en `stdout` un recibo JSON verificable:
+  ```json
+  {
+    "ok": true,
+    "manifestSha256": "<sha256_del_manifiesto>",
+    "writtenFiles": 12,
+    "verifiedFiles": 12,
+    "filesSha256": {
+      "EXPEDIENTE.txt": "<sha256_real_en_vm>"
+    }
+  }
+  ```
+- **Comprobación obligatoria en la autoridad y en la pasarela**: ni `CamelotVmLifecycleAuthority` ni `camelotWsGateway` dan por supuesta la materialización. Ambos verifican `verifySubrootMaterializationReceipt(manifest, receipt)` (coincidencia exacta de `manifestSha256`, número de archivos escritos/verificados y cada `SHA-256` archivo por archivo) **antes** de instalar la clave o abrir la PTY. Si el recibo falta, llega vacío o difiere en un solo archivo, el slot pasa a `quarantined` y la conexión se rechaza (`materialization_receipt_unverified`).
+- **Orden estricto garantizado**: `reserve → provision → materialize-subroot (recibo verificado) → install-key (OpenSSH Ed25519) → active PTY → close → revoke-key → restore-clean → available`.
+- **Exclusión de estado privado**: `data/private-state/` está excluido en `.gitignore` y las pruebas automáticas utilizan directorios temporales aislados (`privateStateDirOverride`) que se limpian al terminar.
+
 

@@ -158,10 +158,16 @@ function createInMemoryTestDriver(): CamelotVmLifecycleDriver {
       return { ok: true, instanceId: `${slot.slotId}-${grantId.slice(0, 8)}` };
     },
     async materializeSubrootOnVm({ manifest }) {
+      const filesSha256: Record<string, string> = {};
+      for (const f of manifest.files) {
+        filesSha256[f.relativePath] = f.sha256;
+      }
       return {
         ok: true,
-        materializedFiles: manifest.files.length,
         manifestSha256: manifest.manifestSha256,
+        writtenFiles: manifest.files.length,
+        verifiedFiles: manifest.files.length,
+        filesSha256,
       };
     },
     async installEphemeralKeyOnVm() {
@@ -563,6 +569,42 @@ export function attachHardenedCamelotWsGateway(
             return;
           }
 
+          // Gateway explicitly verifies the real materialization receipt (NEVER assumes it succeeded)
+          if (claims.manifestSha256 && authority.supportsSubrootMaterialization()) {
+            const receipt = activated.materializationReceipt;
+            const receiptValid =
+              Boolean(receipt) &&
+              receipt!.ok === true &&
+              receipt!.manifestSha256 === claims.manifestSha256 &&
+              receipt!.writtenFiles > 0 &&
+              receipt!.verifiedFiles === receipt!.writtenFiles &&
+              Object.keys(receipt!.filesSha256).length === receipt!.verifiedFiles;
+            if (!receiptValid) {
+              log({
+                ts: new Date().toISOString(),
+                event: 'ssh_connect_rejected',
+                grantPrefix: claims.grantId.slice(0, 8),
+                vmId: claims.vmId,
+                slotId: slot.slotId,
+                reason: 'materialization_receipt_unverified',
+              });
+              await authority.teardownAndRestoreSlot({
+                slotId: activated.slot.slotId,
+                sessionId: claims.sessionId,
+                reason: 'materialization_receipt_unverified',
+                privateKeyBufferToZero: activated.privateKeyPem,
+              });
+              sendJson(ws, {
+                type: 'status',
+                state: 'error',
+                message: 'La pasarela rechazó abrir la PTY porque no se verificó el recibo real de /subroot.',
+              });
+              cleanup('materialization_receipt_unverified');
+              ws.close(1011, 'materialization_receipt_unverified');
+              return;
+            }
+          }
+
           activeClaims = claims;
           activeSlot = activated.slot;
           activeKeyBuffer = activated.privateKeyPem;
@@ -636,6 +678,12 @@ export function attachHardenedCamelotWsGateway(
                 ...(claims.journeyRevision ? { journeyRevision: claims.journeyRevision } : {}),
                 ...(activated.materializedManifestSha256 || claims.manifestSha256
                   ? { manifestSha256: activated.materializedManifestSha256 || claims.manifestSha256 }
+                  : {}),
+                ...(activated.materializationReceipt
+                  ? {
+                      materializedFiles: activated.materializationReceipt.verifiedFiles,
+                      receiptVerified: true,
+                    }
                   : {}),
                 message: `PTY aislada abierta (${claims.vmId} · usuario ${slot.user}${
                   claims.expedienteId ? ` · ${claims.expedienteId} rev.${claims.journeyRevision ?? 1}` : ''

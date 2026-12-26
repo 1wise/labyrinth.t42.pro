@@ -59,6 +59,8 @@ interface IpxeBootViewProps {
   onConnectSshToSubroot: () => void;
   onEnterNoviceWeb: () => void;
   activeSquad?: ActiveSquadSelection | null;
+  worldToken?: string | null;
+  onWorldTokenIssued?: (token: string) => void;
   onAttachSquad?: (squad: ActiveSquadSelection) => void;
   onLaunchSquadRoom?: (squad: ActiveSquadSelection) => void;
 }
@@ -93,6 +95,8 @@ export function IpxeBootView({
   onConnectSshToSubroot,
   onEnterNoviceWeb,
   activeSquad = null,
+  worldToken = null,
+  onWorldTokenIssued,
   onAttachSquad,
   onLaunchSquadRoom,
 }: IpxeBootViewProps) {
@@ -262,10 +266,13 @@ export function IpxeBootView({
     setUserChoseEdition(true);
     setEditionMode(mode);
     const unifiedMode = mode === 'excalibur_sim' ? 'web' : mode === 'camelot_ws' ? 'ws_ssh' : 'native_ssh';
-    if (state.sessionId) {
+    if (state.sessionId && worldToken) {
       void fetch('/api/world/access-mode', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${worldToken}`,
+        },
         body: JSON.stringify({
           sessionId: state.sessionId,
           teamId: activeSquad?.teamId,
@@ -776,6 +783,8 @@ export function IpxeBootView({
               statusLoading={camelotSshLoading}
               sessionId={state.sessionId}
               teamId={activeSquad?.teamId}
+              worldToken={worldToken}
+              onWorldTokenIssued={onWorldTokenIssued}
               recreatedWorld={state.recreatedWorld}
               journeyRevision={state.expedition.dayNumber}
               profileId={state.trainingProfile}

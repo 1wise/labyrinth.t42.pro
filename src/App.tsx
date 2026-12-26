@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Award, Clock, ExternalLink, RotateCcw, Shield, Users } from 'lucide-react';
 import { ConfrontationView } from './components/ConfrontationView';
 import { DefeatView } from './components/DefeatView';
@@ -97,11 +97,15 @@ function createSessionId(): string {
 async function postJsonSafe<T>(
   url: string,
   payload: unknown,
+  extraHeaders?: Record<string, string>,
 ): Promise<{ ok: boolean; status: number; data: T | null; rawError: string | null }> {
   const attempt = async () => {
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(extraHeaders || {}),
+      },
       body: JSON.stringify(payload),
     });
     const text = await res.text();
@@ -506,6 +510,169 @@ export function App() {
     error: null,
   });
   const transitionRunIdRef = useRef<number>(0);
+
+  // Token de sesión individual para /api/world/* (estrictamente en memoria, nunca en localStorage)
+  const [worldToken, setWorldToken] = useState<string | null>(null);
+  const worldTokenRef = useRef<string | null>(null);
+  const accreditedWorldKeyRef = useRef<string | null>(null);
+
+  const setInMemoryWorldToken = useCallback((token: string | null) => {
+    worldTokenRef.current = token;
+    setWorldToken(token);
+  }, []);
+
+  const mergeServerAccreditedProofs = useCallback((evidenceIds?: string[]) => {
+    if (!Array.isArray(evidenceIds) || evidenceIds.length === 0) return;
+    const validGuardia = evidenceIds.filter(
+      (id): id is 'F31' | 'A31' | 'R31' => id === 'F31' || id === 'A31' || id === 'R31',
+    );
+    if (validGuardia.length === 0) return;
+    setState((prev) => {
+      const merged = Array.from(new Set([...prev.expedition.independentProofsRead, ...validGuardia]));
+      if (merged.length === prev.expedition.independentProofsRead.length) return prev;
+      return {
+        ...prev,
+        expedition: {
+          ...prev.expedition,
+          independentProofsRead: merged,
+        },
+      };
+    });
+  }, []);
+
+  const ensureWorldAccredited = useCallback(
+    async (sessionId: string, teamId?: string): Promise<string | null> => {
+      if (!sessionId) return null;
+      const scopeKey = `${sessionId}::${teamId || ''}`;
+      const existingToken = accreditedWorldKeyRef.current === scopeKey ? worldTokenRef.current : null;
+      if (existingToken) return existingToken;
+      try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (worldTokenRef.current && accreditedWorldKeyRef.current === scopeKey) {
+          headers.Authorization = `Bearer ${worldTokenRef.current}`;
+        }
+        const res = await fetch('/api/world/accredit', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            sessionId,
+            teamId: teamId || undefined,
+            profileId: state.trainingProfile,
+            journeyRevision: state.expedition.dayNumber,
+          }),
+        });
+        if (!res.ok) return null;
+        const data = (await res.json()) as {
+          ok?: boolean;
+          worldToken?: string;
+          world?: { accreditedEvidenceIds?: string[] };
+        };
+        if (data?.ok && data.worldToken) {
+          accreditedWorldKeyRef.current = scopeKey;
+          setInMemoryWorldToken(data.worldToken);
+          mergeServerAccreditedProofs(data.world?.accreditedEvidenceIds);
+          return data.worldToken;
+        }
+      } catch {
+        // Offline / server unavailable: keep playing without crashing UI
+      }
+      return null;
+    },
+    [mergeServerAccreditedProofs, setInMemoryWorldToken, state.expedition.dayNumber, state.trainingProfile],
+  );
+
+  useEffect(() => {
+    const scopeKey = `${state.sessionId}::${activeSquad?.teamId || ''}`;
+    if (accreditedWorldKeyRef.current && accreditedWorldKeyRef.current !== scopeKey) {
+      accreditedWorldKeyRef.current = null;
+      setInMemoryWorldToken(null);
+    }
+    void ensureWorldAccredited(state.sessionId, activeSquad?.teamId);
+  }, [activeSquad?.teamId, ensureWorldAccredited, setInMemoryWorldToken, state.sessionId]);
+
+  const syncWebSubrootCotejo = useCallback(
+    async (
+      subrootAbsolutePath: string | null,
+      sessionId: string,
+      teamId: string | undefined,
+      cotejoAction: 'vfs_cat_cotejo' | 'cerco_cotejo',
+    ) => {
+      if (!subrootAbsolutePath || !subrootAbsolutePath.startsWith('/subroot/')) return;
+      const relativePath = subrootAbsolutePath.slice('/subroot/'.length).replace(/^\/+/, '');
+      if (!relativePath) return;
+
+      const token = await ensureWorldAccredited(sessionId, teamId);
+      if (!token) return;
+
+      const authHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      };
+
+      try {
+        // 1. Registrar descubrimiento real del archivo en el servidor (sin exponer SHA-256)
+        const inspectRes = await fetch('/api/world/vfs-inspect', {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify({
+            sessionId,
+            teamId: teamId || undefined,
+            relativePath,
+            channel: 'web',
+          }),
+        });
+        if (!inspectRes.ok) return;
+        const inspectData = (await inspectRes.json()) as {
+          ok?: boolean;
+          relativePath?: string;
+          evidenceId?: string | null;
+          isMimeticEcho?: boolean;
+          content?: string;
+        };
+        if (
+          !inspectData?.ok ||
+          !inspectData.evidenceId ||
+          inspectData.isMimeticEcho ||
+          typeof inspectData.content !== 'string'
+        ) {
+          return;
+        }
+
+        // 2. Extraer un fragmento literal real del contenido inspeccionado para el cotejo en servidor
+        const candidateLine =
+          inspectData.content
+            .split('\n')
+            .map((line) => line.trim())
+            .find((line) => line.length >= 16 && !/^[─━=\-\s]+$/.test(line)) || inspectData.content.trim().slice(0, 80);
+        if (!candidateLine || candidateLine.length < 12) return;
+
+        const accreditRes = await fetch('/api/world/accredit-evidence', {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify({
+            sessionId,
+            teamId: teamId || undefined,
+            evidenceId: inspectData.evidenceId,
+            channel: 'web',
+            cotejoAction,
+            relativePath: inspectData.relativePath || relativePath,
+            observedExcerpt: candidateLine.slice(0, 120),
+          }),
+        });
+        if (!accreditRes.ok) return;
+        const accreditData = (await accreditRes.json()) as {
+          ok?: boolean;
+          world?: { accreditedEvidenceIds?: string[] };
+        };
+        if (accreditData?.ok) {
+          mergeServerAccreditedProofs(accreditData.world?.accreditedEvidenceIds);
+        }
+      } catch {
+        // Best-effort server sync; local VFS remains responsive
+      }
+    },
+    [ensureWorldAccredited, mergeServerAccreditedProofs],
+  );
 
   useEffect(() => {
     if (!transitionForge.open || transitionForge.status !== 'running') return;
@@ -1159,9 +1326,13 @@ export function App() {
     const currentDelirium = assessDeliriumState(state);
 
     try {
+      const forgeHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (worldTokenRef.current) {
+        forgeHeaders.Authorization = `Bearer ${worldTokenRef.current}`;
+      }
       const startRes = await fetch('/api/labyrinth-transition/forge', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: forgeHeaders,
         body: JSON.stringify({
           sessionId: state.sessionId,
           teamId: activeSquad?.teamId,
@@ -1245,6 +1416,7 @@ export function App() {
           hesitationMirror?: string;
           visualPrompt?: string;
           recreatedWorld?: RecreatedWorldContent;
+          worldToken?: string;
           enginesUsed?: string[];
           tokenBudget?: TokenBudgetTelemetry;
         };
@@ -1337,6 +1509,10 @@ export function App() {
 
         // Completed!
         const resPayload = statusData.result;
+        if (resPayload.worldToken) {
+          accreditedWorldKeyRef.current = `${state.sessionId}::${activeSquad?.teamId || ''}`;
+          setInMemoryWorldToken(resPayload.worldToken);
+        }
         const enginesList =
           Array.isArray(resPayload.enginesUsed) && resPayload.enginesUsed.length > 0
             ? resPayload.enginesUsed
@@ -1751,6 +1927,26 @@ export function App() {
         })
         .catch(() => undefined);
     }
+    const trimmedCmd = command.trim().toLowerCase();
+    const isReadCommand =
+      trimmedCmd.startsWith('cat ') ||
+      trimmedCmd.startsWith('ver ') ||
+      trimmedCmd.startsWith('less ') ||
+      trimmedCmd.startsWith('head ') ||
+      trimmedCmd.startsWith('more ');
+    if (
+      isReadCommand &&
+      result.sound !== 'error' &&
+      result.nextState.activeFilePath &&
+      result.nextState.activeFilePath.startsWith('/subroot/')
+    ) {
+      void syncWebSubrootCotejo(
+        result.nextState.activeFilePath,
+        result.nextState.sessionId,
+        activeSquad?.teamId,
+        'vfs_cat_cotejo',
+      );
+    }
     if (result.sound) playTone(result.sound, state.soundEnabled);
   };
 
@@ -1875,6 +2071,7 @@ export function App() {
       hesitationMirror?: string;
       visualPrompt?: string;
       recreatedWorld?: RecreatedWorldContent;
+      worldToken?: string;
       imageUrl?: string;
       imageEngineLabel?: string;
       imageError?: string;
@@ -1888,30 +2085,38 @@ export function App() {
 
     try {
       // Paso 1: 3 motores reinventan texto + entrenamiento + prompt visual (payload liviano)
-      const result = await postJsonSafe<ReinventResponse>('/api/reinvent-scene-v3', {
-        sessionId: state.sessionId,
-        teamId: activeSquad?.teamId,
-        trainingProfile: state.trainingProfile,
-        engine: engineRequested,
-        cwd: state.cwd,
-        dayNumber: state.expedition.dayNumber,
-        rewriteCount: state.livingBook.rewriteCount,
-        lastAction: lastEntry?.action || `exploración en ${state.cwd}`,
-        playerNote: playerNote?.trim() || '',
-        generateImage: false,
-        foxBook: buildFoxBookRequestPayload(state),
-        profileAxes: state.livingBook.profileAxes,
-        phase1Hesitations: hesitationSummary,
-        deliriumState: {
-          level: currentDelirium.level,
-          driftScore: currentDelirium.driftScore,
-          integrity: currentDelirium.integrity,
-          perfectRoundIntact: currentDelirium.perfectRoundIntact,
-          deviations: currentDelirium.deviations,
+      const result = await postJsonSafe<ReinventResponse>(
+        '/api/reinvent-scene-v3',
+        {
+          sessionId: state.sessionId,
+          teamId: activeSquad?.teamId,
+          trainingProfile: state.trainingProfile,
+          engine: engineRequested,
+          cwd: state.cwd,
+          dayNumber: state.expedition.dayNumber,
+          rewriteCount: state.livingBook.rewriteCount,
+          lastAction: lastEntry?.action || `exploración en ${state.cwd}`,
+          playerNote: playerNote?.trim() || '',
+          generateImage: false,
+          foxBook: buildFoxBookRequestPayload(state),
+          profileAxes: state.livingBook.profileAxes,
+          phase1Hesitations: hesitationSummary,
+          deliriumState: {
+            level: currentDelirium.level,
+            driftScore: currentDelirium.driftScore,
+            integrity: currentDelirium.integrity,
+            perfectRoundIntact: currentDelirium.perfectRoundIntact,
+            deviations: currentDelirium.deviations,
+          },
         },
-      });
+        worldTokenRef.current ? { Authorization: `Bearer ${worldTokenRef.current}` } : undefined,
+      );
 
       const data = result.data;
+      if (data?.worldToken) {
+        accreditedWorldKeyRef.current = `${state.sessionId}::${activeSquad?.teamId || ''}`;
+        setInMemoryWorldToken(data.worldToken);
+      }
       if (!result.ok || !data?.marianeStory) {
         setFoxError(
           data?.error ||
@@ -3027,6 +3232,8 @@ export function App() {
               void handleStartLabyrinthTransition({ fromSshBridge: false });
             }}
             activeSquad={activeSquad}
+            worldToken={worldToken}
+            onWorldTokenIssued={setInMemoryWorldToken}
             onAttachSquad={handleAttachSquad}
             onLaunchSquadRoom={handleLaunchSquadRoom}
           />
@@ -3223,6 +3430,19 @@ export function App() {
               const validGuardiaCodes = (event.evidenceCodes ?? []).filter(
                 (code): code is 'F31' | 'A31' | 'R31' => code === 'F31' || code === 'A31' || code === 'R31',
               );
+              const guardiaPathMap: Record<'F31' | 'A31' | 'R31', string> = {
+                F31: '/subroot/Al_recibir_el_pie_cedo_el_turno/F31_cabecera_origen.txt',
+                A31: '/subroot/Al_recibir_el_pie_cedo_el_turno/A31_registro_archivo.txt',
+                R31: '/subroot/Al_recibir_el_pie_cedo_el_turno/R31_acuse_cruzado.txt',
+              };
+              for (const code of validGuardiaCodes) {
+                void syncWebSubrootCotejo(
+                  guardiaPathMap[code],
+                  state.sessionId,
+                  activeSquad?.teamId,
+                  'cerco_cotejo',
+                );
+              }
               setState((prev) => {
                 const mergedProofs = Array.from(
                   new Set([...prev.expedition.independentProofsRead, ...validGuardiaCodes]),

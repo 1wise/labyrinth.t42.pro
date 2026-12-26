@@ -903,6 +903,19 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
     res.json(await getCamelotSshPublicStatus(sessionId));
   });
 
+  const extractWorldToken = (req: express.Request): string | undefined => {
+    const auth = typeof req.headers.authorization === 'string' ? req.headers.authorization.trim() : '';
+    if (auth.toLowerCase().startsWith('bearer ')) {
+      const token = auth.slice(7).trim();
+      if (token) return token;
+    }
+    const headerToken = req.headers['x-t42-world-token'];
+    if (typeof headerToken === 'string' && headerToken.trim()) {
+      return headerToken.trim();
+    }
+    return undefined;
+  };
+
   const syncUnifiedWorldVmStoppedIfIdle = async (sessionId: string, teamId?: string) => {
     const existing = unifiedWorldStore.getRecord(sessionId, teamId);
     if (!existing || !existing.vmRunning || !existing.activeVmSlotId) {
@@ -964,6 +977,7 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
     }
 
     const teamId = typeof body.teamId === 'string' && body.teamId.trim() ? body.teamId.trim().slice(0, 64) : undefined;
+    const worldToken = extractWorldToken(req);
     const incomingWorld =
       body.recreatedWorld && typeof body.recreatedWorld === 'object' ? body.recreatedWorld : null;
     const requestedBranch = body.branch ?? body.profileId ?? incomingWorld?.profileId;
@@ -972,24 +986,55 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
         ? Math.max(1, Math.min(999, Math.floor(body.journeyRevision)))
         : undefined;
 
-    // Resolve single persistent world for this session/team (never recreates an existing world or resets proofs)
+    // Resolve single persistent world & enforce team/world membership before granting VM access
     const syncedExisting = await syncUnifiedWorldVmStoppedIfIdle(sessionId, teamId);
     let worldRecord = syncedExisting;
+    let newlyIssuedWorldToken: string | undefined;
+    let newlyIssuedTeamJoinToken: string | undefined;
+
     if (!worldRecord) {
-      worldRecord = unifiedWorldStore.getOrCreateWorld({
+      const accredited = unifiedWorldStore.accreditMember({
         sessionId,
         teamId,
         branch: requestedBranch,
         recreatedWorld: incomingWorld,
         journeyRevision: requestedJourneyRevision,
       });
-    } else if (incomingWorld && !worldRecord.recreatedWorld && !worldRecord.vmRunning) {
-      worldRecord = unifiedWorldStore.sealWorldUpdate({
-        sessionId,
-        teamId,
-        recreatedWorld: incomingWorld,
-        branch: requestedBranch,
-      }).record;
+      if (!accredited.ok) {
+        res.status(403).json({ ok: false, reason: accredited.reason, error: accredited.message });
+        return;
+      }
+      worldRecord = accredited.record;
+      newlyIssuedWorldToken = accredited.worldToken;
+      newlyIssuedTeamJoinToken = accredited.teamJoinToken;
+    } else {
+      // If a world already exists, enforce membership:
+      // - If caller supplied a worldToken, it MUST verify cleanly.
+      // - If it's a team world, caller MUST present a valid worldToken proving membership.
+      if (worldToken) {
+        const verified = unifiedWorldStore.verifyMemberAccess({ sessionId, teamId, worldToken });
+        if (!verified.ok) {
+          res.status(403).json({ ok: false, reason: verified.reason, error: verified.message });
+          return;
+        }
+        worldRecord = verified.record;
+      } else if (worldRecord.teamId || !unifiedWorldStore.isRegisteredMember(sessionId, teamId)) {
+        res.status(403).json({
+          ok: false,
+          reason: 'world_membership_required',
+          error: 'Se requiere token de pertenencia válido para abrir una VM sobre un mundo compartido o existente.',
+        });
+        return;
+      }
+
+      if (incomingWorld && !worldRecord.recreatedWorld && !worldRecord.vmRunning) {
+        worldRecord = unifiedWorldStore.sealWorldUpdate({
+          sessionId,
+          teamId,
+          recreatedWorld: incomingWorld,
+          branch: requestedBranch,
+        }).record;
+      }
     }
 
     const reserveRes = await lifecycleAuthority.reserveSlot({
@@ -1036,14 +1081,14 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
       return;
     }
 
-    const effectiveAccessMode: UnifiedAccessMode =
-      body.accessMode === 'native_ssh' ? 'native_ssh' : 'ws_ssh';
+    const effectiveAccessMode: UnifiedAccessMode = 'ws_ssh';
     unifiedWorldStore.markVmRunning({ sessionId, teamId, slotId: slot.slotId });
-    worldRecord = unifiedWorldStore.setAccessMode({
-      sessionId,
-      teamId,
-      mode: effectiveAccessMode,
-    });
+    worldRecord =
+      unifiedWorldStore.setAccessMode({
+        sessionId,
+        teamId,
+        mode: effectiveAccessMode,
+      }) ?? worldRecord;
 
     const ttlSeconds = status.grantTtlSeconds;
     const issued = signCamelotSshGrant({
@@ -1068,11 +1113,14 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
       allowedUser: slot.user,
       expiresAt: new Date(issued.claims.exp * 1000).toISOString(),
       wsPath: status.wsPath,
+      worldId: worldRecord.worldId,
       expedienteId: worldRecord.expedienteId,
       journeyRevision: worldRecord.journeyRevision,
       manifestSha256: worldRecord.manifest.manifestSha256,
       manifestSchema: SUBROOT_MANIFEST_SCHEMA,
-      world: unifiedWorldStore.toPublicView(worldRecord),
+      ...(newlyIssuedWorldToken ? { worldToken: newlyIssuedWorldToken } : {}),
+      ...(newlyIssuedTeamJoinToken ? { teamJoinToken: newlyIssuedTeamJoinToken } : {}),
+      world: unifiedWorldStore.toPublicView(worldRecord, sessionId),
     });
   });
 
@@ -1095,7 +1143,7 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
     if (releaseRes.state === 'available' || releaseRes.state === 'not_found') {
       const promoted = unifiedWorldStore.markVmStoppedAndPromotePending({ sessionId, teamId });
       promotedPendingManifest = promoted.promotedPendingManifest;
-      worldView = promoted.record ? unifiedWorldStore.toPublicView(promoted.record) : null;
+      worldView = promoted.record ? unifiedWorldStore.toPublicView(promoted.record, sessionId) : null;
     }
     res.json({
       ok: releaseRes.ok,
@@ -1112,23 +1160,81 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
     return null;
   };
 
+  /**
+   * Acredita una sesión individual (`sessionId`) sobre un mundo propio o de equipo (`worldId`).
+   * - Si el mundo no existe, lo crea y emite `worldToken` individual (+ `teamJoinToken` si hay `teamId`).
+   * - Si ya existe, exige `worldToken` válido o `teamJoinToken` válido para unir un integrante nuevo.
+   */
+  app.post('/api/world/accredit', async (req, res) => {
+    const body = (req.body || {}) as {
+      sessionId?: string;
+      teamId?: string;
+      teamJoinToken?: string;
+      branch?: string;
+      recreatedWorld?: RecreatedWorldLike | null;
+    };
+    const sessionId = String(body.sessionId || '').trim();
+    const teamId = typeof body.teamId === 'string' && body.teamId.trim() ? body.teamId.trim().slice(0, 64) : undefined;
+    if (!isValidSessionIdentifier(sessionId)) {
+      res.status(400).json({ ok: false, error: 'Identificador de sesión individual (sessionId) inválido.' });
+      return;
+    }
+    await syncUnifiedWorldVmStoppedIfIdle(sessionId, teamId);
+    const accredited = unifiedWorldStore.accreditMember({
+      sessionId,
+      teamId,
+      worldToken: extractWorldToken(req),
+      teamJoinToken: typeof body.teamJoinToken === 'string' ? body.teamJoinToken.trim() : undefined,
+      branch: body.branch,
+      recreatedWorld: body.recreatedWorld ?? null,
+    });
+    if (!accredited.ok) {
+      res.status(403).json({
+        ok: false,
+        reason: accredited.reason,
+        error: accredited.message,
+      });
+      return;
+    }
+    res.status(accredited.created ? 201 : 200).json({
+      ok: true,
+      created: accredited.created,
+      worldId: accredited.record.worldId,
+      worldToken: accredited.worldToken,
+      ...(accredited.teamJoinToken ? { teamJoinToken: accredited.teamJoinToken } : {}),
+      world: unifiedWorldStore.toPublicView(accredited.record, sessionId),
+    });
+  });
+
   app.get('/api/world/state', async (req, res) => {
     const sessionId = typeof req.query.sessionId === 'string' ? req.query.sessionId.trim() : '';
     const teamId =
       typeof req.query.teamId === 'string' && req.query.teamId.trim()
         ? req.query.teamId.trim().slice(0, 64)
         : undefined;
-    const branch = typeof req.query.branch === 'string' ? req.query.branch.trim() : undefined;
     if (!isValidSessionIdentifier(sessionId)) {
-      res.status(400).json({ ok: false, error: 'Identificador de partida (sessionId) inválido.' });
+      res.status(400).json({ ok: false, error: 'Identificador de sesión (sessionId) inválido.' });
+      return;
+    }
+    const verified = unifiedWorldStore.verifyMemberAccess({
+      sessionId,
+      teamId,
+      worldToken: extractWorldToken(req),
+    });
+    if (!verified.ok) {
+      res.status(verified.reason === 'world_not_found' ? 404 : 403).json({
+        ok: false,
+        reason: verified.reason,
+        error: verified.message,
+      });
       return;
     }
     await syncUnifiedWorldVmStoppedIfIdle(sessionId, teamId);
-    const record = unifiedWorldStore.getOrCreateWorld({ sessionId, teamId, branch });
+    const record = unifiedWorldStore.getRecord(sessionId, teamId) ?? verified.record;
+    // Never leak raw per-file SHA-256 hashes or uninspected file contents in public world state!
     res.json({
       ok: true,
-      world: unifiedWorldStore.toPublicView(record),
-      manifest: record.manifest,
+      world: unifiedWorldStore.toPublicView(record, sessionId),
     });
   });
 
@@ -1144,11 +1250,90 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
       });
       return;
     }
+    const verified = unifiedWorldStore.verifyMemberAccess({
+      sessionId,
+      teamId,
+      worldToken: extractWorldToken(req),
+    });
+    if (!verified.ok) {
+      res.status(verified.reason === 'world_not_found' ? 404 : 403).json({
+        ok: false,
+        reason: verified.reason,
+        error: verified.message,
+      });
+      return;
+    }
     await syncUnifiedWorldVmStoppedIfIdle(sessionId, teamId);
-    const record = unifiedWorldStore.setAccessMode({ sessionId, teamId, mode });
+    const record = unifiedWorldStore.setAccessMode({ sessionId, teamId, mode }) ?? verified.record;
     res.json({
       ok: true,
-      world: unifiedWorldStore.toPublicView(record),
+      world: unifiedWorldStore.toPublicView(record, sessionId),
+      ...(mode === 'native_ssh'
+        ? {
+            nativeSshImplemented: false,
+            nativeSshStatus: 'pending_real_native_ssh_test',
+          }
+        : {}),
+    });
+  });
+
+  /**
+   * Registra en el servidor el descubrimiento/lectura real de un archivo de `/subroot`
+   * para un miembro acreditado. Devuelve su contenido legible SIN exponer hashes atajo.
+   */
+  app.post('/api/world/vfs-inspect', async (req, res) => {
+    const body = (req.body || {}) as {
+      sessionId?: string;
+      teamId?: string;
+      relativePath?: string;
+      channel?: string;
+    };
+    const sessionId = String(body.sessionId || '').trim();
+    const teamId = typeof body.teamId === 'string' && body.teamId.trim() ? body.teamId.trim().slice(0, 64) : undefined;
+    const relativePath = String(body.relativePath || '').trim();
+    const channel: 'web' | 'ws_ssh' = body.channel === 'ws_ssh' ? 'ws_ssh' : 'web';
+    if (!isValidSessionIdentifier(sessionId) || !relativePath) {
+      res.status(400).json({ ok: false, error: 'Se requiere sessionId y relativePath válidos.' });
+      return;
+    }
+    const verified = unifiedWorldStore.verifyMemberAccess({
+      sessionId,
+      teamId,
+      worldToken: extractWorldToken(req),
+    });
+    if (!verified.ok) {
+      res.status(verified.reason === 'world_not_found' ? 404 : 403).json({
+        ok: false,
+        reason: verified.reason,
+        error: verified.message,
+      });
+      return;
+    }
+    await syncUnifiedWorldVmStoppedIfIdle(sessionId, teamId);
+    const inspected = unifiedWorldStore.inspectSubrootFile({
+      sessionId,
+      teamId,
+      relativePath,
+      channel,
+    });
+    if (!inspected.ok) {
+      res.status(inspected.reason === 'file_not_found' ? 404 : 400).json({
+        ok: false,
+        reason: inspected.reason,
+        error: inspected.message,
+      });
+      return;
+    }
+    res.json({
+      ok: true,
+      relativePath: inspected.relativePath,
+      evidenceId: inspected.evidenceId,
+      originId: inspected.originId,
+      visible: inspected.visible,
+      isMimeticEcho: inspected.isMimeticEcho,
+      content: inspected.content,
+      discoveredAt: inspected.discoveredAt,
+      world: unifiedWorldStore.toPublicView(inspected.record, sessionId),
     });
   });
 
@@ -1157,17 +1342,32 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
       sessionId?: string;
       teamId?: string;
       evidenceId?: string;
-      fileSha256?: string;
       channel?: string;
+      cotejoAction?: string;
+      relativePath?: string;
+      observedExcerpt?: string;
       consoleTextOnly?: boolean;
     };
     const sessionId = String(body.sessionId || '').trim();
     const teamId = typeof body.teamId === 'string' && body.teamId.trim() ? body.teamId.trim().slice(0, 64) : undefined;
     const evidenceId = String(body.evidenceId || '').trim();
-    const fileSha256 = String(body.fileSha256 || '').trim();
     const channel: UnifiedAccessMode = parseUnifiedAccessMode(body.channel) ?? 'web';
     if (!isValidSessionIdentifier(sessionId) || !evidenceId) {
       res.status(400).json({ ok: false, error: 'Se requiere sessionId y evidenceId válidos.' });
+      return;
+    }
+
+    const verified = unifiedWorldStore.verifyMemberAccess({
+      sessionId,
+      teamId,
+      worldToken: extractWorldToken(req),
+    });
+    if (!verified.ok) {
+      res.status(verified.reason === 'world_not_found' ? 404 : 403).json({
+        ok: false,
+        reason: verified.reason,
+        error: verified.message,
+      });
       return;
     }
 
@@ -1175,17 +1375,21 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
       sessionId,
       teamId,
       evidenceId,
-      fileSha256,
       channel,
+      cotejoAction: typeof body.cotejoAction === 'string' ? body.cotejoAction.trim() : undefined,
+      relativePath: typeof body.relativePath === 'string' ? body.relativePath.trim() : undefined,
+      observedExcerpt: typeof body.observedExcerpt === 'string' ? body.observedExcerpt : undefined,
       consoleTextOnly: Boolean(body.consoleTextOnly),
     });
     if (!outcome.ok) {
       const statusCode =
         outcome.reason === 'duplicate_origin_already_accredited'
           ? 409
-          : outcome.reason === 'evidence_not_in_manifest'
+          : outcome.reason === 'evidence_not_in_manifest' || outcome.reason === 'world_not_found'
             ? 404
-            : 400;
+            : outcome.reason === 'discovery_or_cotejo_required' || outcome.reason === 'native_ssh_not_implemented'
+              ? 403
+              : 400;
       res.status(statusCode).json({
         ok: false,
         reason: outcome.reason,
@@ -1198,7 +1402,7 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
       ok: true,
       duplicate: outcome.duplicate,
       accredited: outcome.accredited,
-      world: unifiedWorldStore.toPublicView(outcome.record),
+      world: unifiedWorldStore.toPublicView(outcome.record, sessionId),
     });
   });
 
@@ -1212,7 +1416,20 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
     const sessionId = String(body.sessionId || '').trim();
     const teamId = typeof body.teamId === 'string' && body.teamId.trim() ? body.teamId.trim().slice(0, 64) : undefined;
     if (!isValidSessionIdentifier(sessionId)) {
-      res.status(400).json({ ok: false, error: 'Identificador de partida (sessionId) inválido.' });
+      res.status(400).json({ ok: false, error: 'Identificador de sesión (sessionId) inválido.' });
+      return;
+    }
+    const verified = unifiedWorldStore.verifyMemberAccess({
+      sessionId,
+      teamId,
+      worldToken: extractWorldToken(req),
+    });
+    if (!verified.ok) {
+      res.status(verified.reason === 'world_not_found' ? 404 : 403).json({
+        ok: false,
+        reason: verified.reason,
+        error: verified.message,
+      });
       return;
     }
     await syncUnifiedWorldVmStoppedIfIdle(sessionId, teamId);
@@ -1226,12 +1443,15 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
     res.json({
       ok: true,
       deferredUntilVmRestart: updated.deferredUntilVmRestart,
-      world: unifiedWorldStore.toPublicView(updated.record),
+      world: unifiedWorldStore.toPublicView(updated.record, sessionId),
       activeManifestSha256: updated.activeManifest.manifestSha256,
       queuedManifestSha256: updated.queuedManifest?.manifestSha256 ?? null,
     });
   });
 
+  /**
+   * Contrato descriptivo de handoff para SSH nativo (NO marcado como implementado ni probado).
+   */
   app.post('/api/world/native-ssh-handoff', async (req, res) => {
     const body = (req.body || {}) as {
       sessionId?: string;
@@ -1242,7 +1462,20 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
     const teamId = typeof body.teamId === 'string' && body.teamId.trim() ? body.teamId.trim().slice(0, 64) : undefined;
     const vmId: CamelotVmId = normalizeCamelotVmId(String(body.vmId || 'psicodelica')) ?? 'psicodelica';
     if (!isValidSessionIdentifier(sessionId)) {
-      res.status(400).json({ ok: false, error: 'Identificador de partida (sessionId) inválido.' });
+      res.status(400).json({ ok: false, error: 'Identificador de sesión (sessionId) inválido.' });
+      return;
+    }
+    const verified = unifiedWorldStore.verifyMemberAccess({
+      sessionId,
+      teamId,
+      worldToken: extractWorldToken(req),
+    });
+    if (!verified.ok) {
+      res.status(verified.reason === 'world_not_found' ? 404 : 403).json({
+        ok: false,
+        reason: verified.reason,
+        error: verified.message,
+      });
       return;
     }
     if (vmId === 'taller') {
@@ -1258,17 +1491,19 @@ export async function createT42ExpressApp(options?: CreateT42AppOptions): Promis
       }
     }
     await syncUnifiedWorldVmStoppedIfIdle(sessionId, teamId);
-    const record = unifiedWorldStore.setAccessMode({
-      sessionId,
-      teamId,
-      mode: 'native_ssh',
-    });
+    const record = unifiedWorldStore.getRecord(sessionId, teamId) ?? verified.record;
     const status = await getCamelotSshPublicStatus(sessionId);
     const vmEntry = status.vms.find((v) => v.id === vmId);
     res.json({
       ok: true,
+      implemented: false,
+      nativeSshReady: false,
+      handoffOnly: true,
+      status: 'pending_real_native_ssh_test',
+      notice:
+        'El modo SSH nativo es todavía un handoff descriptivo y NO se marca como realizado hasta implementarlo y probarlo contra la VM aislada.',
       accessMode: 'native_ssh',
-      world: unifiedWorldStore.toPublicView(record),
+      world: unifiedWorldStore.toPublicView(record, sessionId),
       manifestSha256: record.manifest.manifestSha256,
       manifestSchema: SUBROOT_MANIFEST_SCHEMA,
       sshPolicy: {
@@ -5579,6 +5814,7 @@ Devuelve SOLO JSON: {"stanza":"...","rewriteEffect":"max 95 chars"}`
     opts?: {
       timeoutOverrideMs?: number;
       onProgress?: (update: ForgeProgressUpdate) => void;
+      worldToken?: string;
     },
   ): Promise<
     | { ok: true; payload: Record<string, unknown> }
@@ -6681,19 +6917,44 @@ Devuelve SOLO JSON válido:
       let worldStatePublic = null;
       let deferredUntilVmRestart = false;
       let sealedManifestSha256: string | null = null;
+      let issuedWorldToken: string | undefined;
+      let issuedTeamJoinToken: string | undefined;
       const rawSessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
       const rawTeamId = typeof body.teamId === 'string' && body.teamId.trim() ? body.teamId.trim().slice(0, 64) : undefined;
       if (rawSessionId && isValidSessionIdentifier(rawSessionId)) {
         await syncUnifiedWorldVmStoppedIfIdle(rawSessionId, rawTeamId);
-        const sealed = unifiedWorldStore.sealWorldUpdate({
-          sessionId: rawSessionId,
-          teamId: rawTeamId,
-          recreatedWorld: recreatedWorld as RecreatedWorldLike,
-          branch: profileId,
-        });
-        worldStatePublic = unifiedWorldStore.toPublicView(sealed.record);
-        deferredUntilVmRestart = sealed.deferredUntilVmRestart;
-        sealedManifestSha256 = sealed.activeManifest.manifestSha256;
+        const existingWorld = unifiedWorldStore.getRecord(rawSessionId, rawTeamId);
+        if (!existingWorld) {
+          const created = unifiedWorldStore.accreditMember({
+            sessionId: rawSessionId,
+            teamId: rawTeamId,
+            branch: profileId,
+            recreatedWorld: recreatedWorld as RecreatedWorldLike,
+          });
+          if (created.ok) {
+            worldStatePublic = unifiedWorldStore.toPublicView(created.record, rawSessionId);
+            sealedManifestSha256 = created.record.manifest.manifestSha256;
+            issuedWorldToken = created.worldToken;
+            issuedTeamJoinToken = created.teamJoinToken;
+          }
+        } else {
+          const verified = unifiedWorldStore.verifyMemberAccess({
+            sessionId: rawSessionId,
+            teamId: rawTeamId,
+            worldToken: opts?.worldToken,
+          });
+          if (verified.ok) {
+            const sealed = unifiedWorldStore.sealWorldUpdate({
+              sessionId: rawSessionId,
+              teamId: rawTeamId,
+              recreatedWorld: recreatedWorld as RecreatedWorldLike,
+              branch: profileId,
+            });
+            worldStatePublic = unifiedWorldStore.toPublicView(sealed.record, rawSessionId);
+            deferredUntilVmRestart = sealed.deferredUntilVmRestart;
+            sealedManifestSha256 = sealed.activeManifest.manifestSha256;
+          }
+        }
       }
 
       opts?.onProgress?.({
@@ -6718,6 +6979,8 @@ Devuelve SOLO JSON válido:
           deferredUntilVmRestart,
           manifestSha256: sealedManifestSha256,
           manifestSchema: sealedManifestSha256 ? SUBROOT_MANIFEST_SCHEMA : null,
+          ...(issuedWorldToken ? { worldToken: issuedWorldToken } : {}),
+          ...(issuedTeamJoinToken ? { teamJoinToken: issuedTeamJoinToken } : {}),
           imageUrl,
           imageEngineLabel,
           imageError,
@@ -6771,7 +7034,9 @@ Devuelve SOLO JSON válido:
   app.post('/api/reinvent-scene-v3', async (req, res) => {
     req.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
     res.setTimeout(LOCAL_LLM_TIMEOUT_MS + 15000);
-    const outcome = await executeReinventSceneV3((req.body || {}) as ReinventSceneV3RequestBody);
+    const outcome = await executeReinventSceneV3((req.body || {}) as ReinventSceneV3RequestBody, {
+      worldToken: extractWorldToken(req),
+    });
     if (!outcome.ok) {
       res.status(outcome.status).json({
         error: outcome.error,
@@ -6877,6 +7142,7 @@ Devuelve SOLO JSON válido:
       { ...body, transitionMode: true, foxBook: hydrated },
       {
         timeoutOverrideMs: transitionTimeoutMs,
+        worldToken: extractWorldToken(req),
         onProgress: (u) => {
           const current = labyrinthForgeJobs.get(jobId);
           if (!current) return;

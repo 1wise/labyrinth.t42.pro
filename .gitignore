@@ -18,6 +18,7 @@ deploy/ovh-baremetal/ssh-keys/
 public/assets/aistudio/
 rag/data/
 data/recruiting-teams.json
+data/private-state/
 
 # Sistema operativo, logs y editores
 .DS_Store

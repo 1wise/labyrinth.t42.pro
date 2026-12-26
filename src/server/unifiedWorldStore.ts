@@ -1,21 +1,25 @@
 /**
  * unifiedWorldStore.ts — Autoridad única del estado de mundo persistente por partida/equipo.
  *
- * Garantiza que Web, SSH nativo y WebSocket SSH accedan exactamente al mismo mundo,
- * expediente, revisión de jornada y progreso acreditado sin recrear el mundo al cambiar de canal
- * ni duplicar pruebas al salir y volver.
- *
- * Reglas de integridad:
- *   1. Una partida (`sessionId`) o equipo (`teamId`) posee un único mundo persistente.
- *   2. Cambiar entre `web`, `ws_ssh` y `native_ssh` conserva intacto expediente, revisión y pruebas.
- *   3. Las pruebas NUNCA se acreditan por mero texto impreso en una consola: exigen correspondencia
- *      exacta con un archivo no-eco del manifiesto sellado (`evidenceId` + `sha256` del archivo),
- *      rechazando ecos miméticos y deduplicando por `originId`.
- *   4. Las nuevas jornadas actualizan el mismo mundo incrementando `journeyRevision`, pero JAMÁS
- *      mutan el disco de una VM mientras esté ejecutándose (se difiere a `pendingManifest` hasta el
- *      cierre y restauración limpia de la instancia).
+ * Principios de diseño e integridad:
+ *   1. Identidad del mundo común (`worldId`) separada de la sesión individual (`sessionId`):
+ *      un equipo comparte el mismo mundo, expediente, manifiesto y pruebas acreditadas,
+ *      mientras cada integrante conserva su propia sesión individual, su token HMAC de
+ *      pertenencia (`worldToken`) y su propio canal de acceso (`web` / `ws_ssh`).
+ *   2. Pertenencia verificada en servidor: acceder o mutar un mundo existente exige demostrar
+ *      pertenencia válida (`worldToken` individual o `teamJoinToken` para incorporar un
+ *      integrante legítimo al equipo). Ningún tercero puede leer ni modificar otro mundo.
+ *   3. Acreditación real por descubrimiento y cotejo: JAMÁS se acredita una prueba por texto
+ *      impreso en consola ni por presentar un hash devuelto por la API. El servidor exige
+ *      descubrimiento registrado en el servidor (inspección VFS o VM con recibo verificado)
+ *      más una acción de cotejo con extracto verificado contra el documento sellado,
+ *      rechazando ecos miméticos y deduplicando estrictamente por `originId`.
+ *   4. Inmutabilidad de disco en ejecución: las nuevas jornadas actualizan el mismo mundo
+ *      (`journeyRevision++`), pero si una VM está corriendo se difieren a `pendingManifest`
+ *      hasta su cierre, revocación y restauración limpia.
  */
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isValidSessionIdentifier } from './camelotSshGrants.ts';
@@ -31,21 +35,57 @@ import {
 } from './subrootManifest.ts';
 
 export type UnifiedAccessMode = 'web' | 'ws_ssh' | 'native_ssh';
+export type VerifiedEvidenceChannel = 'web' | 'ws_ssh';
+export type CotejoActionType = 'vfs_cat_cotejo' | 'cerco_cotejo' | 'vm_read_cotejo';
+
+const VALID_COTEJO_ACTIONS = new Set<CotejoActionType>([
+  'vfs_cat_cotejo',
+  'cerco_cotejo',
+  'vm_read_cotejo',
+]);
+
+export interface WorldMemberRecord {
+  sessionId: string;
+  role: 'owner' | 'member';
+  accessMode: UnifiedAccessMode;
+  joinedAt: string;
+  /** SHA-256 hex digest of this individual session's HMAC-signed worldToken (never plaintext). */
+  tokenHash: string;
+}
+
+export interface WorldDiscoveryRecord {
+  relativePath: string;
+  evidenceId: string | null;
+  discoveredBySessionId: string;
+  discoveredAt: string;
+  channel: VerifiedEvidenceChannel;
+}
 
 export interface AccreditedEvidenceRecord {
   evidenceId: string;
   originId: string;
   filePath: string;
-  fileSha256: string;
   accreditedAt: string;
-  channel: UnifiedAccessMode;
+  accreditedBySessionId: string;
+  channel: VerifiedEvidenceChannel;
+  cotejoAction: CotejoActionType;
   journeyRevision: number;
 }
 
 export interface UnifiedWorldSessionRecord {
+  /** Common world identifier (`team:<teamId>` or `solo:<ownerSessionId>`). */
+  worldId: string;
+  /** Backward-compatible alias for worldId. */
   ownerKey: string;
+  /** Individual session that created the world. */
+  ownerSessionId: string;
+  /** Backward-compatible creator sessionId. */
   sessionId: string;
   teamId?: string;
+  /** SHA-256 digest of the team join secret (only for team worlds). */
+  teamJoinSecretHash?: string;
+  /** Individual sessions authorized to access this shared world. */
+  members: Record<string, WorldMemberRecord>;
   expedienteId: string;
   branch: SubrootBranchId;
   profileId: string;
@@ -56,40 +96,88 @@ export interface UnifiedWorldSessionRecord {
   manifest: SubrootManifestV1;
   /** Queued manifest for the next journey if a VM is currently running (never mutate a live disk). */
   pendingManifest: SubrootManifestV1 | null;
+  /** Server-side discovery ledger (relativePath -> discovery metadata). */
+  discoveries: Record<string, WorldDiscoveryRecord>;
   accreditedEvidences: Record<string, AccreditedEvidenceRecord>;
   accreditedOriginIds: string[];
   vmRunning: boolean;
   activeVmSlotId: string | null;
+  /** Manifest SHA-256 last verified via a real materialize-subroot receipt on a VM for this world. */
+  vmMaterializedManifestSha256: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface UnifiedWorldPublicView {
+  worldId: string;
   ownerKey: string;
+  ownerSessionId: string;
   sessionId: string;
   teamId?: string;
+  memberSessionIds: string[];
+  memberCount: number;
   expedienteId: string;
   branch: SubrootBranchId;
   profileId: string;
   journeyRevision: number;
   editionNumber: number;
   activeAccessMode: UnifiedAccessMode;
+  nativeSshImplemented: false;
   manifestSummary: SubrootManifestSummary;
+  discoveredPaths: string[];
   accreditedEvidenceIds: string[];
   accreditedOriginIds: string[];
   accreditedCount: number;
   vmRunning: boolean;
   activeVmSlotId: string | null;
+  vmMaterializedManifestSha256: string | null;
   pendingJourneyRevision: number | null;
   updatedAt: string;
 }
 
 const SAFE_FILE_KEY_RE = /^[a-zA-Z0-9._-]{3,120}$/;
 
-export function computeWorldOwnerKey(sessionId: string, teamId?: string): string {
+function sha256Hex(value: string): string {
+  return crypto.createHash('sha256').update(value, 'utf8').digest('hex');
+}
+
+function timingSafeHexEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) {
+    crypto.timingSafeEqual(bufA, Buffer.alloc(bufA.length));
+    return false;
+  }
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function normalizeTextForCotejo(raw: string): string {
+  return raw
+    .replace(/\r\n/g, '\n')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function normalizeSubrootRelativePath(raw: string): string | null {
+  const cleaned = raw
+    .trim()
+    .replace(/^\/subroot\/+/i, '')
+    .replace(/^\/+/, '');
+  if (!cleaned || cleaned.includes('..') || cleaned.includes('\\') || cleaned.includes('\0')) {
+    return null;
+  }
+  return cleaned;
+}
+
+export function computeWorldId(sessionId: string, teamId?: string): string {
   const cleanTeam = teamId?.trim();
   if (cleanTeam) return `team:${cleanTeam}`;
-  return `session:${sessionId.trim()}`;
+  return `solo:${sessionId.trim()}`;
+}
+
+export function computeWorldOwnerKey(sessionId: string, teamId?: string): string {
+  return computeWorldId(sessionId, teamId);
 }
 
 export class UnifiedWorldStore {
@@ -106,9 +194,34 @@ export class UnifiedWorldStore {
     }
   }
 
-  private getRecordFilePath(ownerKey: string): string | null {
+  private signIndividualWorldToken(worldId: string, sessionId: string): string {
+    const nonce = crypto.randomBytes(16).toString('hex');
+    const payload = `${worldId}|${sessionId}|${nonce}`;
+    const sig = crypto.createHmac('sha256', this.sealSecret).update(payload).digest('hex');
+    return `t42w1.${Buffer.from(payload, 'utf8').toString('base64url')}.${sig}`;
+  }
+
+  private verifySignedTokenStructure(token: string, expectedWorldId: string, expectedSessionId: string): boolean {
+    const parts = token.trim().split('.');
+    if (parts.length !== 3 || parts[0] !== 't42w1') return false;
+    const [, b64, sig] = parts;
+    if (!b64 || !sig || !/^[a-f0-9]{64}$/.test(sig)) return false;
+    let payload = '';
+    try {
+      payload = Buffer.from(b64, 'base64url').toString('utf8');
+    } catch {
+      return false;
+    }
+    const expectedSig = crypto.createHmac('sha256', this.sealSecret).update(payload).digest('hex');
+    if (!timingSafeHexEqual(sig, expectedSig)) return false;
+    const segments = payload.split('|');
+    if (segments.length !== 3) return false;
+    return segments[0] === expectedWorldId && segments[1] === expectedSessionId;
+  }
+
+  private getRecordFilePath(worldId: string): string | null {
     if (!this.storageDir) return null;
-    const safeName = ownerKey.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 110);
+    const safeName = worldId.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 110);
     if (!SAFE_FILE_KEY_RE.test(safeName)) return null;
     const resolved = path.resolve(this.storageDir, `${safeName}.json`);
     if (!resolved.startsWith(this.storageDir + path.sep)) return null;
@@ -116,7 +229,7 @@ export class UnifiedWorldStore {
   }
 
   private persistRecord(record: UnifiedWorldSessionRecord): void {
-    const target = this.getRecordFilePath(record.ownerKey);
+    const target = this.getRecordFilePath(record.worldId);
     if (!target) return;
     const tmp = `${target}.tmp.${process.pid}`;
     try {
@@ -147,15 +260,21 @@ export class UnifiedWorldStore {
         const parsed = JSON.parse(fs.readFileSync(fullPath, 'utf8')) as UnifiedWorldSessionRecord;
         if (
           parsed &&
-          typeof parsed.ownerKey === 'string' &&
           typeof parsed.sessionId === 'string' &&
           isValidSessionIdentifier(parsed.sessionId) &&
           validateSubrootManifestV1(parsed.manifest).ok
         ) {
+          const normalizedWorldId = parsed.worldId || computeWorldId(parsed.sessionId, parsed.teamId);
+          parsed.worldId = normalizedWorldId;
+          parsed.ownerKey = normalizedWorldId;
+          parsed.ownerSessionId = parsed.ownerSessionId || parsed.sessionId;
+          parsed.members = parsed.members && typeof parsed.members === 'object' ? parsed.members : {};
+          parsed.discoveries = parsed.discoveries && typeof parsed.discoveries === 'object' ? parsed.discoveries : {};
+          parsed.vmMaterializedManifestSha256 = parsed.vmMaterializedManifestSha256 ?? null;
           // On process restart, no live PTY/VM is assumed running until re-confirmed by lifecycle authority
           parsed.vmRunning = false;
           parsed.activeVmSlotId = null;
-          this.records.set(parsed.ownerKey, parsed);
+          this.records.set(normalizedWorldId, parsed);
         }
       } catch {
         // skip corrupted record safely
@@ -164,31 +283,111 @@ export class UnifiedWorldStore {
   }
 
   public getRecord(sessionId: string, teamId?: string): UnifiedWorldSessionRecord | null {
-    const ownerKey = computeWorldOwnerKey(sessionId, teamId);
-    return this.records.get(ownerKey) ?? null;
+    const worldId = computeWorldId(sessionId, teamId);
+    return this.records.get(worldId) ?? null;
+  }
+
+  public getRecordByWorldId(worldId: string): UnifiedWorldSessionRecord | null {
+    return this.records.get(worldId.trim()) ?? null;
   }
 
   /**
-   * Returns the persistent world for `(sessionId, teamId?)`, creating and sealing
-   * edition #1 idempotently on first access so exiting and re-entering never resets progress.
+   * Accredits an individual session (`sessionId`) to a solo or team world (`worldId`):
+   *   - New world: creates world, seals edition #1, registers `sessionId` as `owner`,
+   *     issues individual `worldToken` (+ `teamJoinToken` for team worlds).
+   *   - Existing world:
+   *       * Re-entry with valid individual `worldToken` -> succeeds without resetting progress.
+   *       * Team world + valid `teamJoinToken` -> enrolls new teammate with separate `sessionId`
+   *         and fresh individual `worldToken` sharing the SAME `worldId` & `manifest`.
+   *       * Otherwise -> FAILS CLOSED (`world_membership_required` / `team_membership_required`).
    */
-  public getOrCreateWorld(params: {
+  public accreditMember(params: {
     sessionId: string;
     teamId?: string;
+    worldToken?: string;
+    teamJoinToken?: string;
     branch?: unknown;
     recreatedWorld?: RecreatedWorldLike | null;
     journeyRevision?: number;
-  }): UnifiedWorldSessionRecord {
-    const ownerKey = computeWorldOwnerKey(params.sessionId, params.teamId);
-    const existing = this.records.get(ownerKey);
+  }):
+    | {
+        ok: true;
+        created: boolean;
+        record: UnifiedWorldSessionRecord;
+        worldToken: string;
+        teamJoinToken?: string;
+      }
+    | {
+        ok: false;
+        reason: 'invalid_session' | 'world_membership_required' | 'team_membership_required';
+        message: string;
+      } {
+    const cleanSession = params.sessionId.trim();
+    if (!isValidSessionIdentifier(cleanSession)) {
+      return { ok: false, reason: 'invalid_session', message: 'Identificador de sesión individual inválido.' };
+    }
+    const cleanTeam = params.teamId?.trim() ? params.teamId.trim().slice(0, 64) : undefined;
+    const worldId = computeWorldId(cleanSession, cleanTeam);
+    const existing = this.records.get(worldId);
+
     if (existing) {
-      return existing;
+      // 1. Valid existing individual member token -> idempotent re-entry
+      const candidateToken = params.worldToken?.trim();
+      if (candidateToken) {
+        const verified = this.verifyMemberAccess({
+          sessionId: cleanSession,
+          teamId: cleanTeam,
+          worldToken: candidateToken,
+        });
+        if (verified.ok) {
+          return {
+            ok: true,
+            created: false,
+            record: verified.record,
+            worldToken: candidateToken,
+          };
+        }
+      }
+
+      // 2. Legitimate teammate joining a team world with valid server-issued teamJoinToken
+      if (existing.teamId && existing.teamJoinSecretHash && params.teamJoinToken?.trim()) {
+        const providedHash = sha256Hex(params.teamJoinToken.trim());
+        if (timingSafeHexEqual(providedHash, existing.teamJoinSecretHash)) {
+          const now = new Date().toISOString();
+          const newMemberToken = this.signIndividualWorldToken(existing.worldId, cleanSession);
+          const prevMember = existing.members[cleanSession];
+          existing.members[cleanSession] = {
+            sessionId: cleanSession,
+            role: prevMember?.role ?? 'member',
+            accessMode: prevMember?.accessMode ?? 'web',
+            joinedAt: prevMember?.joinedAt ?? now,
+            tokenHash: sha256Hex(newMemberToken),
+          };
+          existing.updatedAt = now;
+          this.persistRecord(existing);
+          return {
+            ok: true,
+            created: false,
+            record: existing,
+            worldToken: newMemberToken,
+          };
+        }
+      }
+
+      return {
+        ok: false,
+        reason: existing.teamId ? 'team_membership_required' : 'world_membership_required',
+        message: existing.teamId
+          ? 'Se requiere pertenencia acreditada al equipo (token de sesión o código de equipo válido) para acceder a este mundo.'
+          : 'Esta partida ya está acreditada: se requiere el token de sesión válido para reingresar.',
+      };
     }
 
+    // Create brand-new persistent world
     const now = new Date().toISOString();
     const manifest = buildSealedSubrootManifest({
-      sessionId: params.sessionId,
-      teamId: params.teamId,
+      sessionId: cleanSession,
+      teamId: cleanTeam,
       branch: params.branch,
       journeyRevision: params.journeyRevision ?? 1,
       recreatedWorld: params.recreatedWorld ?? null,
@@ -196,10 +395,24 @@ export class UnifiedWorldStore {
       sealedAt: now,
     });
 
+    const ownerToken = this.signIndividualWorldToken(worldId, cleanSession);
+    const teamJoinToken = cleanTeam ? `t42team.${crypto.randomBytes(18).toString('base64url')}` : undefined;
+
     const record: UnifiedWorldSessionRecord = {
-      ownerKey,
-      sessionId: params.sessionId.trim(),
-      ...(params.teamId?.trim() ? { teamId: params.teamId.trim().slice(0, 64) } : {}),
+      worldId,
+      ownerKey: worldId,
+      ownerSessionId: cleanSession,
+      sessionId: cleanSession,
+      ...(cleanTeam ? { teamId: cleanTeam, teamJoinSecretHash: sha256Hex(teamJoinToken!) } : {}),
+      members: {
+        [cleanSession]: {
+          sessionId: cleanSession,
+          role: 'owner',
+          accessMode: 'web',
+          joinedAt: now,
+          tokenHash: sha256Hex(ownerToken),
+        },
+      },
       expedienteId: manifest.expedienteId,
       branch: manifest.branch,
       profileId: manifest.profileId,
@@ -209,21 +422,82 @@ export class UnifiedWorldStore {
       recreatedWorld: params.recreatedWorld ?? null,
       manifest,
       pendingManifest: null,
+      discoveries: {},
       accreditedEvidences: {},
       accreditedOriginIds: [],
       vmRunning: false,
       activeVmSlotId: null,
+      vmMaterializedManifestSha256: null,
       createdAt: now,
       updatedAt: now,
     };
 
-    this.records.set(ownerKey, record);
+    this.records.set(worldId, record);
     this.persistRecord(record);
-    return record;
+    return {
+      ok: true,
+      created: true,
+      record,
+      worldToken: ownerToken,
+      ...(teamJoinToken ? { teamJoinToken } : {}),
+    };
   }
 
   /**
-   * Seals a newly forged world or advances the journey revision for an existing session.
+   * Verifies that `(sessionId, worldToken)` is an authorized individual member of `worldId`.
+   * Always fails closed if the token is missing, forged, or belongs to a different session/world.
+   */
+  public verifyMemberAccess(params: {
+    sessionId: string;
+    teamId?: string;
+    worldId?: string;
+    worldToken?: string;
+  }):
+    | { ok: true; record: UnifiedWorldSessionRecord; member: WorldMemberRecord }
+    | { ok: false; reason: 'world_not_found' | 'unauthorized_world_access'; message: string } {
+    const cleanSession = params.sessionId.trim();
+    const resolvedWorldId = params.worldId?.trim() || computeWorldId(cleanSession, params.teamId);
+    const record = this.records.get(resolvedWorldId);
+    if (!record) {
+      return {
+        ok: false,
+        reason: 'world_not_found',
+        message: 'La partida o mundo solicitado no existe o no ha sido acreditado.',
+      };
+    }
+    const member = record.members[cleanSession];
+    const token = params.worldToken?.trim() || '';
+    if (!member || !token) {
+      return {
+        ok: false,
+        reason: 'unauthorized_world_access',
+        message: 'Acceso denegado: la sesión no acredita pertenencia válida a esta partida o equipo.',
+      };
+    }
+    if (
+      !this.verifySignedTokenStructure(token, record.worldId, cleanSession) ||
+      !timingSafeHexEqual(sha256Hex(token), member.tokenHash)
+    ) {
+      return {
+        ok: false,
+        reason: 'unauthorized_world_access',
+        message: 'Acceso denegado: token de pertenencia inválido o perteneciente a otra sesión.',
+      };
+    }
+    return { ok: true, record, member };
+  }
+
+  /**
+   * Checks whether `sessionId` is already a registered member of `(sessionId, teamId?)`.
+   */
+  public isRegisteredMember(sessionId: string, teamId?: string): boolean {
+    const record = this.getRecord(sessionId, teamId);
+    if (!record) return false;
+    return Boolean(record.members[sessionId.trim()]);
+  }
+
+  /**
+   * Seals a newly forged world or advances the journey revision for an existing accredited world.
    * CRITICAL INVARIANT: Never mutates the active manifest/disk while a VM is running;
    * queues `pendingManifest` instead until the VM is stopped and cleanly restored.
    */
@@ -239,12 +513,19 @@ export class UnifiedWorldStore {
     activeManifest: SubrootManifestV1;
     queuedManifest: SubrootManifestV1 | null;
   } {
-    const existing = this.getOrCreateWorld({
-      sessionId: params.sessionId,
-      teamId: params.teamId,
-      branch: params.branch,
-      recreatedWorld: params.recreatedWorld,
-    });
+    let existing = this.getRecord(params.sessionId, params.teamId);
+    if (!existing) {
+      const created = this.accreditMember({
+        sessionId: params.sessionId,
+        teamId: params.teamId,
+        branch: params.branch,
+        recreatedWorld: params.recreatedWorld,
+      });
+      if (!created.ok) {
+        throw new Error(created.message);
+      }
+      existing = created.record;
+    }
 
     const nextJourneyRevision = params.incrementJourney
       ? existing.journeyRevision + 1
@@ -258,7 +539,7 @@ export class UnifiedWorldStore {
       : existing.recreatedWorld;
 
     const nextManifest = buildSealedSubrootManifest({
-      sessionId: existing.sessionId,
+      sessionId: existing.ownerSessionId,
       teamId: existing.teamId,
       expedienteId: existing.expedienteId,
       branch: params.branch ? normalizeBranchId(params.branch) : existing.branch,
@@ -299,18 +580,20 @@ export class UnifiedWorldStore {
   }
 
   /**
-   * Switches between Web, WebSocket SSH, and Native SSH without recreating the world
+   * Switches an individual member's access mode without recreating the shared world
    * or resetting accredited progress.
    */
   public setAccessMode(params: {
     sessionId: string;
     teamId?: string;
     mode: UnifiedAccessMode;
-  }): UnifiedWorldSessionRecord {
-    const record = this.getOrCreateWorld({
-      sessionId: params.sessionId,
-      teamId: params.teamId,
-    });
+  }): UnifiedWorldSessionRecord | null {
+    const record = this.getRecord(params.sessionId, params.teamId);
+    if (!record) return null;
+    const member = record.members[params.sessionId.trim()];
+    if (member) {
+      member.accessMode = params.mode;
+    }
     record.activeAccessMode = params.mode;
     record.updatedAt = new Date().toISOString();
     this.persistRecord(record);
@@ -320,13 +603,19 @@ export class UnifiedWorldStore {
   /**
    * Marks the VM as running for this world (blocks in-place disk mutation during live execution).
    */
-  public markVmRunning(params: { sessionId: string; teamId?: string; slotId: string }): UnifiedWorldSessionRecord {
-    const record = this.getOrCreateWorld({
-      sessionId: params.sessionId,
-      teamId: params.teamId,
-    });
+  public markVmRunning(params: {
+    sessionId: string;
+    teamId?: string;
+    slotId: string;
+    materializedManifestSha256?: string;
+  }): UnifiedWorldSessionRecord | null {
+    const record = this.getRecord(params.sessionId, params.teamId);
+    if (!record) return null;
     record.vmRunning = true;
     record.activeVmSlotId = params.slotId;
+    if (params.materializedManifestSha256) {
+      record.vmMaterializedManifestSha256 = params.materializedManifestSha256;
+    }
     record.updatedAt = new Date().toISOString();
     this.persistRecord(record);
     return record;
@@ -360,12 +649,76 @@ export class UnifiedWorldStore {
   }
 
   /**
-   * Server-authoritative evidence accreditation shared across Web, Native SSH, and WS SSH.
+   * Server-recorded inspection/discovery of a file in `/subroot`.
+   * Records the discovery on the server so subsequent cotejo can be verified;
+   * NEVER exposes raw per-file SHA-256 hashes as an accreditation shortcut.
+   */
+  public inspectSubrootFile(params: {
+    sessionId: string;
+    teamId?: string;
+    relativePath: string;
+    channel: VerifiedEvidenceChannel;
+  }):
+    | {
+        ok: true;
+        relativePath: string;
+        evidenceId: string | null;
+        originId: string | null;
+        visible: boolean;
+        isMimeticEcho: boolean;
+        content: string;
+        discoveredAt: string;
+        record: UnifiedWorldSessionRecord;
+      }
+    | { ok: false; reason: 'world_not_found' | 'invalid_path' | 'file_not_found'; message: string } {
+    const record = this.getRecord(params.sessionId, params.teamId);
+    if (!record) {
+      return { ok: false, reason: 'world_not_found', message: 'Mundo no encontrado.' };
+    }
+    const normalized = normalizeSubrootRelativePath(params.relativePath);
+    if (!normalized) {
+      return { ok: false, reason: 'invalid_path', message: 'Ruta relativa fuera de /subroot rechazada.' };
+    }
+    const entry = record.manifest.files.find((f) => f.relativePath === normalized);
+    if (!entry) {
+      return { ok: false, reason: 'file_not_found', message: `Archivo no encontrado en /subroot: ${normalized}` };
+    }
+
+    const now = new Date().toISOString();
+    if (!record.discoveries[entry.relativePath]) {
+      record.discoveries[entry.relativePath] = {
+        relativePath: entry.relativePath,
+        evidenceId: entry.evidenceId ?? null,
+        discoveredBySessionId: params.sessionId.trim(),
+        discoveredAt: now,
+        channel: params.channel,
+      };
+      record.updatedAt = now;
+      this.persistRecord(record);
+    }
+
+    return {
+      ok: true,
+      relativePath: entry.relativePath,
+      evidenceId: entry.evidenceId ?? null,
+      originId: entry.originId ?? null,
+      visible: entry.visible,
+      isMimeticEcho: Boolean(entry.isMimeticEcho),
+      content: entry.content,
+      discoveredAt: record.discoveries[entry.relativePath].discoveredAt,
+      record,
+    };
+  }
+
+  /**
+   * Server-authoritative evidence accreditation shared across Web and WS SSH.
    *
    * Security & game integrity guarantees:
-   *   - NEVER accredits based on arbitrary console stdout text (`consoleOutput` alone is rejected).
-   *   - Requires exact match against an authoritative file in this session's sealed `t42-subroot-v1`
-   *     manifest (`evidenceId` + `fileSha256`).
+   *   - NEVER accredits based on console stdout text (`consoleTextOnly` rejected).
+   *   - NEVER accredits solely by presenting a hash returned by the API!
+   *   - Requires a valid `cotejoAction` (`vfs_cat_cotejo`, `cerco_cotejo`, or `vm_read_cotejo`),
+   *     a server-recorded discovery (or verified VM materialization for `vm_read_cotejo`),
+   *     AND a factual `observedExcerpt` verified against the server's sealed artifact content.
    *   - Rejects mimetic echoes (`isMimeticEcho === true`) as standalone proofs.
    *   - Deduplicates strictly by `originId`: two echoes or repeat submissions never count twice.
    */
@@ -373,8 +726,10 @@ export class UnifiedWorldStore {
     sessionId: string;
     teamId?: string;
     evidenceId: string;
-    fileSha256: string;
     channel: UnifiedAccessMode;
+    cotejoAction?: string;
+    relativePath?: string;
+    observedExcerpt?: string;
     consoleTextOnly?: boolean;
   }):
     | {
@@ -386,29 +741,54 @@ export class UnifiedWorldStore {
     | {
         ok: false;
         reason:
+          | 'world_not_found'
           | 'console_text_not_authoritative'
+          | 'native_ssh_not_implemented'
+          | 'discovery_or_cotejo_required'
+          | 'cotejo_excerpt_mismatch'
           | 'evidence_not_in_manifest'
-          | 'file_sha256_mismatch'
           | 'mimetic_echo_not_independent_proof'
           | 'duplicate_origin_already_accredited';
         message: string;
       } {
-    if (params.consoleTextOnly || !params.fileSha256 || !/^[a-f0-9]{64}$/.test(params.fileSha256.trim())) {
+    if (params.consoleTextOnly) {
       return {
         ok: false,
         reason: 'console_text_not_authoritative',
         message:
-          'No se acreditan pruebas por texto impreso en consola: se requiere verificación íntegra (SHA-256) contra el manifiesto sellado de la partida.',
+          'No se acreditan pruebas por texto impreso en consola: el servidor exige descubrimiento y cotejo verificados.',
       };
     }
 
-    const record = this.getOrCreateWorld({
-      sessionId: params.sessionId,
-      teamId: params.teamId,
-    });
-    const evId = params.evidenceId.trim();
-    const providedSha = params.fileSha256.trim().toLowerCase();
+    if (params.channel === 'native_ssh') {
+      return {
+        ok: false,
+        reason: 'native_ssh_not_implemented',
+        message:
+          'El modo SSH nativo es todavía descriptivo y no está probado ni habilitado para acreditar pruebas.',
+      };
+    }
 
+    const cotejoAction = params.cotejoAction as CotejoActionType | undefined;
+    if (!cotejoAction || !VALID_COTEJO_ACTIONS.has(cotejoAction)) {
+      return {
+        ok: false,
+        reason: 'discovery_or_cotejo_required',
+        message:
+          'No basta con enviar un hash o código: el servidor exige una acción real de descubrimiento y cotejo verificable.',
+      };
+    }
+
+    const record = this.getRecord(params.sessionId, params.teamId);
+    if (!record) {
+      return {
+        ok: false,
+        reason: 'world_not_found',
+        message: 'La partida o mundo no está acreditado en el servidor.',
+      };
+    }
+
+    const evId = params.evidenceId.trim();
     const fileEntry = record.manifest.files.find((f) => f.evidenceId === evId);
     if (!fileEntry) {
       return {
@@ -417,6 +797,18 @@ export class UnifiedWorldStore {
         message: `La evidencia ${evId} no pertenece al manifiesto sellado de esta partida.`,
       };
     }
+
+    if (params.relativePath) {
+      const normalizedRel = normalizeSubrootRelativePath(params.relativePath);
+      if (!normalizedRel || normalizedRel !== fileEntry.relativePath) {
+        return {
+          ok: false,
+          reason: 'discovery_or_cotejo_required',
+          message: 'La ruta de cotejo indicada no coincide con el archivo sellado de esa evidencia.',
+        };
+      }
+    }
+
     if (fileEntry.isMimeticEcho) {
       return {
         ok: false,
@@ -424,11 +816,29 @@ export class UnifiedWorldStore {
         message: `${evId} es un eco mimético del espejo (${fileEntry.originId || 'origen repetido'}): no puede acreditarse como prueba independiente.`,
       };
     }
-    if (fileEntry.sha256 !== providedSha) {
+
+    // Verify server-side discovery OR verified VM materialization for vm_read_cotejo
+    const serverDiscovery = record.discoveries[fileEntry.relativePath];
+    const hasVerifiedVmMaterialization =
+      cotejoAction === 'vm_read_cotejo' &&
+      record.vmMaterializedManifestSha256 === record.manifest.manifestSha256;
+    if (!serverDiscovery && !hasVerifiedVmMaterialization) {
       return {
         ok: false,
-        reason: 'file_sha256_mismatch',
-        message: 'La huella SHA-256 no coincide con el archivo sellado en /subroot para esta edición.',
+        reason: 'discovery_or_cotejo_required',
+        message: `El servidor no tiene constancia de descubrimiento previo de /subroot/${fileEntry.relativePath}. Inspecciona o coteja el archivo primero.`,
+      };
+    }
+
+    // Verify factual excerpt read/cotejado against sealed artifact content (never trust a bare hash)
+    const normalizedExcerpt = normalizeTextForCotejo(params.observedExcerpt || '');
+    const normalizedFileContent = normalizeTextForCotejo(fileEntry.content);
+    if (normalizedExcerpt.length < 12 || !normalizedFileContent.includes(normalizedExcerpt)) {
+      return {
+        ok: false,
+        reason: 'cotejo_excerpt_mismatch',
+        message:
+          'El extracto de cotejo no coincide con el contenido sellado del archivo en /subroot (mínimo 12 caracteres literales del documento).',
       };
     }
 
@@ -458,9 +868,10 @@ export class UnifiedWorldStore {
       evidenceId: evId,
       originId,
       filePath: `/subroot/${fileEntry.relativePath}`,
-      fileSha256: fileEntry.sha256,
       accreditedAt: now,
+      accreditedBySessionId: params.sessionId.trim(),
       channel: params.channel,
+      cotejoAction,
       journeyRevision: record.journeyRevision,
     };
 
@@ -477,23 +888,32 @@ export class UnifiedWorldStore {
     };
   }
 
-  public toPublicView(record: UnifiedWorldSessionRecord): UnifiedWorldPublicView {
+  public toPublicView(record: UnifiedWorldSessionRecord, viewerSessionId?: string): UnifiedWorldPublicView {
+    const cleanViewer = viewerSessionId?.trim() || record.ownerSessionId;
+    const member = record.members[cleanViewer];
     return {
-      ownerKey: record.ownerKey,
-      sessionId: record.sessionId,
+      worldId: record.worldId,
+      ownerKey: record.worldId,
+      ownerSessionId: record.ownerSessionId,
+      sessionId: cleanViewer,
       ...(record.teamId ? { teamId: record.teamId } : {}),
+      memberSessionIds: Object.keys(record.members),
+      memberCount: Object.keys(record.members).length,
       expedienteId: record.expedienteId,
       branch: record.branch,
       profileId: record.profileId,
       journeyRevision: record.journeyRevision,
       editionNumber: record.editionNumber,
-      activeAccessMode: record.activeAccessMode,
+      activeAccessMode: member?.accessMode ?? record.activeAccessMode,
+      nativeSshImplemented: false,
       manifestSummary: summarizeSubrootManifest(record.manifest),
+      discoveredPaths: Object.keys(record.discoveries),
       accreditedEvidenceIds: Object.keys(record.accreditedEvidences),
       accreditedOriginIds: [...record.accreditedOriginIds],
       accreditedCount: record.accreditedOriginIds.length,
       vmRunning: record.vmRunning,
       activeVmSlotId: record.activeVmSlotId,
+      vmMaterializedManifestSha256: record.vmMaterializedManifestSha256,
       pendingJourneyRevision: record.pendingManifest?.journeyRevision ?? null,
       updatedAt: record.updatedAt,
     };
